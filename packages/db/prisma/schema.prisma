@@ -1,0 +1,1520 @@
+// Intranet IUT : schéma PostgreSQL multi-tenant.
+//
+// Conventions
+// - Identifiants : cuid() (texte).
+// - Toute table porte createdAt / updatedAt.
+// - Multi-tenant : `organizationId` = l'ÉTABLISSEMENT racine (le tenant) sur toute table métier.
+//   La RLS (prisma/rls.sql) filtre sur cette colonne via `SET app.organization_id`.
+//   Les sous-niveaux (composante, département) sont portés par `departmentId` / `scopeId`.
+//   La colonne `organizationId` n'a volontairement pas de clé étrangère (sauf sur Organization.parent) :
+//   elle est contrôlée par la RLS (WITH CHECK) et évite 60 relations inverses sur Organization.
+// - Les instants sont en timestamptz ; les dates calendaires en date ; les heures de journée en
+//   minutes depuis minuit (Int), comme dans cal-iut, pour éviter les pièges de fuseau.
+// - Aucune donnée personnelle réelle : le seed n'utilise que des données fictives.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================================
+// ÉNUMÉRATIONS
+// ============================================================================
+
+enum OrganizationKind {
+  ETABLISSEMENT // université ou institut : racine du tenant
+  COMPOSANTE // IUT, UFR...
+  DEPARTEMENT // département (MMI, INFO, GEA...)
+}
+
+/// Modules activables par organisation (et héritables vers le bas de l'arbre).
+enum ModuleKey {
+  REFERENTIEL
+  PREVISIONNEL
+  CONTRAINTES
+  EMPLOI_DU_TEMPS
+  SALLES
+  MATERIEL
+  COURS
+  SCOLARITE
+  NOTIFICATIONS
+}
+
+enum Role {
+  ETUDIANT
+  ENSEIGNANT
+  VACATAIRE
+  RESPONSABLE_EDT
+  RESPONSABLE_FORMATION
+  CHEF_DEPARTEMENT
+  GESTIONNAIRE
+  SECRETARIAT
+  DIRECTION
+  ADMIN
+}
+
+enum TeacherStatus {
+  TITULAIRE
+  CONTRACTUEL
+  VACATAIRE
+  ATER
+  DOCTORANT
+}
+
+enum CalendarEventKind {
+  FERIE
+  VACANCES
+  FERMETURE
+  EXAMEN
+  SEMAINE_ENTREPRISE // semaine en entreprise pour l'alternance
+  AUTRE
+}
+
+enum GroupKind {
+  PROMOTION
+  TD
+  TP
+}
+
+enum Regime {
+  FI // formation initiale
+  ALTERNANCE
+  FC // formation continue
+}
+
+enum EnrollmentStatus {
+  INSCRIT
+  DEMISSIONNAIRE
+  REDOUBLANT
+  DIPLOME
+}
+
+enum RoomType {
+  AMPHI
+  SALLE_TD
+  SALLE_INFO
+  LABO
+  STUDIO
+  AUTRE
+}
+
+/// Nature d'une séance ou d'un volume horaire.
+enum SessionKind {
+  CM
+  TD
+  TP
+  PTUT
+  EVALUATION
+  SAE
+  AUTRE
+}
+
+enum CourseStatus {
+  BROUILLON
+  VALIDE
+  HORS_SERVICE
+}
+
+enum EvaluationKind {
+  DS // devoir surveillé
+  CONTROLE_CONTINU
+  TP_NOTE
+  ORAL
+  PROJET
+  SAE
+  AUTRE
+}
+
+enum WishKind {
+  JOUR_PREFERE
+  JOUR_A_EVITER
+  PLAGE_PREFEREE
+  PLAGE_A_EVITER
+  SALLE_PREFEREE
+  ENCHAINEMENT // séances consécutives souhaitées
+}
+
+enum ConstraintKind {
+  INDISPONIBILITE
+  PLAGE_SOUHAITEE
+  MAX_HEURES_JOUR
+  MAX_JOURS_SEMAINE
+  PAS_DE_COURS_TARDIF
+  REGROUPEMENT_JOURS
+  AUTRE
+}
+
+enum ConstraintRecurrence {
+  PONCTUELLE
+  HEBDOMADAIRE
+  TOUTES_LES_SEMAINES_PAIRES
+  TOUTES_LES_SEMAINES_IMPAIRES
+  PERIODE // sur toute la période
+}
+
+/// Dureté demandée par l'enseignant ; la décision peut la modifier.
+enum ConstraintHardness {
+  DURE
+  PREFERENCE
+}
+
+/// Circuit : BROUILLON > SOUMISE > ACCEPTEE_DURE | ACCEPTEE_PREFERENCE | REFUSEE ; EXPIREE à l'échéance.
+enum ConstraintStatus {
+  BROUILLON
+  SOUMISE
+  ACCEPTEE_DURE
+  ACCEPTEE_PREFERENCE
+  REFUSEE
+  EXPIREE
+}
+
+enum DecisionOutcome {
+  ACCEPTEE_DURE
+  ACCEPTEE_PREFERENCE
+  REFUSEE
+  EXPIREE
+}
+
+enum DraftStatus {
+  EN_ATTENTE
+  EN_CALCUL
+  CALCULE
+  VERIFIE
+  PUBLIE
+  ARCHIVE
+  ECHEC
+}
+
+enum SessionStatus {
+  BROUILLON
+  PUBLIEE
+  ANNULEE
+}
+
+enum SessionChangeKind {
+  CREATION
+  DEPLACEMENT
+  CHANGEMENT_SALLE
+  CHANGEMENT_ENSEIGNANT
+  ANNULATION
+  MODIFICATION
+}
+
+enum BookingStatus {
+  DEMANDEE
+  CONFIRMEE
+  REFUSEE
+  ANNULEE
+}
+
+enum EquipmentCondition {
+  NEUF
+  BON
+  USE
+  DEGRADE
+  HORS_SERVICE
+}
+
+enum EquipmentStatus {
+  DISPONIBLE
+  SORTI
+  MAINTENANCE
+  RETIRE
+}
+
+enum LoanStatus {
+  DEMANDE
+  VALIDE
+  SORTI
+  RENDU
+  EN_RETARD
+  REFUSE
+}
+
+enum IncidentKind {
+  PANNE
+  DEGRADATION
+  PERTE
+  VOL
+  AUTRE
+}
+
+enum IncidentStatus {
+  OUVERT
+  EN_REPARATION
+  RESOLU
+  CLOS_SANS_SUITE
+}
+
+enum PageVisibility {
+  ENSEIGNANTS // équipe pédagogique de la matière
+  INSCRITS // étudiants inscrits à la matière
+  ORGANISATION // tous les membres de l'organisation
+}
+
+enum GradeStatus {
+  NOTE
+  ABSENT
+  DISPENSE
+  DEFAILLANT
+}
+
+enum AbsenceStatus {
+  NON_JUSTIFIEE
+  EN_ATTENTE
+  JUSTIFIEE
+}
+
+enum JustificationStatus {
+  EN_ATTENTE
+  ACCEPTEE
+  REFUSEE
+}
+
+enum JuryOutcome {
+  VALIDE
+  VALIDE_PAR_COMPENSATION
+  AJOURNE
+  AJOURNE_DEFAILLANT
+  RATTRAPAGE
+  AUTORISE_A_REDOUBLER
+  EXCLU
+}
+
+enum InternshipStatus {
+  RECHERCHE
+  CONVENTION_SIGNEE
+  EN_COURS
+  TERMINE
+  ANNULE
+}
+
+enum NotificationKind {
+  CONTRAINTE
+  EMPLOI_DU_TEMPS
+  PRET_MATERIEL
+  COURS
+  NOTE
+  ABSENCE
+  SYSTEME
+}
+
+// ============================================================================
+// ORGANISATION
+// ============================================================================
+
+/// Nœud de l'arbre établissement > composante > département.
+/// Pour une racine, organizationId = id (le tenant se désigne lui-même) ; pour un nœud enfant,
+/// organizationId = id de la racine. La RLS filtre donc uniformément sur organizationId.
+model Organization {
+  id             String           @id @default(cuid())
+  organizationId String
+  parentId       String?
+  parent         Organization?    @relation("OrganizationTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children       Organization[]   @relation("OrganizationTree")
+  kind           OrganizationKind
+  code           String
+  name           String
+  /// Fuseau IANA pour l'affichage et le calcul des créneaux.
+  timezone       String           @default("Europe/Paris")
+  active         Boolean          @default(true)
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
+
+  modules     OrganizationModule[]
+  settings    OrganizationSetting[]
+  memberships Membership[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+  @@index([parentId])
+}
+
+/// Activation d'un module sur un nœud (un module activé sur l'établissement vaut pour ses descendants
+/// sauf entrée explicite `enabled = false` sur un descendant).
+model OrganizationModule {
+  id             String       @id @default(cuid())
+  organizationId String
+  scopeId        String
+  scope          Organization @relation(fields: [scopeId], references: [id], onDelete: Cascade)
+  module         ModuleKey
+  enabled        Boolean      @default(true)
+  /// Options propres au module (JSON libre, documenté côté module).
+  options        Json         @default("{}")
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+
+  @@unique([scopeId, module])
+  @@index([organizationId])
+}
+
+/// Paramètre clé/valeur d'un nœud. Clés prévues :
+/// - "timeSlots"  : créneaux horaires [{ "label": "M1", "start": 480, "end": 570 }, ...] (minutes depuis minuit)
+/// - "vocabulary" : libellés locaux { "department": "Département", "group": "Groupe" ... }
+/// - "rules"      : règles de gestion (délai max de dépôt d'une contrainte, plafonds, etc.)
+model OrganizationSetting {
+  id             String       @id @default(cuid())
+  organizationId String
+  scopeId        String
+  scope          Organization @relation(fields: [scopeId], references: [id], onDelete: Cascade)
+  key            String
+  value          Json
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+
+  @@unique([scopeId, key])
+  @@index([organizationId])
+}
+
+// ============================================================================
+// IDENTITÉ
+// ============================================================================
+
+/// Compte, lié au fournisseur SSO de l'établissement (CAS, Shibboleth, OIDC...).
+model User {
+  id             String    @id @default(cuid())
+  organizationId String
+  /// Fournisseur SSO ("cas", "oidc", "shibboleth", "demo"...) et identifiant externe stable chez lui.
+  ssoProvider    String
+  ssoSubject     String
+  email          String
+  firstName      String
+  lastName       String
+  active         Boolean   @default(true)
+  lastLoginAt    DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  memberships      Membership[]
+  teacherProfile   TeacherProfile?
+  studentProfile   StudentProfile?
+  enrollments      Enrollment[]
+  courseStaff      CourseStaff[]
+  constraints      TeacherConstraint[]  @relation("ConstraintTeacher")
+  decisions        ConstraintDecision[] @relation("DecisionAuthor")
+  wishes           PlacementWish[]
+  sessionTeachers  SessionTeacher[]
+  sessionChanges   SessionChange[]
+  drafts           TimetableDraft[]
+  bookings         RoomBooking[]
+  loansBorrowed    Loan[]               @relation("LoanBorrower")
+  loansValidated   Loan[]               @relation("LoanValidator")
+  incidents        EquipmentIncident[]
+  pagesAuthored    CoursePage[]
+  pageVersions     CoursePageVersion[]
+  attachments      Attachment[]
+  grades           Grade[]
+  absences         Absence[]
+  justifications   Justification[]      @relation("JustificationStudent")
+  justifDecided    Justification[]      @relation("JustificationDecider")
+  semesterResults  SemesterResult[]
+  internships      Internship[]         @relation("InternshipStudent")
+  internshipsTutor Internship[]         @relation("InternshipTutor")
+  notifications    Notification[]
+  auditLogs        AuditLog[]
+
+  @@unique([organizationId, ssoProvider, ssoSubject])
+  @@unique([organizationId, email])
+  @@index([organizationId])
+}
+
+/// Rôle d'un utilisateur sur un nœud de l'arbre. Un enseignant rattaché à plusieurs départements
+/// a une ligne par département. Les droits d'un rôle s'étendent aux descendants du nœud.
+model Membership {
+  id             String       @id @default(cuid())
+  organizationId String
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scopeId        String
+  scope          Organization @relation(fields: [scopeId], references: [id], onDelete: Cascade)
+  role           Role
+  validFrom      DateTime?    @db.Date
+  validUntil     DateTime?    @db.Date
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+
+  @@unique([userId, scopeId, role])
+  @@index([organizationId])
+  @@index([scopeId, role])
+}
+
+/// Données propres aux enseignants.
+model TeacherProfile {
+  id                 String        @id @default(cuid())
+  organizationId     String
+  userId             String        @unique
+  user               User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Trigramme utilisé dans les emplois du temps (ex. « ABC »), unique dans l'établissement.
+  code               String
+  status             TeacherStatus
+  /// Service statutaire annuel en heures équivalent TD (null pour un vacataire).
+  annualServiceHours Float?
+  /// Département de rattachement principal (les autres passent par Membership).
+  homeDepartmentId   String?
+  createdAt          DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime      @updatedAt @db.Timestamptz(3)
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+}
+
+/// Données propres aux étudiants.
+model StudentProfile {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Numéro étudiant local (fictif en démonstration).
+  studentNumber  String
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([organizationId, studentNumber])
+  @@index([organizationId])
+}
+
+// ============================================================================
+// RÉFÉRENTIEL
+// ============================================================================
+
+model AcademicYear {
+  id             String   @id @default(cuid())
+  organizationId String
+  /// Libellé, ex. « 2026-2027 ».
+  label          String
+  startsOn       DateTime @db.Date
+  endsOn         DateTime @db.Date
+  current        Boolean  @default(false)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  periods        Period[]
+  calendarEvents CalendarEvent[]
+  groups         Group[]
+  enrollments    Enrollment[]
+  courses        Course[]
+  drafts         TimetableDraft[]
+  internships    Internship[]
+
+  @@unique([organizationId, label])
+  @@index([organizationId])
+}
+
+/// Période d'enseignement (semestre).
+model Period {
+  id             String       @id @default(cuid())
+  organizationId String
+  academicYearId String
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  /// Code court « S1 »...« S6 ».
+  code           String
+  /// Rang dans le cursus (1 à 6 pour un BUT).
+  number         Int
+  startsOn       DateTime     @db.Date
+  endsOn         DateTime     @db.Date
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+
+  courses         Course[]
+  drafts          TimetableDraft[]
+  evaluations     Evaluation[]
+  semesterResults SemesterResult[]
+  teachingUnits   TeachingUnit[]
+
+  @@unique([academicYearId, code])
+  @@index([organizationId])
+}
+
+model CalendarEvent {
+  id             String            @id @default(cuid())
+  organizationId String
+  academicYearId String
+  academicYear   AcademicYear      @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  /// Null = vaut pour tout l'établissement ; sinon restreint à ce nœud.
+  scopeId        String?
+  kind           CalendarEventKind
+  title          String
+  startsOn       DateTime          @db.Date
+  endsOn         DateTime          @db.Date
+  /// Restriction éventuelle à un groupe (ex. promotion en alternance : semaine entreprise).
+  groupId        String?
+  group          Group?            @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  /// Bloque le placement de séances pendant l'évènement.
+  blocksSessions Boolean           @default(true)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId, academicYearId, startsOn])
+  @@index([groupId])
+}
+
+/// Diplôme ou parcours (arbre : BUT MMI > parcours).
+model Program {
+  id             String    @id @default(cuid())
+  organizationId String
+  departmentId   String
+  parentId       String?
+  parent         Program?  @relation("ProgramTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children       Program[] @relation("ProgramTree")
+  code           String
+  name           String
+  /// Niveau d'études (1 = première année).
+  level          Int?
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  competencies  Competency[]
+  teachingUnits TeachingUnit[]
+  groups        Group[]
+  enrollments   Enrollment[]
+  courses       Course[]
+
+  @@unique([departmentId, code])
+  @@index([organizationId])
+}
+
+/// Compétence du référentiel BUT (BC1...).
+model Competency {
+  id             String   @id @default(cuid())
+  organizationId String
+  programId      String
+  program        Program  @relation(fields: [programId], references: [id], onDelete: Cascade)
+  code           String
+  name           String
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  teachingUnits TeachingUnit[]
+
+  @@unique([programId, code])
+  @@index([organizationId])
+}
+
+/// Unité d'enseignement (UE) d'un semestre, rattachée à une compétence.
+model TeachingUnit {
+  id             String      @id @default(cuid())
+  organizationId String
+  programId      String
+  program        Program     @relation(fields: [programId], references: [id], onDelete: Cascade)
+  competencyId   String?
+  competency     Competency? @relation(fields: [competencyId], references: [id], onDelete: SetNull)
+  periodId       String
+  period         Period      @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  code           String
+  name           String
+  ects           Float?
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime    @updatedAt @db.Timestamptz(3)
+
+  coefficients CourseCoefficient[]
+  results      UeResult[]
+
+  @@unique([programId, periodId, code])
+  @@index([organizationId])
+}
+
+/// Groupe hiérarchique : promotion > TD > TP. `capacity` = effectif cible, `size` = effectif réel.
+model Group {
+  id             String       @id @default(cuid())
+  organizationId String
+  departmentId   String
+  academicYearId String
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  programId      String
+  program        Program      @relation(fields: [programId], references: [id], onDelete: Restrict)
+  parentId       String?
+  parent         Group?       @relation("GroupTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children       Group[]      @relation("GroupTree")
+  kind           GroupKind
+  name           String
+  capacity       Int?
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+
+  enrollments    EnrollmentGroup[]
+  calendarEvents CalendarEvent[]
+  sessionGroups  SessionGroup[]
+  evaluations    Evaluation[]
+
+  @@unique([academicYearId, programId, name])
+  @@index([organizationId])
+  @@index([parentId])
+}
+
+/// Inscription d'un étudiant pour une année et un parcours.
+model Enrollment {
+  id             String           @id @default(cuid())
+  organizationId String
+  studentId      String
+  student        User             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  academicYearId String
+  academicYear   AcademicYear     @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  programId      String
+  program        Program          @relation(fields: [programId], references: [id], onDelete: Restrict)
+  regime         Regime           @default(FI)
+  status         EnrollmentStatus @default(INSCRIT)
+  /// Aménagements d'études : tiers-temps, preneur de notes, salle isolée... (codes libres, sans détail médical).
+  accommodations String[]
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
+
+  groups EnrollmentGroup[]
+
+  @@unique([studentId, academicYearId])
+  @@index([organizationId, programId])
+}
+
+/// Appartenance d'une inscription à un groupe (promotion, TD, TP : une ligne par niveau).
+model EnrollmentGroup {
+  id             String     @id @default(cuid())
+  organizationId String
+  enrollmentId   String
+  enrollment     Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  groupId        String
+  group          Group      @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdAt      DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @db.Timestamptz(3)
+
+  @@unique([enrollmentId, groupId])
+  @@index([organizationId])
+  @@index([groupId])
+}
+
+/// Salle ; peut être partagée entre plusieurs départements (RoomDepartment).
+model Room {
+  id             String   @id @default(cuid())
+  organizationId String
+  code           String
+  name           String
+  building       String?
+  capacity       Int
+  type           RoomType
+  /// Équipements fixes (codes libres : "videoprojecteur", "postes-mac", "tableau-numerique"...).
+  equipment      String[]
+  accessiblePmr  Boolean  @default(false)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  departments RoomDepartment[]
+  sessions    Session[]
+  bookings    RoomBooking[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+}
+
+/// Départements autorisés à utiliser une salle (partage). `owner` = département propriétaire.
+model RoomDepartment {
+  id             String   @id @default(cuid())
+  organizationId String
+  roomId         String
+  room           Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  departmentId   String
+  owner          Boolean  @default(false)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([roomId, departmentId])
+  @@index([organizationId])
+}
+
+// ============================================================================
+// PRÉVISIONNEL
+// ============================================================================
+
+/// Matière (ressource, SAÉ, portfolio...) pour une année, un semestre et un parcours.
+model Course {
+  id             String       @id @default(cuid())
+  organizationId String
+  departmentId   String
+  academicYearId String
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  programId      String
+  program        Program      @relation(fields: [programId], references: [id], onDelete: Restrict)
+  periodId       String
+  period         Period       @relation(fields: [periodId], references: [id], onDelete: Restrict)
+  /// Code de la maquette (ex. « R1.01 » ou code court local).
+  code           String
+  title          String
+  /// Volumes de la maquette, en heures (CM / TD / TP / PTUT).
+  hoursCm        Float        @default(0)
+  hoursTd        Float        @default(0)
+  hoursTp        Float        @default(0)
+  hoursPtut      Float        @default(0)
+  /// Durée d'une séance, en minutes (90 par défaut).
+  sessionMinutes Int          @default(90)
+  groupsTd       Int          @default(1)
+  groupsTp       Int          @default(1)
+  status         CourseStatus @default(BROUILLON)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+
+  coefficients CourseCoefficient[]
+  staff        CourseStaff[]
+  progression  ProgressionItem[]
+  requirements CourseRequirement[]
+  wishes       PlacementWish[]
+  sessions     Session[]
+  space        CourseSpace?
+  evaluations  Evaluation[]
+
+  @@unique([academicYearId, programId, code])
+  @@index([organizationId, departmentId])
+  @@index([periodId])
+}
+
+/// Coefficient d'une matière dans une UE.
+model CourseCoefficient {
+  id             String       @id @default(cuid())
+  organizationId String
+  courseId       String
+  course         Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  teachingUnitId String
+  teachingUnit   TeachingUnit @relation(fields: [teachingUnitId], references: [id], onDelete: Cascade)
+  coefficient    Float
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+
+  @@unique([courseId, teachingUnitId])
+  @@index([organizationId])
+}
+
+/// Intervenant d'une matière, avec ses volumes par type.
+model CourseStaff {
+  id             String   @id @default(cuid())
+  organizationId String
+  courseId       String
+  course         Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  teacherId      String
+  teacher        User     @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  hoursCm        Float    @default(0)
+  hoursTd        Float    @default(0)
+  hoursTp        Float    @default(0)
+  hoursPtut      Float    @default(0)
+  /// Nombre de groupes de TD / TP pris en charge.
+  groupsTd       Int      @default(0)
+  groupsTp       Int      @default(0)
+  /// Responsable de la matière.
+  lead           Boolean  @default(false)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([courseId, teacherId])
+  @@index([organizationId])
+  @@index([teacherId])
+}
+
+/// Séance prévue dans la progression pédagogique d'une matière.
+model ProgressionItem {
+  id              String          @id @default(cuid())
+  organizationId  String
+  courseId        String
+  course          Course          @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  /// Ordre dans la progression (1, 2, 3...).
+  position        Int
+  kind            SessionKind
+  durationMinutes Int
+  title           String
+  /// Séance d'évaluation ; le type précis est alors renseigné.
+  isEvaluation    Boolean         @default(false)
+  evaluationKind  EvaluationKind?
+  createdAt       DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @db.Timestamptz(3)
+
+  /// Prérequis : séances qui doivent avoir eu lieu avant celle-ci.
+  prerequisites ProgressionDependency[] @relation("DependencyItem")
+  dependents    ProgressionDependency[] @relation("DependencyPrerequisite")
+
+  @@unique([courseId, position])
+  @@index([organizationId])
+}
+
+model ProgressionDependency {
+  id             String          @id @default(cuid())
+  organizationId String
+  itemId         String
+  item           ProgressionItem @relation("DependencyItem", fields: [itemId], references: [id], onDelete: Cascade)
+  prerequisiteId String
+  prerequisite   ProgressionItem @relation("DependencyPrerequisite", fields: [prerequisiteId], references: [id], onDelete: Cascade)
+  /// Délai minimal entre les deux séances, en jours.
+  minGapDays     Int             @default(0)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
+
+  @@unique([itemId, prerequisiteId])
+  @@index([organizationId])
+}
+
+/// Besoin matériel/salle d'une matière (pour un type de séance, ou toutes si kind est null).
+model CourseRequirement {
+  id             String       @id @default(cuid())
+  organizationId String
+  courseId       String
+  course         Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  sessionKind    SessionKind?
+  roomType       RoomType?
+  /// Équipements de salle requis (mêmes codes que Room.equipment).
+  equipment      String[]
+  /// Matériel à emprunter (catégories de prêt, texte libre).
+  material       String[]
+  note           String?
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId])
+  @@index([courseId])
+}
+
+/// Souhait de placement (préférence « douce » du responsable de matière ou d'un intervenant).
+model PlacementWish {
+  id             String   @id @default(cuid())
+  organizationId String
+  courseId       String
+  course         Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  userId         String?
+  user           User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  kind           WishKind
+  /// 1 = lundi ... 7 = dimanche.
+  weekday        Int?
+  startMinute    Int?
+  endMinute      Int?
+  roomId         String?
+  /// Poids 1 (faible) à 10 (fort) pour le solveur.
+  weight         Int      @default(3)
+  note           String?
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId])
+  @@index([courseId])
+}
+
+// ============================================================================
+// CONTRAINTES ENSEIGNANTS
+// ============================================================================
+
+/// Contrainte déclarée par un enseignant, validée par un circuit (voir ConstraintStatus).
+model TeacherConstraint {
+  id              String               @id @default(cuid())
+  organizationId  String
+  departmentId    String
+  teacherId       String
+  teacher         User                 @relation("ConstraintTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
+  periodId        String?
+  kind            ConstraintKind
+  recurrence      ConstraintRecurrence @default(PONCTUELLE)
+  /// Bornes de dates ; pour HEBDOMADAIRE ce sont les bornes de validité.
+  startsOn        DateTime?            @db.Date
+  endsOn          DateTime?            @db.Date
+  /// Jours concernés (1 = lundi ... 7 = dimanche) et plage horaire en minutes depuis minuit.
+  weekdays        Int[]
+  startMinute     Int?
+  endMinute       Int?
+  /// Paramètre numérique (ex. nombre maximal d'heures par jour).
+  value           Float?
+  reason          String
+  /// Clé de la pièce justificative dans le stockage objet (le fichier n'est pas en base).
+  attachmentKey   String?
+  hardness        ConstraintHardness   @default(DURE)
+  /// Poids 1 à 10 quand la contrainte est une préférence.
+  weight          Int                  @default(5)
+  status          ConstraintStatus     @default(BROUILLON)
+  submittedAt     DateTime?            @db.Timestamptz(3)
+  /// Après cette date, une contrainte non traitée passe à EXPIREE.
+  expiresAt       DateTime?            @db.Timestamptz(3)
+  /// Impact estimé par le solveur ou l'outil de simulation : { slotsLost, sessionsAffected, score... }.
+  estimatedImpact Json?
+  createdAt       DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime             @updatedAt @db.Timestamptz(3)
+
+  decisions ConstraintDecision[]
+
+  @@index([organizationId, departmentId, status])
+  @@index([teacherId])
+}
+
+/// Décision (historique complet : une ligne par décision, la dernière fait foi).
+model ConstraintDecision {
+  id             String            @id @default(cuid())
+  organizationId String
+  constraintId   String
+  constraint     TeacherConstraint @relation(fields: [constraintId], references: [id], onDelete: Cascade)
+  authorId       String?
+  author         User?             @relation("DecisionAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  outcome        DecisionOutcome
+  reason         String
+  decidedAt      DateTime          @default(now()) @db.Timestamptz(3)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId])
+  @@index([constraintId])
+}
+
+// ============================================================================
+// EMPLOI DU TEMPS
+// ============================================================================
+
+/// Version calculée d'un emploi du temps pour un département et un semestre.
+model TimetableDraft {
+  id                 String       @id @default(cuid())
+  organizationId     String
+  departmentId       String
+  academicYearId     String
+  academicYear       AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  periodId           String
+  period             Period       @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  /// Numéro de version croissant par (département, période).
+  version            Int
+  /// Graine du solveur (reproductibilité) et version du moteur.
+  seed               Int
+  solverVersion      String
+  status             DraftStatus  @default(EN_ATTENTE)
+  /// Rapport de vérification : violations de contraintes dures/souples, avertissements.
+  verificationReport Json?
+  /// Indicateurs : taux de placement, trous moyens, charge par enseignant, score global...
+  indicators         Json?
+  createdById        String?
+  createdBy          User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  publishedAt        DateTime?    @db.Timestamptz(3)
+  createdAt          DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime     @updatedAt @db.Timestamptz(3)
+
+  sessions Session[]
+
+  @@unique([departmentId, periodId, version])
+  @@index([organizationId])
+}
+
+/// Séance planifiée. Rattachée à un brouillon (draftId) tant qu'elle n'est pas publiée.
+model Session {
+  id                String          @id @default(cuid())
+  organizationId    String
+  departmentId      String
+  draftId           String?
+  draft             TimetableDraft? @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  courseId          String
+  course            Course          @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  /// Séance de la progression dont elle est issue, le cas échéant.
+  progressionItemId String?
+  kind              SessionKind
+  status            SessionStatus   @default(BROUILLON)
+  startsAt          DateTime        @db.Timestamptz(3)
+  endsAt            DateTime        @db.Timestamptz(3)
+  roomId            String?
+  room              Room?           @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  note              String?
+  createdAt         DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @db.Timestamptz(3)
+
+  groups   SessionGroup[]
+  teachers SessionTeacher[]
+  changes  SessionChange[]
+  loans    Loan[]
+  absences Absence[]
+
+  @@index([organizationId, departmentId, startsAt])
+  @@index([draftId])
+  @@index([roomId, startsAt])
+  @@index([courseId])
+}
+
+model SessionGroup {
+  id             String   @id @default(cuid())
+  organizationId String
+  sessionId      String
+  session        Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  groupId        String
+  group          Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([sessionId, groupId])
+  @@index([organizationId])
+  @@index([groupId])
+}
+
+model SessionTeacher {
+  id             String   @id @default(cuid())
+  organizationId String
+  sessionId      String
+  session        Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  teacherId      String
+  teacher        User     @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([sessionId, teacherId])
+  @@index([organizationId])
+  @@index([teacherId])
+}
+
+/// Historique d'une modification d'une séance publiée, avec l'état de notification.
+model SessionChange {
+  id             String            @id @default(cuid())
+  organizationId String
+  sessionId      String
+  session        Session           @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  kind           SessionChangeKind
+  authorId       String?
+  author         User?             @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  reason         String?
+  /// État avant / après (champs modifiés : startsAt, endsAt, roomId, teacherIds...).
+  before         Json?
+  after          Json?
+  /// Renseigné quand les personnes concernées ont été notifiées.
+  notifiedAt     DateTime?         @db.Timestamptz(3)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId])
+  @@index([sessionId])
+}
+
+// ============================================================================
+// SALLES
+// ============================================================================
+
+/// Réservation ponctuelle d'une salle (hors emploi du temps).
+model RoomBooking {
+  id             String        @id @default(cuid())
+  organizationId String
+  roomId         String
+  room           Room          @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  bookedById     String
+  bookedBy       User          @relation(fields: [bookedById], references: [id], onDelete: Restrict)
+  startsAt       DateTime      @db.Timestamptz(3)
+  endsAt         DateTime      @db.Timestamptz(3)
+  purpose        String
+  status         BookingStatus @default(DEMANDEE)
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId])
+  @@index([roomId, startsAt])
+}
+
+// ============================================================================
+// MATÉRIEL
+// ============================================================================
+
+model EquipmentCategory {
+  id             String   @id @default(cuid())
+  organizationId String
+  departmentId   String?
+  name           String
+  description    String?
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  items    EquipmentItem[]
+  loanRule LoanRule?
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+
+/// Règle de prêt d'une catégorie.
+model LoanRule {
+  id                 String            @id @default(cuid())
+  organizationId     String
+  categoryId         String            @unique
+  category           EquipmentCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  /// Durée maximale d'un prêt, en heures.
+  maxDurationHours   Int
+  /// Délai minimal entre la demande et le départ, en heures.
+  minNoticeHours     Int               @default(24)
+  /// Créneaux de retrait/retour autorisés : [{ "weekdays": [1,2,3,4,5], "start": 540, "end": 1020 }].
+  allowedWindows     Json              @default("[]")
+  maxItemsPerLoan    Int               @default(5)
+  requiresValidation Boolean           @default(true)
+  createdAt          DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime          @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId])
+}
+
+model EquipmentItem {
+  id              String             @id @default(cuid())
+  organizationId  String
+  categoryId      String
+  category        EquipmentCategory  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  inventoryNumber String
+  label           String
+  condition       EquipmentCondition @default(BON)
+  status          EquipmentStatus    @default(DISPONIBLE)
+  /// Accessoires fournis avec l'élément (câble, sacoche, batterie...).
+  accessories     String[]
+  note            String?
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @db.Timestamptz(3)
+
+  loanItems LoanItem[]
+  incidents EquipmentIncident[]
+
+  @@unique([organizationId, inventoryNumber])
+  @@index([organizationId, categoryId])
+}
+
+model Loan {
+  id             String     @id @default(cuid())
+  organizationId String
+  borrowerId     String
+  borrower       User       @relation("LoanBorrower", fields: [borrowerId], references: [id], onDelete: Restrict)
+  validatedById  String?
+  validatedBy    User?      @relation("LoanValidator", fields: [validatedById], references: [id], onDelete: SetNull)
+  status         LoanStatus @default(DEMANDE)
+  /// Départ et retour prévus ; les dates réelles sont renseignées à la sortie et au retour.
+  plannedStart   DateTime   @db.Timestamptz(3)
+  plannedEnd     DateTime   @db.Timestamptz(3)
+  pickedUpAt     DateTime?  @db.Timestamptz(3)
+  returnedAt     DateTime?  @db.Timestamptz(3)
+  /// Motif / projet pédagogique.
+  projectReason  String
+  /// Séance liée (prêt pour un TP ou un tournage dans le cadre d'une séance).
+  sessionId      String?
+  session        Session?   @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  decisionNote   String?
+  createdAt      DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @db.Timestamptz(3)
+
+  items     LoanItem[]
+  incidents EquipmentIncident[]
+
+  @@index([organizationId, status])
+  @@index([borrowerId])
+}
+
+model LoanItem {
+  id              String              @id @default(cuid())
+  organizationId  String
+  loanId          String
+  loan            Loan                @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  itemId          String
+  item            EquipmentItem       @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  /// État constaté au retour.
+  returnCondition EquipmentCondition?
+  createdAt       DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime            @updatedAt @db.Timestamptz(3)
+
+  @@unique([loanId, itemId])
+  @@index([organizationId])
+  @@index([itemId])
+}
+
+/// Incident ou panne sur un élément de matériel.
+model EquipmentIncident {
+  id             String         @id @default(cuid())
+  organizationId String
+  itemId         String
+  item           EquipmentItem  @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  loanId         String?
+  loan           Loan?          @relation(fields: [loanId], references: [id], onDelete: SetNull)
+  reportedById   String?
+  reportedBy     User?          @relation(fields: [reportedById], references: [id], onDelete: SetNull)
+  kind           IncidentKind
+  description    String
+  status         IncidentStatus @default(OUVERT)
+  resolvedAt     DateTime?      @db.Timestamptz(3)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId, status])
+  @@index([itemId])
+}
+
+// ============================================================================
+// COURS EN LIGNE
+// ============================================================================
+
+/// Espace de cours d'une matière (la matière étant déjà propre à une année).
+model CourseSpace {
+  id             String   @id @default(cuid())
+  organizationId String
+  courseId       String   @unique
+  course         Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  title          String
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  pages       CoursePage[]
+  attachments Attachment[]
+
+  @@index([organizationId])
+}
+
+/// Page d'un espace (arborescence), contenu en Markdown.
+model CoursePage {
+  id             String         @id @default(cuid())
+  organizationId String
+  spaceId        String
+  space          CourseSpace    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  parentId       String?
+  parent         CoursePage?    @relation("PageTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children       CoursePage[]   @relation("PageTree")
+  slug           String
+  title          String
+  position       Int            @default(0)
+  /// Contenu Markdown courant ; chaque enregistrement crée aussi une CoursePageVersion.
+  contentMd      String         @default("")
+  /// Numéro de la version courante.
+  version        Int            @default(1)
+  published      Boolean        @default(false)
+  visibility     PageVisibility @default(INSCRITS)
+  authorId       String?
+  author         User?          @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+
+  versions    CoursePageVersion[]
+  attachments Attachment[]
+
+  @@unique([spaceId, parentId, slug])
+  @@index([organizationId])
+}
+
+model CoursePageVersion {
+  id             String     @id @default(cuid())
+  organizationId String
+  pageId         String
+  page           CoursePage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  version        Int
+  title          String
+  contentMd      String
+  authorId       String?
+  author         User?      @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt      DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @db.Timestamptz(3)
+
+  @@unique([pageId, version])
+  @@index([organizationId])
+}
+
+/// Pièce jointe d'un espace ou d'une page. Le fichier est dans le stockage objet (storageKey).
+model Attachment {
+  id             String      @id @default(cuid())
+  organizationId String
+  spaceId        String
+  space          CourseSpace @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  pageId         String?
+  page           CoursePage? @relation(fields: [pageId], references: [id], onDelete: SetNull)
+  fileName       String
+  mimeType       String
+  sizeBytes      Int
+  storageKey     String
+  uploadedById   String?
+  uploadedBy     User?       @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime    @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId])
+  @@index([spaceId])
+}
+
+// ============================================================================
+// SCOLARITÉ
+// ============================================================================
+
+model Evaluation {
+  id             String         @id @default(cuid())
+  organizationId String
+  courseId       String
+  course         Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  periodId       String
+  period         Period         @relation(fields: [periodId], references: [id], onDelete: Restrict)
+  /// Groupe évalué (null = toute la promotion du parcours).
+  groupId        String?
+  group          Group?         @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  title          String
+  kind           EvaluationKind
+  date           DateTime?      @db.Date
+  /// Poids dans la matière et barème.
+  weight         Float          @default(1)
+  maxScore       Float          @default(20)
+  /// Notes visibles par les étudiants.
+  published      Boolean        @default(false)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+
+  grades Grade[]
+
+  @@index([organizationId])
+  @@index([courseId])
+}
+
+model Grade {
+  id             String      @id @default(cuid())
+  organizationId String
+  evaluationId   String
+  evaluation     Evaluation  @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  studentId      String
+  student        User        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  status         GradeStatus @default(NOTE)
+  value          Decimal?    @db.Decimal(5, 2)
+  comment        String?
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime    @updatedAt @db.Timestamptz(3)
+
+  @@unique([evaluationId, studentId])
+  @@index([organizationId])
+  @@index([studentId])
+}
+
+model Absence {
+  id             String        @id @default(cuid())
+  organizationId String
+  studentId      String
+  student        User          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  sessionId      String?
+  session        Session?      @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  startsAt       DateTime      @db.Timestamptz(3)
+  endsAt         DateTime      @db.Timestamptz(3)
+  status         AbsenceStatus @default(NON_JUSTIFIEE)
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
+
+  justification Justification?
+
+  @@index([organizationId, studentId])
+}
+
+/// Justification d'absence : seule la DÉCISION est stockée. La pièce (certificat...) reste
+/// dans le système de scolarité ou un coffre séparé ; aucune clé de fichier ni motif médical ici.
+model Justification {
+  id               String              @id @default(cuid())
+  organizationId   String
+  absenceId        String              @unique
+  absence          Absence             @relation(fields: [absenceId], references: [id], onDelete: Cascade)
+  studentId        String
+  student          User                @relation("JustificationStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  status           JustificationStatus @default(EN_ATTENTE)
+  /// Une pièce a été remise (booléen seulement).
+  documentReceived Boolean             @default(false)
+  decidedById      String?
+  decidedBy        User?               @relation("JustificationDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt        DateTime?           @db.Timestamptz(3)
+  /// Motif administratif de la décision (sans donnée de santé).
+  decisionNote     String?
+  createdAt        DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime            @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId, status])
+}
+
+/// Résultat d'un étudiant à un semestre.
+model SemesterResult {
+  id             String   @id @default(cuid())
+  organizationId String
+  studentId      String
+  student        User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  periodId       String
+  period         Period   @relation(fields: [periodId], references: [id], onDelete: Restrict)
+  average        Decimal? @db.Decimal(5, 2)
+  ectsEarned     Float?
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  ueResults UeResult[]
+  decisions JuryDecision[]
+
+  @@unique([studentId, periodId])
+  @@index([organizationId])
+}
+
+model UeResult {
+  id               String         @id @default(cuid())
+  organizationId   String
+  semesterResultId String
+  semesterResult   SemesterResult @relation(fields: [semesterResultId], references: [id], onDelete: Cascade)
+  teachingUnitId   String
+  teachingUnit     TeachingUnit   @relation(fields: [teachingUnitId], references: [id], onDelete: Restrict)
+  average          Decimal?       @db.Decimal(5, 2)
+  validated        Boolean        @default(false)
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @db.Timestamptz(3)
+
+  @@unique([semesterResultId, teachingUnitId])
+  @@index([organizationId])
+}
+
+model JuryDecision {
+  id               String         @id @default(cuid())
+  organizationId   String
+  semesterResultId String
+  semesterResult   SemesterResult @relation(fields: [semesterResultId], references: [id], onDelete: Cascade)
+  outcome          JuryOutcome
+  juryDate         DateTime       @db.Date
+  comment          String?
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId])
+  @@index([semesterResultId])
+}
+
+model Internship {
+  id             String           @id @default(cuid())
+  organizationId String
+  studentId      String
+  student        User             @relation("InternshipStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  academicYearId String
+  academicYear   AcademicYear     @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  /// Enseignant tuteur.
+  tutorId        String?
+  tutor          User?            @relation("InternshipTutor", fields: [tutorId], references: [id], onDelete: SetNull)
+  companyName    String
+  subject        String
+  status         InternshipStatus @default(RECHERCHE)
+  startsOn       DateTime?        @db.Date
+  endsOn         DateTime?        @db.Date
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId])
+  @@index([studentId])
+}
+
+// ============================================================================
+// TRANSVERSE
+// ============================================================================
+
+model Notification {
+  id             String           @id @default(cuid())
+  organizationId String
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind           NotificationKind
+  title          String
+  body           String?
+  /// Lien interne vers la ressource concernée.
+  link           String?
+  readAt         DateTime?        @db.Timestamptz(3)
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId, userId, readAt])
+}
+
+/// Journal d'audit : en ajout seul (la RLS n'autorise ni UPDATE ni DELETE pour le rôle applicatif).
+model AuditLog {
+  id             String   @id @default(cuid())
+  organizationId String
+  actorId        String?
+  actor          User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  /// Verbe métier, ex. "constraint.decide", "session.publish".
+  action         String
+  entityType     String
+  entityId       String?
+  /// Détail utile (avant/après, motif) ; ne jamais y mettre de donnée sensible.
+  details        Json?
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId, createdAt])
+  @@index([entityType, entityId])
+}
