@@ -12,7 +12,13 @@ const store = createLocalStore<Role>(
 
 /** Rôle de démonstration courant (simule le retour du SSO). */
 export const useRole = store.useValue;
-export const setRole = store.set;
+
+/** Change le rôle de démonstration et le recopie dans un cookie lu par le serveur (src/server/context.ts). */
+export function setRole(role: Role) {
+  store.set(role);
+  document.cookie = `nexus-role=${role}; path=/; max-age=31536000; samesite=lax`;
+  window.dispatchEvent(new Event("nexus-role-change"));
+}
 
 const sidebarStore = createLocalStore<"open" | "collapsed">(
   "iut-sidebar",

@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
+  transpilePackages: ["@nexus/db"],
+  serverExternalPackages: ["pg", "@prisma/adapter-pg"],
   partialPrefetching: true,
   turbopack: {
     rules: {
