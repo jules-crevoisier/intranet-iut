@@ -16,7 +16,7 @@ export function MobileMenu() {
   const isOpen = openAt === pathname;
 
   return (
-    <div className="lg:hidden">
+    <div className="xl:hidden">
       <IconButton label="Ouvrir le menu" icon={<MenuIcon aria-hidden />} onPress={() => setOpenAt(pathname)} hideTooltip />
       <ModalOverlay
         isOpen={isOpen}

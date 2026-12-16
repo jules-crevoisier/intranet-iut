@@ -18,7 +18,7 @@ const tintOf = (kind: string) => tint[kind] ?? "bg-surface-muted text-fg-muted";
 
 function KindChip({ s, className }: { s: SessionLine; className?: string }) {
   return (
-    <span className={cn("inline-flex h-7 min-w-11 shrink-0 items-center justify-center rounded-md px-2.5 text-sm font-semibold", tintOf(s.kind), className)}>
+    <span className={cn("inline-flex h-6 shrink-0 items-center justify-center rounded-full px-2.5 text-xs font-semibold", tintOf(s.kind), className)}>
       {s.kindLabel}
     </span>
   );
@@ -27,20 +27,20 @@ function KindChip({ s, className }: { s: SessionLine; className?: string }) {
 /** Prochaine séance mise en avant : l'horaire en grand, puis ce qu'il faut savoir pour y aller. */
 function NextSession({ s, links }: { s: SessionLine; links: SessionLinks }) {
   return (
-    <div className={cn("flex flex-col gap-3 rounded-[var(--radius-md)] p-4", tintOf(s.kind))}>
+    <div className="flex flex-col gap-3 rounded-md border border-border bg-surface-muted p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="font-semibold">
+        <p className="text-sm font-medium text-fg-muted">
           {s.isToday ? "Prochaine séance, aujourd’hui" : `Prochaine séance, ${s.day}`}
         </p>
         {s.note ? <StatusBadge tone={s.note.tone}>{s.note.label}</StatusBadge> : null}
       </div>
       <div className="flex flex-col gap-1">
-        <p className="text-[1.75rem] font-bold leading-none tracking-tight tabular-nums">{s.range}</p>
-        <h3 className="text-lg font-bold leading-snug text-fg">{s.title}</h3>
+        <p className="text-2xl font-semibold leading-none tabular-nums">{s.range}</p>
+        <h3 className="text-base font-medium leading-snug text-fg">{s.title}</h3>
       </div>
-      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-fg">
+      <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.9375rem] text-fg-muted">
         <li className="flex items-center gap-2">
-          <span className="font-semibold">{s.kindLabel}</span>
+          <KindChip s={s} />
         </li>
         <li className="flex items-center gap-2">
           <MapPin aria-hidden className="size-4 opacity-80" />
@@ -57,7 +57,7 @@ function NextSession({ s, links }: { s: SessionLine; links: SessionLinks }) {
         <Link
           href={links.session(s.id)}
           variant="quiet"
-          className="inline-flex min-h-11 items-center gap-2 rounded-md bg-bg px-4 font-semibold text-fg no-underline border border-border data-[hovered]:bg-surface-hover"
+          className="inline-flex min-h-10 items-center gap-2 rounded-md bg-accent px-4 text-sm font-semibold text-accent-fg! no-underline! data-[hovered]:bg-accent-hover"
         >
           <BookOpen aria-hidden className="size-4" />
           Ouvrir le cours du jour
@@ -66,7 +66,7 @@ function NextSession({ s, links }: { s: SessionLine; links: SessionLinks }) {
           <Link
             href={links.call(s.id)}
             variant="quiet"
-            className="inline-flex min-h-11 items-center gap-2 rounded-md bg-bg px-4 font-semibold text-fg no-underline border border-border data-[hovered]:bg-surface-hover"
+            className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[#c9c4ba] bg-surface px-4 text-sm font-semibold text-fg no-underline data-[hovered]:bg-surface-hover"
           >
             <ClipboardCheck aria-hidden className="size-4" />
             Faire l’appel
@@ -89,20 +89,20 @@ function Upcoming({ rows, links }: { rows: SessionLine[]; links: SessionLinks })
     <div className="flex flex-col gap-3">
       {days.slice(0, 2).map((d) => (
         <section key={d.day} aria-label={d.day} className="flex flex-col gap-1.5">
-          <h3 className="font-bold first-letter:uppercase">{d.day}</h3>
+          <h3 className="text-sm font-semibold text-fg-muted first-letter:uppercase">{d.day}</h3>
           <ul className="flex flex-col">
             {d.items.map((s) => (
               <li key={s.id}>
                 <Link
                   href={links.session(s.id)}
                   variant="quiet"
-                  className="-mx-3 grid min-h-11 grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-3 rounded-[var(--radius-md)] px-3 py-1.5 text-fg no-underline data-[hovered]:bg-surface-hover"
+                  className="-mx-3 grid min-h-11 grid-cols-[6.5rem_minmax(0,1fr)] items-stretch gap-3 rounded-md px-3 py-1.5 text-fg no-underline data-[hovered]:bg-surface-hover"
                 >
-                  <span className="whitespace-nowrap text-sm font-semibold tabular-nums text-fg">{s.range}</span>
-                  <span className="flex min-w-0 flex-col">
+                  <span className="whitespace-nowrap pt-0.5 text-sm font-medium tabular-nums text-fg">{s.range}</span>
+                  <span className="flex min-w-0 flex-col border-l-2 border-[#f2c94c] pl-3">
                     <span className="flex min-w-0 items-center gap-2">
                       <KindChip s={s} className="h-6 min-w-0 px-2 text-xs" />
-                      <span className="truncate font-bold">{s.title}</span>
+                      <span className="truncate font-medium">{s.title}</span>
                     </span>
                     <span className="truncate text-sm text-fg-muted">
                       {[s.room ?? "Salle à préciser", s.groups ? `groupe ${s.groups}` : null].filter(Boolean).join(" · ")}

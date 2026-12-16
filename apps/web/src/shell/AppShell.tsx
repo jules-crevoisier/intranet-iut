@@ -3,8 +3,6 @@ import { getIdentitySafe } from "@/server/identity";
 import { getEnabledModuleIdsSafe } from "@/server/modules";
 import { EnabledModulesProvider, ModuleRouteGuard } from "./EnabledModules";
 import { IdentityProvider } from "./Identity";
-import { Sidebar } from "./Sidebar";
-import { SidebarOffset } from "./SidebarOffset";
 import { Topbar } from "./Topbar";
 
 /** Coquille de l'application : lien d'évitement, navigation, barre supérieure, contenu. */
@@ -21,13 +19,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           Aller au contenu
         </a>
-        <Sidebar />
-        <SidebarOffset>
+        <div className="min-h-dvh pt-[var(--topbar-height)]">
           <Topbar />
-          <main id="contenu" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-8 outline-none md:px-8 md:py-10">
+          <main id="contenu" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 py-8 outline-none md:px-8">
             <ModuleRouteGuard>{children}</ModuleRouteGuard>
           </main>
-        </SidebarOffset>
+        </div>
       </IdentityProvider>
     </EnabledModulesProvider>
   );

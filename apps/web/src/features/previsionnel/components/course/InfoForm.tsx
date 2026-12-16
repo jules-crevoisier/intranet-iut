@@ -81,7 +81,7 @@ export function InfoForm({ course }: { course: CourseDetail }) {
     >
       {/* Résumé : ce qu'on doit comprendre au premier coup d'œil. */}
       <section aria-label="Résumé de la matière" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <div className="flex flex-col justify-center rounded-lg bg-band p-4 text-white">
+        <div className="flex flex-col justify-center rounded-lg bg-accent p-4 text-white">
           <span className="text-[2rem] font-bold leading-none tabular-nums">{fmt(total)} h</span>
           <span className="mt-1 font-semibold">au total pour un étudiant</span>
         </div>

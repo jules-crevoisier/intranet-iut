@@ -5,7 +5,7 @@ import { loadFirstName, today } from "@/server/dashboard";
 import { getEnabledModuleIdsSafe } from "@/server/modules";
 import { Skeleton, SkeletonGroup } from "@/ui/Skeleton";
 import { BlockBoundary } from "./BlockBoundary";
-import { EssentialBlock, type EssentialFlags } from "./EssentialBlock";
+import { ProfileCard } from "./ProfileCard";
 import { ProchainsRendus } from "@/features/agenda/ProchainsRendus";
 import { AnnouncementsBlock, CampusAgendaBlock, QuickLinksBlock } from "./PortalBlocks";
 import {
@@ -33,19 +33,6 @@ function wrap(b: Block) {
     <BlockBoundary key={b.key} title={b.title}>
       <Suspense fallback={<BlockSkeleton title={b.title} />}>{b.node}</Suspense>
     </BlockBoundary>
-  );
-}
-
-/** Accueil en portail : à gauche les actualités et la journée, à droite les accès et les tâches. */
-function Layout3({ cols }: { cols: Block[][] }) {
-  return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2 xl:grid-cols-3">
-      {cols.filter((c) => c.length > 0).map((c, i) => (
-        <div key={i} className="flex min-w-0 flex-col gap-5">
-          {c.map(wrap)}
-        </div>
-      ))}
-    </div>
   );
 }
 
@@ -107,17 +94,6 @@ export async function Dashboard() {
   const blocks = byRole[ctx.role].filter((x): x is Block => x !== null);
   const sessions = blocks.filter((x) => x.key === "seances");
   const tasks = blocks.filter((x) => x.key !== "seances");
-  const keys = new Set(blocks.map((x) => x.key));
-  const flags: EssentialFlags = {
-    sessions: ctx.role === "etudiant" && keys.has("seances") ? "student" : ctx.role === "enseignant" && keys.has("seances") ? "teacher" : null,
-    myLoans: keys.has("emprunts"),
-    loanQueue: keys.has("file-materiel"),
-    absences: keys.has("absences"),
-    grades: keys.has("notes"),
-    constraints: keys.has("contraintes"),
-    justifications: keys.has("justificatifs"),
-    bookings: keys.has("reservations"),
-  };
   // Trois colonnes : ma journée (séances, tâches), mes échéances, la vie de l'IUT. Tout l'essentiel tient sur un écran.
   const rendus: Block[] = has("agenda") ? [{ key: "rendus", title: "Prochains rendus", node: <ProchainsRendus ctx={ctx} /> }] : [];
   const col1: Block[] = [...sessions, ...tasks];
@@ -125,21 +101,19 @@ export async function Dashboard() {
   const col3: Block[] = [{ key: "actualites", title: "À la une", node: <AnnouncementsBlock ctx={ctx} /> }, { key: "acces", title: "Accès rapides", node: <QuickLinksBlock ctx={ctx} /> }];
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h1 className="text-[1.75rem] font-bold leading-tight tracking-tight md:text-[2rem]">
-          {firstName ? (
-            <>
-              Bonjour <span className="text-accent">{firstName}</span>
-            </>
-          ) : (
-            "Ma journée"
-          )}
-        </h1>
-        <p className="text-lg font-semibold text-fg-muted first-letter:uppercase">{day.label}</p>
+        <h1 className="text-2xl font-medium leading-tight md:text-[1.75rem]">{firstName ? `Bonjour ${firstName} !` : "Ma journée"}</h1>
+        <p className="text-fg-muted first-letter:uppercase">{day.label}</p>
       </header>
-      {wrap({ key: "essentiel", title: "L’essentiel du jour", node: <EssentialBlock ctx={ctx} flags={flags} /> })}
-      <Layout3 cols={col1.length ? [col1, col2, col3] : [[...col2], col3]} />
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-5 lg:row-span-2 xl:row-span-1">
+          <ProfileCard />
+          {col3.slice(1).map(wrap)}
+        </div>
+        <div className="flex min-w-0 flex-col gap-5">{[...col1, ...rendus].map(wrap)}</div>
+        <div className="flex min-w-0 flex-col gap-5 lg:col-start-2 xl:col-start-auto">{[col3[0], ...col2.slice(rendus.length)].map(wrap)}</div>
+      </div>
     </div>
   );
 }

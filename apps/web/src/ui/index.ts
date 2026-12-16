@@ -1,6 +1,6 @@
 export { Breadcrumbs, type Crumb } from "./Breadcrumbs";
 export { Button, LinkButton, buttonClasses, type ButtonVariant } from "./Button";
-export { Card } from "./Card";
+export { Card, CardIcon } from "./Card";
 export { Checkbox } from "./Checkbox";
 export { ComboBox } from "./ComboBox";
 export { DatePicker } from "./DatePicker";

@@ -27,7 +27,7 @@ export function TabList<T extends object>({ className, ...props }: TabListProps<
       {...props}
       className={(s) =>
         cn(
-          "flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg bg-surface-muted p-1",
+          "flex max-w-full gap-6 overflow-x-auto border-b border-border",
           typeof className === "function" ? className(s) : className,
         )
       }
@@ -41,10 +41,10 @@ export function Tab({ className, ...props }: TabProps) {
       {...props}
       className={(s) =>
         cn(
-          "flex min-h-10 cursor-default items-center rounded-md px-3.5 text-[0.9375rem] font-medium whitespace-nowrap transition-colors md:min-h-8",
+          "-mb-px flex min-h-11 cursor-default items-center gap-2 border-b-2 text-[0.9375rem] whitespace-nowrap transition-colors md:min-h-10",
           s.isSelected
-            ? "bg-surface text-fg ring-1 ring-border"
-            : "text-fg-muted data-[hovered]:text-fg",
+            ? "border-fg font-semibold text-fg"
+            : "border-transparent font-medium text-fg-muted data-[hovered]:text-fg",
           typeof className === "function" ? className(s) : className,
         )
       }

@@ -1,53 +1,47 @@
 "use client";
 
-import { PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
-import { setSidebarState, useSidebarState } from "@/lib/session";
+import { Search } from "lucide-react";
 import { Suspense, useCallback, useState } from "react";
 import { Button } from "react-aria-components";
 import { IconButton } from "@/ui/IconButton";
+import { Link } from "@/ui/Link";
+import { BrandMark } from "./Brand";
 import { CommandPalette, useCommandPaletteShortcut } from "./CommandPalette";
 import { MobileMenu } from "./MobileMenu";
 import { Notifications } from "./Notifications";
 import { ProfileMenu } from "./ProfileMenu";
 import { RoleSwitcher } from "./RoleSwitcher";
-import { BandBrand } from "./BandBrand";
+import { TopNav } from "./TopNav";
 
 export function Topbar() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const toggle = useCallback(() => setPaletteOpen((o) => !o), []);
   useCommandPaletteShortcut(toggle);
-  const collapsed = useSidebarState() === "collapsed";
 
   return (
-    <header className="on-band fixed inset-x-0 top-0 z-40 flex h-[var(--topbar-height)] items-center gap-2 px-3 md:gap-4 md:px-5">
+    <header className="fixed inset-x-0 top-0 z-40 flex h-[var(--topbar-height)] items-center gap-2 border-b border-border bg-surface px-3 md:gap-3 md:px-5">
       {/* usePathname : sous Suspense pour les routes dynamiques (Cache Components). */}
-      <Suspense fallback={<span aria-hidden className="size-11 shrink-0 lg:hidden" />}>
+      <Suspense fallback={<span aria-hidden className="size-11 shrink-0 xl:hidden" />}>
         <MobileMenu />
       </Suspense>
-      <span className="hidden lg:block">
-        <IconButton
-          label={collapsed ? "Déplier le menu" : "Replier le menu"}
-          icon={collapsed ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
-          onPress={() => setSidebarState(collapsed ? "open" : "collapsed")}
-        />
-      </span>
-      <div className="min-w-0 lg:w-[calc(var(--sidebar-width)-4rem)] lg:shrink-0">
-        <BandBrand />
-      </div>
-      <Button
-        onPress={() => setPaletteOpen(true)}
-        aria-keyshortcuts="Control+K"
-        className="ml-auto flex min-h-10 items-center gap-2 rounded-md border border-border bg-surface px-4 text-[0.9375rem] text-fg-subtle data-[hovered]:bg-surface-muted md:ml-0 md:w-full md:max-w-md lg:max-w-xl max-md:hidden"
-      >
-        <Search aria-hidden className="size-4 shrink-0" />
-        <span className="flex-1 text-left">Rechercher une page ou une action</span>
-        <kbd className="rounded-md border border-border px-1.5 text-sm font-sans text-fg-subtle">Ctrl K</kbd>
-      </Button>
+      <Link href="/" variant="quiet" aria-label="Ma journée, accueil de l’intranet" className="flex min-h-11 shrink-0 items-center rounded-md pr-2">
+        <BrandMark />
+      </Link>
+      <TopNav />
       <div className="ml-auto flex items-center gap-1 md:gap-2">
+        <Button
+          onPress={() => setPaletteOpen(true)}
+          aria-keyshortcuts="Control+K"
+          className="hidden min-h-9 items-center gap-2 rounded-md border border-border px-3 text-[0.9375rem] text-fg-subtle data-[hovered]:bg-surface-hover md:flex"
+        >
+          <Search aria-hidden className="size-4 shrink-0" />
+          <span>Rechercher</span>
+          <kbd className="rounded border border-border px-1 text-xs font-sans text-fg-subtle">Ctrl K</kbd>
+        </Button>
         <span className="md:hidden">
           <IconButton label="Recherche globale" icon={<Search aria-hidden />} onPress={() => setPaletteOpen(true)} hideTooltip />
         </span>
-        <span className="hidden md:block">
+        <span className="hidden lg:block">
           <RoleSwitcher />
         </span>
         <Notifications />

@@ -16,18 +16,18 @@ function PageLink({ spaceId, id, children }: { spaceId: string; id: string; chil
   );
 }
 
-const PALETTE = ["bg-[#5b3ae0]", "bg-[#1a64b8]", "bg-[#0f7a4a]", "bg-[#c93d14]", "bg-[#b8275e]", "bg-[#0b7072]", "bg-[#a85600]"];
+const PALETTE = ["bg-tint-violet text-tint-violet-fg", "bg-tint-sky text-tint-sky-fg", "bg-tint-mint text-tint-mint-fg", "bg-tint-coral text-tint-coral-fg", "bg-tint-rose text-tint-rose-fg", "bg-tint-teal text-tint-teal-fg", "bg-tint-sand text-tint-sand-fg"];
 /** Couleur stable par matière (dérivée du code), comme les vignettes de cours d'une plateforme pédagogique. */
 const courseColor = (code: string) => PALETTE[[...code].reduce((n, ch) => n + ch.charCodeAt(0), 0) % PALETTE.length]!;
 
 function CourseRow({ c }: { c: MyCourse }) {
   const inner = (
     <>
-      <span aria-hidden className={cn("flex h-12 w-16 shrink-0 items-center justify-center rounded-[10px] text-sm font-bold text-white", c.spaceId ? courseColor(c.code) : "bg-[#57536a]")}>
+      <span aria-hidden className={cn("flex h-11 w-16 shrink-0 items-center justify-center rounded-md text-sm font-semibold", c.spaceId ? courseColor(c.code) : "bg-surface-hover text-fg-muted")}>
         {c.code}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="font-bold leading-snug">
+        <span className="font-medium leading-snug">
           <span className="sr-only">{c.code} </span>
           {c.title}
         </span>

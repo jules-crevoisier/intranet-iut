@@ -3,11 +3,10 @@ import { cn } from "@/ui/cn";
 /** Pictogramme : deux nœuds reliés (le « nexus »). */
 export function BrandMark({ className }: { className?: string }) {
   return (
-    <svg aria-hidden viewBox="0 0 32 32" className={cn("size-9 shrink-0", className)}>
-      <rect width="32" height="32" rx="5" fill="#2f62e0" />
-      <path d="M10 22 L22 10" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" opacity="0.6" />
-      <circle cx="10" cy="22" r="4" fill="#ffffff" />
-      <circle cx="22" cy="10" r="4" fill="#ffffff" />
+    <svg aria-hidden viewBox="0 0 32 32" className={cn("size-9 shrink-0 text-accent", className)}>
+      <path d="M9 23 L23 9" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+      <circle cx="9" cy="23" r="5" fill="currentColor" />
+      <circle cx="23" cy="9" r="5" fill="currentColor" />
     </svg>
   );
 }

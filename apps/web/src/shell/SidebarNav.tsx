@@ -13,7 +13,7 @@ import { Skeleton, SkeletonGroup } from "@/ui/Skeleton";
 import { Tooltip } from "@/ui/Tooltip";
 import { useEnabledModules } from "./EnabledModules";
 
-interface Item {
+export interface Item {
   id: string;
   label: string;
   href: string;
@@ -37,20 +37,29 @@ export function SidebarNav({ collapsed = false }: { collapsed?: boolean }) {
   );
 }
 
-function NavList({ collapsed }: { collapsed: boolean }) {
+/** Entrées de navigation : Ma journée, puis les modules autorisés pour le rôle et activés en base. */
+export function useNavItems(): Item[] {
   const role = useRole();
-  const pathname = usePathname();
   const enabled = useEnabledModules();
-  const items: Item[] = [
+  return [
     { id: "accueil", label: "Ma journée", href: "/", icon: LayoutDashboard },
     ...getNavigationModules(role, enabled).map((m) => ({ id: m.id, label: m.label, href: m.route, icon: m.icon })),
   ];
+}
+
+export function isActiveHref(href: string, pathname: string) {
+  return href === "/" ? pathname === "/" : pathname.startsWith(href);
+}
+
+function NavList({ collapsed }: { collapsed: boolean }) {
+  const pathname = usePathname();
+  const items = useNavItems();
 
   return (
     <nav aria-label="Navigation principale">
       <ul className="flex flex-col gap-1">
         {items.map((item) => {
-          const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+          const active = isActiveHref(item.href, pathname);
           const link = (
             <Link
               href={item.href}
