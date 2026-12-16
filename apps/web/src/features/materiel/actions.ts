@@ -8,7 +8,7 @@ import { feasibility, needLink } from "./needs";
 import { validateProject, type ProjectKind } from "./project";
 import { isFree, itemType, suggestSlots, validateRequest, type CategoryRule } from "./rules";
 import { isOperable, itemName } from "./states";
-import { addDaysKey, formatDateTime, zonedParts } from "./tz";
+import { addDaysKey, dateKeyToUtc, formatDateTime, zonedParts } from "./tz";
 import { asDate, asIdList, asString, audit, fail, managerIds, notifyUsers, type ActionResult } from "./write-support";
 import { compter, pluriel } from "@/lib/pluriel";
 
@@ -178,6 +178,63 @@ export async function cancelLoanAction(loanId: unknown): Promise<ActionResult> {
     if (loan.borrowerId !== ctx.userId) {
       await notifyUsers(tx, ctx.organizationId, [loan.borrowerId], { title: "Votre emprunt a été annulé par le gestionnaire", link: `/materiel/emprunts/${id}` });
     }
+    return { ok: true };
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+/**
+ * Prolongation par l'emprunteur : nouveau retour (jour et heure de Paris). Accordée seulement si le matériel reste libre
+ * jusque-là, si les règles de la famille (durée, créneaux, fermetures) l'autorisent et si l'emprunt n'est pas en retard.
+ */
+export async function extendLoanAction(loanId: unknown, jour: unknown, heure: unknown): Promise<ActionResult> {
+  const ctx = await getContext();
+  if (!isStudent(ctx)) return fail(NOT_ALLOWED, "forbidden");
+  const id = asString(loanId, 64);
+  const dateKey = asString(jour, 10);
+  const hhmm = /^(\d{2}):(\d{2})$/.exec(asString(heure, 5));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !hhmm) return fail("Indiquez le nouveau jour et la nouvelle heure de retour.", "invalid");
+  const newEnd = dateKeyToUtc(dateKey, Number(hhmm[1]) * 60 + Number(hhmm[2]));
+  const result = await inTenant(ctx, async (tx): Promise<ActionResult> => {
+    const now = new Date();
+    const loan = await tx.loan.findFirst({
+      where: { id, organizationId: ctx.organizationId, borrowerId: ctx.userId },
+      include: { items: { select: { itemId: true } } },
+    });
+    if (!loan) return fail("Cet emprunt est introuvable.", "notfound");
+    if (loan.status !== "VALIDE" && loan.status !== "SORTI") return fail("Seul un emprunt validé ou en cours peut être prolongé.", "invalid");
+    if (loan.plannedEnd < now) return fail("Cet emprunt est en retard : rapportez le matériel au lieu de le prolonger.", "overdue");
+    if (!(newEnd > loan.plannedEnd)) return fail("Le nouveau retour doit être après le retour prévu actuel.", "invalid");
+    if (newEnd.getTime() - loan.plannedEnd.getTime() > 14 * DAY) return fail("Une prolongation ne peut pas dépasser 14 jours.", "rules");
+
+    const itemIds = loan.items.map((i) => i.itemId);
+    const catalog = await loadCatalog(tx, ctx);
+    const items = catalog.flatMap((c) => c.items.map((i) => ({ ...i, rule: c.rule })));
+    const picked = itemIds.map((x) => items.find((i) => i.id === x)).filter((i): i is NonNullable<typeof i> => !!i);
+    if (picked.length !== itemIds.length || picked.some((i) => !i.rule)) return fail("Ce matériel n’est plus prolongeable : contactez le gestionnaire.", "invalid");
+    const rules = [...new Map(picked.map((i) => [i.rule!.categoryId, i.rule as CategoryRule])).values()];
+    const counts: Record<string, number> = {};
+    const typeCounts: Record<string, Record<string, number>> = {};
+    for (const i of picked) {
+      counts[i.categoryId] = (counts[i.categoryId] ?? 0) + 1;
+      const perCat = (typeCounts[i.categoryId] ??= {});
+      const t = itemType(i.label);
+      perCat[t] = (perCat[t] ?? 0) + 1;
+    }
+    const closures = await loadClosures(tx, ctx, addDaysKey(zonedParts(loan.plannedStart, TZ).dateKey, -1), addDaysKey(zonedParts(newEnd, TZ).dateKey, 1));
+    // Le délai de préavis ne s'applique pas : le prêt a déjà commencé ou est déjà accordé.
+    const violations = validateRequest({ start: loan.plannedStart, end: newEnd, now: new Date(loan.plannedStart.getTime() - 90 * DAY), rules, counts, typeCounts, closures, tz: TZ });
+    if (violations.length > 0) return fail(violations[0]!.message, "rules", { messages: violations.map((v) => v.message) });
+
+    await tx.$queryRaw`SELECT id FROM "EquipmentItem" WHERE id = ANY(${itemIds}::text[]) ORDER BY id FOR UPDATE`;
+    const busy = await loadBusy(tx, ctx.organizationId, now, loan.plannedEnd, newEnd, itemIds);
+    const taken = picked.filter((i) => !isFree((busy.get(i.id) ?? []).filter((s) => s.loanId !== id), { start: loan.plannedEnd, end: newEnd }));
+    if (taken.length > 0) return fail(`Impossible de prolonger : ${taken.map((i) => `« ${itemName(i)} »`).join(", ")} est réservé juste après votre retour.`, "conflict");
+
+    await tx.loan.update({ where: { id }, data: { plannedEnd: newEnd } });
+    await audit(tx, ctx, "loan.extend", "Loan", id, { avant: loan.plannedEnd.toISOString(), apres: newEnd.toISOString() });
+    await notifyUsers(tx, ctx.organizationId, await managerIds(tx, ctx.organizationId), { title: "Emprunt prolongé", body: `Nouveau retour le ${formatDateTime(newEnd, TZ)}.`, link: `/materiel/emprunts/${id}` });
     return { ok: true };
   });
   if (result.ok) refresh();
@@ -707,6 +764,46 @@ export async function remindStudentsAction(needId: unknown): Promise<ActionResul
     });
     await audit(tx, ctx, "need.remind", "CourseEquipmentNeed", id, { reminded: todo.length });
     return { ok: true, reminded: todo.length };
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+
+/**
+ * Rappels de la journée : retrait demain, retour dans les 24 heures, retard. Un même rappel n'est jamais renvoyé dans
+ * les 20 heures, donc le bouton peut être pressé plusieurs fois (ou appelé par une tâche planifiée).
+ */
+export async function sendReturnRemindersAction(): Promise<ActionResult<{ sent: number }>> {
+  const ctx = await getContext();
+  if (!isManager(ctx)) return fail(NOT_ALLOWED, "forbidden");
+  const result = await inTenant(ctx, async (tx): Promise<ActionResult<{ sent: number }>> => {
+    const now = new Date();
+    const dans24 = new Date(now.getTime() + DAY);
+    const loans = await tx.loan.findMany({
+      where: {
+        organizationId: ctx.organizationId,
+        OR: [
+          { status: "VALIDE", plannedStart: { gte: now, lt: dans24 } },
+          { status: { in: ["SORTI", "EN_RETARD"] }, plannedEnd: { lt: dans24 } },
+        ],
+      },
+      select: { id: true, borrowerId: true, status: true, plannedStart: true, plannedEnd: true },
+    });
+    const depuis = new Date(now.getTime() - 20 * 3_600_000);
+    let sent = 0;
+    for (const l of loans) {
+      const retard = l.plannedEnd < now;
+      const title = l.status === "VALIDE" ? "Retrait de matériel demain" : retard ? "Matériel en retard : merci de le rapporter" : "Retour de matériel dans les 24 heures";
+      const body = l.status === "VALIDE" ? `Retrait prévu le ${formatDateTime(l.plannedStart, TZ)}.` : `Retour prévu le ${formatDateTime(l.plannedEnd, TZ)}.`;
+      const link = `/materiel/emprunts/${l.id}`;
+      const deja = await tx.notification.findFirst({ where: { organizationId: ctx.organizationId, userId: l.borrowerId, title, link, createdAt: { gt: depuis } }, select: { id: true } });
+      if (deja) continue;
+      await notifyUsers(tx, ctx.organizationId, [l.borrowerId], { title, body, link });
+      sent++;
+    }
+    await audit(tx, ctx, "loan.reminders", "Loan", null, { envoyes: sent, concernes: loans.length });
+    return { ok: true, sent };
   });
   if (result.ok) refresh();
   return result;

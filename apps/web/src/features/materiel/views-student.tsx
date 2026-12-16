@@ -7,7 +7,8 @@ import { CatalogueFilters } from "./CatalogueFilters";
 import { DAY_STATE_LABELS } from "./availability";
 import { countMyOpenLoans, getCatalogue, getFamily, getLoan, getMyLoans, getStudentNeeds, getWizardData, TZ } from "./data";
 import { LoanWizard } from "./LoanWizard";
-import { CancelLoanButton, HandOutButton, RefuseLoanButton, ReportIncidentButton, ReturnButton, ValidateLoanButton } from "./LoanActions";
+import { QrCode } from "./QrCode";
+import { CancelLoanButton, ExtendLoanButton, HandOutButton, RefuseLoanButton, ReportIncidentButton, ReturnButton, ValidateLoanButton } from "./LoanActions";
 import { needLink } from "./needs";
 import { describeProject } from "./project";
 import { ruleSummary, windowsSummary } from "./rules";
@@ -419,6 +420,12 @@ export async function LoanDetailView({ id }: { id: string }) {
           <dt className="font-medium text-fg-muted">Code de retrait</dt>
           <dd>
             <span className="font-mono text-lg tracking-wider">{loanCode(loan.id)}</span> <span className="text-sm text-fg-muted">à donner au comptoir</span>
+            {own && (loan.status === "VALIDE" || effective === "SORTI") ? (
+              <div className="mt-3">
+                <QrCode chemin={`/materiel/gestion?code=${loanCode(loan.id)}`} titre={`QR code de l’emprunt ${loanCode(loan.id)}`} />
+                <p className="mt-1 text-sm text-fg-muted">Ou présentez ce QR code au comptoir.</p>
+              </div>
+            ) : null}
           </dd>
           <dt className="font-medium text-fg-muted">Projet</dt>
           <dd>{describeProject(loan.projectKind, loan.projectReason)}</dd>
@@ -477,6 +484,7 @@ export async function LoanDetailView({ id }: { id: string }) {
         ) : null}
         {manager && loan.status === "VALIDE" ? <HandOutButton loanId={loan.id} name={names} items={counterItems} /> : null}
         {manager && (effective === "SORTI" || effective === "EN_RETARD") ? <ReturnButton loanId={loan.id} name={names} items={counterItems} /> : null}
+        {own && (loan.status === "VALIDE" || effective === "SORTI") ? <ExtendLoanButton loanId={loan.id} currentEnd={formatDateTime(loan.plannedEnd, TZ)} /> : null}
         {(own || manager) && (loan.status === "DEMANDE" || loan.status === "VALIDE") ? <CancelLoanButton loanId={loan.id} /> : null}
         {manager && loan.status === "VALIDE" ? <RefuseLoanButton loanId={loan.id} name={names} /> : null}
       </div>

@@ -6,7 +6,7 @@ import { isManager } from "./access";
 import { findLoanByCode, getInventory, getPlanning, getQueue, TZ } from "./data";
 import { DeleteFamilyButton, FamilyFormButton, type FamilyFormValue } from "./FamilyActions";
 import { IncidentStatusButtons, ItemFormButton, ItemStatusButtons } from "./InventoryActions";
-import { HandOutButton, RefuseLoanButton, ReportIncidentButton, ReturnButton, ValidateLoanButton } from "./LoanActions";
+import { SendRemindersButton, HandOutButton, RefuseLoanButton, ReportIncidentButton, ReturnButton, ValidateLoanButton } from "./LoanActions";
 import { describeProject } from "./project";
 import { ruleSummary, windowsSummary } from "./rules";
 import { LoanStateBadge, PageFrame, Period, PlaceText, Restricted, SimpleTable, cellClass, fullName } from "./shared";
@@ -80,7 +80,7 @@ export async function QueueView({ searchParams }: { searchParams: SP }) {
   const returns = tab === "retours" ? q.expectedReturns : q.late;
 
   return (
-    <PageFrame title="File des demandes" description="Ce qui attend le gestionnaire : demandes à valider, sorties et retours du jour, retards et pannes, triés par échéance.">
+    <PageFrame title="File des demandes" actions={<SendRemindersButton />} description="Ce qui attend le gestionnaire : demandes à valider, sorties et retours du jour, retards et pannes, triés par échéance.">
       <form method="get" role="search" aria-label="Retrouver un emprunt par son code" className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <input type="hidden" name="onglet" value={tab} />
         <TextField label="Retrouver un emprunt par son code de retrait" name="code" defaultValue={code} placeholder="Code à 8 caractères" className="sm:max-w-sm" />

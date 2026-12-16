@@ -2,8 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, ConfirmDialog, Dialog, DialogTrigger, Select, TextArea, Checkbox, showToast } from "@/ui";
-import { cancelLoanAction, handOutLoanAction, refuseLoanAction, reportIncidentAction, returnLoanAction, validateLoanAction } from "./actions";
+import { Button, ConfirmDialog, Dialog, DialogTrigger, Select, TextArea, TextField, Checkbox, showToast } from "@/ui";
+import { extendLoanAction, sendReturnRemindersAction, cancelLoanAction, handOutLoanAction, refuseLoanAction, reportIncidentAction, returnLoanAction, validateLoanAction } from "./actions";
 import { CONDITION_LABELS, INCIDENT_KIND_LABELS } from "./states";
 
 function ErrorLine({ message }: { message: string | null }) {
@@ -338,3 +338,73 @@ export function ReportIncidentButton({
   );
 }
 
+
+/** Prolongation par l'emprunteur : nouveau jour et nouvelle heure de retour (heure de Paris). */
+export function ExtendLoanButton({ loanId, currentEnd }: { loanId: string; currentEnd: string }) {
+  const router = useRouter();
+  const [jour, setJour] = useState("");
+  const [heure, setHeure] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <DialogTrigger>
+      <Button variant="secondary">Prolonger l’emprunt</Button>
+      <Dialog title="Prolonger l’emprunt" description={`Retour prévu actuellement : ${currentEnd}. Indiquez le nouveau retour ; il est accordé si le matériel reste libre.`} size="sm">
+        {({ close }) => (
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setError(null);
+              start(async () => {
+                const r = await extendLoanAction(loanId, jour, heure);
+                if (r.ok) {
+                  showToast({ title: "Emprunt prolongé", description: "Le gestionnaire est prévenu.", tone: "success" });
+                  close();
+                  router.refresh();
+                } else setError(r.error);
+              });
+            }}
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextField label="Nouveau jour de retour" type="date" value={jour} onChange={setJour} isRequired />
+              <TextField label="Heure de retour" type="time" value={heure} onChange={setHeure} isRequired />
+            </div>
+            <ErrorLine message={error} />
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button variant="secondary" onPress={close}>
+                Annuler
+              </Button>
+              <Button type="submit" isDisabled={pending}>
+                Prolonger
+              </Button>
+            </div>
+          </form>
+        )}
+      </Dialog>
+    </DialogTrigger>
+  );
+}
+
+/** Rappels de retrait, de retour et de retard aux emprunteurs concernés. */
+export function SendRemindersButton() {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      variant="secondary"
+      isDisabled={pending}
+      onPress={() =>
+        start(async () => {
+          const r = await sendReturnRemindersAction();
+          if (r.ok) {
+            showToast({ title: r.sent === 0 ? "Aucun rappel à envoyer" : `${r.sent} rappel${r.sent > 1 ? "s" : ""} envoyé${r.sent > 1 ? "s" : ""}`, description: r.sent === 0 ? "Les emprunteurs concernés ont déjà été prévenus." : undefined, tone: "success" });
+            router.refresh();
+          } else showToast({ title: "Envoi impossible", description: r.error, tone: "danger" });
+        })
+      }
+    >
+      Envoyer les rappels
+    </Button>
+  );
+}
