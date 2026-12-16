@@ -587,6 +587,10 @@ model User {
   @@unique([organizationId, ssoProvider, ssoSubject])
   @@unique([organizationId, email])
   @@index([organizationId])
+  examSeats        ExamSeat[]       @relation("ExamSeatStudent")
+  examSupervisions ExamSupervisor[] @relation("ExamSupervisorUser")
+  examIncidents    ExamIncident[]   @relation("ExamIncidentAuthor")
+  examIncidentsAbout ExamIncident[] @relation("ExamIncidentStudent")
 }
 
 /// Rôle d'un utilisateur sur un nœud de l'arbre. Un enseignant rattaché à plusieurs départements
@@ -933,6 +937,7 @@ model Room {
   blocks      RoomBlock[]
   pickupFor   EquipmentCategory[]
   loans       Loan[]
+  examPlans   ExamRoomPlan[]
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -1767,6 +1772,7 @@ model Evaluation {
   makeUps  MakeUpRequest[]
   teams    ProjectTeam[]
   criteria GradingCriterion[]
+  examPlans ExamRoomPlan[]
 
   @@index([organizationId])
   @@index([courseId])
@@ -2187,4 +2193,84 @@ model UserPreference {
 
   @@unique([userId, key])
   @@index([organizationId])
+}
+
+/// Une salle utilisée pour une épreuve : horaire, tables numérotées, surveillants, incidents.
+model ExamRoomPlan {
+  id              String         @id @default(cuid())
+  organizationId  String
+  evaluationId    String
+  evaluation      Evaluation     @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  roomId          String
+  room            Room           @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  startsAt        DateTime       @db.Timestamptz(3)
+  /// Durée normale en minutes ; le tiers-temps est majoré à l'affichage.
+  durationMinutes Int
+  /// Une table sur deux (placement alterné).
+  alternate       Boolean        @default(false)
+  /// Convocations envoyées aux étudiants et aux surveillants.
+  convokedAt      DateTime?      @db.Timestamptz(3)
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @db.Timestamptz(3)
+
+  seats       ExamSeat[]
+  supervisors ExamSupervisor[]
+  incidents   ExamIncident[]
+
+  @@unique([evaluationId, roomId])
+  @@index([organizationId])
+  @@index([roomId, startsAt])
+}
+
+/// Table attribuée à un étudiant dans une salle d'épreuve, avec son émargement.
+model ExamSeat {
+  id             String       @id @default(cuid())
+  organizationId String
+  planId         String
+  plan           ExamRoomPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  studentId      String
+  student        User         @relation("ExamSeatStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  seatNumber     Int
+  /// Place adaptée (aménagement : tiers-temps, salle isolée, preneur de notes...).
+  adapted        Boolean      @default(false)
+  signedAt       DateTime?    @db.Timestamptz(3)
+
+  @@unique([planId, seatNumber])
+  @@unique([planId, studentId])
+  @@index([organizationId])
+  @@index([studentId])
+}
+
+model ExamSupervisor {
+  id             String       @id @default(cuid())
+  organizationId String
+  planId         String
+  plan           ExamRoomPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation("ExamSupervisorUser", fields: [userId], references: [id], onDelete: Cascade)
+  /// Surveillant responsable de la salle (signe le procès-verbal).
+  isHead         Boolean      @default(false)
+
+  @@unique([planId, userId])
+  @@index([organizationId])
+  @@index([userId])
+}
+
+/// Procès-verbal d'incident : retard, fraude suspectée, malaise, panne...
+model ExamIncident {
+  id             String       @id @default(cuid())
+  organizationId String
+  planId         String
+  plan           ExamRoomPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  studentId      String?
+  student        User?        @relation("ExamIncidentStudent", fields: [studentId], references: [id], onDelete: SetNull)
+  authorId       String
+  author         User         @relation("ExamIncidentAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  kind           String
+  description    String
+  occurredAt     DateTime     @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@index([organizationId])
+  @@index([planId])
 }
