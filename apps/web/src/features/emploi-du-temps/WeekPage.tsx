@@ -2,6 +2,7 @@ import { CalendarOff, Clock, UsersRound } from "lucide-react";
 import { Suspense } from "react";
 import { getContext, type ServerContext } from "@/server/context";
 import { getModule, type ModuleId } from "@/modules/registry";
+import { BandeauAppel } from "@/features/scolarite/BandeauAppel";
 import { Card, EmptyState, LinkButton, Skeleton, SkeletonGroup, StatusIcon } from "@/ui";
 import { addDays, formatDayLong, formatTime, isoWeek, isValidYmd, parisParts, weekStart } from "./dates";
 import { findSessionDay, getFilterOptions, getOwnGroupIds, isChief, isManager, loadCourseChoices, loadWeek } from "./queries";
@@ -119,8 +120,10 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
 
   return (
     <div className="flex flex-col gap-4">
+      {!draftId ? <BandeauAppel /> : null}
       <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
       {weekTitle}
+      <div className="flex flex-wrap items-center gap-2">
       {manager && !draftId ? (
         <AjouterSeance
           choix={{
@@ -142,6 +145,7 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
         teachers={ctx.role === "etudiant" ? undefined : options.teachers.map((t) => ({ id: t.id, label: t.name }))}
         rooms={ctx.role === "etudiant" ? undefined : options.rooms.map((r) => ({ id: r.id, label: r.name }))}
       />
+      </div>
       </div>
 
       {ctx.role === "enseignant" ? (

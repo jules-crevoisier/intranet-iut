@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, CircleHelp, Search } from "lucide-react";
+import { CircleHelp, Search } from "lucide-react";
 import { Suspense, useCallback, useState } from "react";
 import { IconButton } from "@/ui/IconButton";
 import { Link } from "@/ui/Link";
@@ -37,9 +37,6 @@ export function Topbar() {
       <TopNav />
       <div className="ml-auto flex items-center gap-1 md:gap-2">
         <IconButton label="Rechercher (Ctrl K)" icon={<Search aria-hidden />} onPress={() => setPaletteOpen(true)} className="text-fg! md:size-10! [&_svg]:size-5!" />
-        <Link href="/agenda" variant="quiet" aria-label="Agenda" className={`${iconLink} max-sm:hidden`}>
-          <CalendarDays aria-hidden />
-        </Link>
         <Notifications />
         <Link href="/design" variant="quiet" aria-label="Aide et design system" className={`${iconLink} max-sm:hidden`}>
           <CircleHelp aria-hidden />

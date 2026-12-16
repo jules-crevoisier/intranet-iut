@@ -46,7 +46,7 @@ export async function creerAnnonce(_p: EtatAction, f: FormData): Promise<EtatAct
   return executer("annonces", async (ctx, tx) => {
     if (!(await portee(tx, ctx, s.scopeId))) return refus("Le périmètre choisi n’existe pas.");
     const n = await tx.announcement.create({
-      data: { organizationId: ctx.organizationId, scopeId: s.scopeId, title: s.title, body: s.body, authorLabel: s.authorLabel, audience: s.audience, pinned: s.pinned, createdById: ctx.userId, ...dates(s) },
+      data: { organizationId: ctx.organizationId, scopeId: s.scopeId, title: s.title, body: s.body, authorLabel: s.authorLabel, audience: s.audience, category: s.category, tags: s.tags, pinned: s.pinned, createdById: ctx.userId, ...dates(s) },
     });
     await ecrireAudit(tx, ctx, "announcement.create", "Announcement", n.id, { title: s.title });
     return succes(`Annonce « ${s.title} » publiée.`);
@@ -64,7 +64,7 @@ export async function modifierAnnonce(_p: EtatAction, f: FormData): Promise<Etat
     if (!(await portee(tx, ctx, s.scopeId))) return refus("Le périmètre choisi n’existe pas.");
     await tx.announcement.update({
       where: { id },
-      data: { scopeId: s.scopeId, title: s.title, body: s.body, authorLabel: s.authorLabel, audience: s.audience, pinned: s.pinned, ...dates(s, ancienne.publishedAt) },
+      data: { scopeId: s.scopeId, title: s.title, body: s.body, authorLabel: s.authorLabel, audience: s.audience, category: s.category, tags: s.tags, pinned: s.pinned, ...dates(s, ancienne.publishedAt) },
     });
     await ecrireAudit(tx, ctx, "announcement.update", "Announcement", id, { title: s.title });
     return succes(`Annonce « ${s.title} » modifiée.`);

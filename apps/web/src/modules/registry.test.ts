@@ -18,7 +18,7 @@ describe("registre des modules", () => {
   it("l'étudiant ne voit ni l'administration ni le design system, l'administrateur voit tout", () => {
     expect(ids("etudiant")).not.toContain("administration");
     expect(ids("etudiant")).not.toContain("design");
-    expect(getNavigationModules("administrateur")).toHaveLength(modules.length);
+    expect(getNavigationModules("administrateur")).toHaveLength(modules.filter((m) => m.inNav !== false).length);
   });
 
   it("le design system est réservé à l'administrateur", () => {

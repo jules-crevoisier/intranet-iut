@@ -559,6 +559,8 @@ model User {
   wishes            PlacementWish[]
   sessionTeachers   SessionTeacher[]
   preferences       UserPreference[]
+  agendaNotes       AgendaNote[]           @relation("AgendaNoteUser")
+  announcementInterests AnnouncementInterest[] @relation("AnnouncementInterestUser")
   sessionChanges    SessionChange[]
   drafts            TimetableDraft[]
   bookings          RoomBooking[]
@@ -2094,13 +2096,48 @@ model Announcement {
   /// Rôles destinataires ; vide = tout le monde.
   audience       Role[]
   pinned         Boolean   @default(false)
+  /// Catégorie (GENERAL, PEDAGOGIE, VIE_ETUDIANTE, ADMINISTRATIF, EVENEMENT, URGENT) : une couleur et un libellé par catégorie.
+  category       String    @default("GENERAL")
+  /// Mots-clés libres, en minuscules, que chacun peut suivre.
+  tags           String[]
   publishedAt    DateTime  @default(now()) @db.Timestamptz(3)
   expiresAt      DateTime? @db.Timestamptz(3)
   createdById    String?
   createdAt      DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
 
+  interests AnnouncementInterest[]
+
   @@index([organizationId, publishedAt])
+}
+
+/// « Ça m'intéresse » : marque d'intérêt d'une personne sur une annonce.
+model AnnouncementInterest {
+  id             String       @id @default(cuid())
+  organizationId String
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation("AnnouncementInterestUser", fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@unique([announcementId, userId])
+  @@index([organizationId])
+}
+
+/// Note personnelle posée sur un jour de l'agenda ; visible de son auteur seul.
+model AgendaNote {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  user           User     @relation("AgendaNoteUser", fields: [userId], references: [id], onDelete: Cascade)
+  /// Jour concerné, au format AAAA-MM-JJ (heure de Paris).
+  day            String
+  text           String
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId, userId, day])
 }
 
 /// Accès rapide vers un outil interne ou externe, affiché sur l'accueil.

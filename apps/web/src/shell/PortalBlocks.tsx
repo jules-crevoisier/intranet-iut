@@ -1,3 +1,4 @@
+import { PastilleCategorie } from "@/features/portail/ListeActualites";
 import { ArrowUpRight, CalendarDays, Newspaper, BookUser, Briefcase, ClipboardList, GraduationCap, Library, Link2, Mail, Monitor, Pin, Utensils, type LucideIcon } from "lucide-react";
 import type { ServerContext } from "@/server/context";
 import { loadAnnouncements, loadCampusAgenda, loadQuickLinks, type AnnouncementLine } from "@/server/portail";
@@ -25,6 +26,7 @@ function Featured({ a }: { a: AnnouncementLine }) {
   return (
     <article className="flex flex-col gap-2 rounded-md border border-border bg-surface-muted p-4">
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-muted">
+        <PastilleCategorie id={a.category} />
         {a.pinned ? (
           <span className="inline-flex items-center gap-1 rounded-full bg-[#ffe08a] px-2.5 py-0.5 text-[0.8125rem] font-semibold text-[#4d3800]">
             <Pin aria-hidden className="size-3.5" />
@@ -77,9 +79,11 @@ export async function AnnouncementsBlock({ ctx }: { ctx: ServerContext }) {
                     variant="quiet"
                     className="-mx-3 flex flex-col gap-0.5 rounded-[var(--radius-md)] px-3 py-2 text-fg no-underline data-[hovered]:bg-surface-hover"
                   >
-                    <span className="text-sm">
-                      <span className="text-fg-muted">{a.author}</span>
-                      <span className="text-fg-muted">, {a.dateLabel}</span>
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                      <PastilleCategorie id={a.category} />
+                      <span className="text-fg-muted">
+                        {a.author}, {a.dateLabel}
+                      </span>
                     </span>
                     <span className="font-medium leading-snug">{a.title}</span>
                   </Link>

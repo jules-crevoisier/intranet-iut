@@ -270,6 +270,45 @@ export async function seancesAppel(tx: TenantTx, ctx: ServerContext, tous: boole
   }));
 }
 
+export interface AppelAFaire {
+  id: string;
+  titre: string;
+  quand: string;
+  groupes: string;
+  /** La séance est commencée (ou vient de se terminer) : l'appel est à faire maintenant. */
+  enCours: boolean;
+}
+
+/** Séance de l'enseignant dont l'appel reste à faire : celle en cours (ou terminée depuis moins de 3 h), sinon la prochaine à venir. */
+export async function appelAFaire(tx: TenantTx, ctx: ServerContext): Promise<AppelAFaire | null> {
+  const maintenant = new Date();
+  const seances = await tx.session.findMany({
+    where: {
+      organizationId: ctx.organizationId,
+      status: { notIn: ["BROUILLON", "ANNULEE"] },
+      teachers: { some: { teacherId: ctx.userId } },
+      kind: { in: ["CM", "TD", "TP", "PTUT", "EVALUATION", "SAE", "AUTRE"] },
+      endsAt: { gte: new Date(maintenant.getTime() - 3 * 3_600_000) },
+    },
+    include: { course: { select: { code: true, title: true } }, groups: { include: { group: { select: { name: true } } } } },
+    orderBy: { startsAt: "asc" },
+    take: 12,
+  });
+  if (!seances.length) return null;
+  const clotures = await tx.sessionAttendance.findMany({ where: { organizationId: ctx.organizationId, sessionId: { in: seances.map((x) => x.id) } }, select: { sessionId: true } });
+  const clos = new Set(clotures.map((c) => c.sessionId));
+  const restantes = seances.filter((x) => !clos.has(x.id));
+  const choisie = restantes.find((x) => x.startsAt <= maintenant) ?? restantes[0];
+  if (!choisie) return null;
+  return {
+    id: choisie.id,
+    titre: `${choisie.course.code} ${choisie.course.title} (${choisie.kind})`,
+    quand: `${choisie.startsAt.toDateString() === maintenant.toDateString() ? "" : `${formaterDate(choisie.startsAt)}, `}${formaterHeure(choisie.startsAt)}–${formaterHeure(choisie.endsAt)}`,
+    groupes: choisie.groups.map((g) => g.group.name).join(", ") || "Aucun groupe affecté",
+    enCours: choisie.startsAt <= maintenant,
+  };
+}
+
 export interface EtudiantAppel {
   id: string;
   nom: string;

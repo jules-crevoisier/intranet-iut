@@ -53,6 +53,8 @@ export type ModuleId =
 export interface ModuleDefinition {
   id: ModuleId;
   label: string;
+  /** Absent de la navigation principale (page atteinte depuis un autre module). */
+  inNav?: boolean;
   /** Route de la page d'accueil du module. */
   route: string;
   icon: LucideIcon;
@@ -88,17 +90,6 @@ export const modules: readonly ModuleDefinition[] = [
     empty: { title: "Aucune annonce", description: "Les annonces de l’établissement apparaîtront ici." },
   },
   {
-    id: "agenda",
-    label: "Agenda",
-    route: "/agenda",
-    icon: CalendarClock,
-    description: "Vos dates de rendu, oraux et évaluations, avec les vacances et les périodes d’examens de l’établissement.",
-    roles: ["etudiant", "enseignant", "responsable-edt", "responsable-formation", "chef-departement", "secretariat", "direction", "administrateur"],
-    dbKeys: [],
-    enabled: true,
-    empty: { title: "Aucun rendu prévu", description: "Les dates de rendu et d’évaluation apparaîtront ici." },
-  },
-  {
     id: "emploi-du-temps",
     label: "Emploi du temps",
     route: "/emploi-du-temps",
@@ -110,6 +101,18 @@ export const modules: readonly ModuleDefinition[] = [
     empty: { title: "Aucune séance planifiée", description: "L’emploi du temps de la période n’a pas encore été publié. Vous serez averti dès sa mise en ligne." },
   },
   {
+    id: "agenda",
+    label: "Agenda",
+    route: "/emploi-du-temps/agenda",
+    icon: CalendarClock,
+    description: "Vos dates de rendu, oraux et évaluations, avec les vacances et les périodes d’examens de l’établissement.",
+    roles: ["etudiant", "enseignant", "responsable-edt", "responsable-formation", "chef-departement", "secretariat", "direction", "administrateur"],
+    dbKeys: [],
+    enabled: true,
+    inNav: false,
+    empty: { title: "Aucun rendu prévu", description: "Les dates de rendu et d’évaluation apparaîtront ici." },
+  },
+  {
     id: "cours",
     label: "Cours",
     route: "/cours",
@@ -119,6 +122,17 @@ export const modules: readonly ModuleDefinition[] = [
     dbKeys: ["COURS"],
     enabled: true,
     empty: { title: "Aucun cours à afficher", description: "Les enseignements de votre semestre apparaîtront ici dès leur ouverture." },
+  },
+  {
+    id: "scolarite",
+    label: "Scolarité",
+    route: "/scolarite",
+    icon: GraduationCap,
+    description: "Absences, justificatifs, notes et démarches administratives.",
+    roles: ["etudiant", "enseignant", "responsable-edt", "responsable-formation", "chef-departement", "gestionnaire", "secretariat", "direction", "administrateur"],
+    dbKeys: ["SCOLARITE"],
+    enabled: true,
+    empty: { title: "Aucune démarche en cours", description: "Vos absences, justificatifs et résultats apparaîtront ici." },
   },
   {
     id: "materiel",
@@ -152,17 +166,6 @@ export const modules: readonly ModuleDefinition[] = [
     dbKeys: ["PREVISIONNEL", "CONTRAINTES"],
     enabled: true,
     empty: { title: "Aucun prévisionnel ouvert", description: "La campagne de saisie de l’année en cours n’a pas encore commencé." },
-  },
-  {
-    id: "scolarite",
-    label: "Scolarité",
-    route: "/scolarite",
-    icon: GraduationCap,
-    description: "Absences, justificatifs, notes et démarches administratives.",
-    roles: ["etudiant", "enseignant", "responsable-edt", "responsable-formation", "chef-departement", "gestionnaire", "secretariat", "direction", "administrateur"],
-    dbKeys: ["SCOLARITE"],
-    enabled: true,
-    empty: { title: "Aucune démarche en cours", description: "Vos absences, justificatifs et résultats apparaîtront ici." },
   },
   {
     id: "administration",
@@ -200,7 +203,7 @@ export function getModule(id: ModuleId): ModuleDefinition {
  * absent, seul le registre statique décide.
  */
 export function getNavigationModules(role: Role, enabledIds?: readonly ModuleId[] | null): ModuleDefinition[] {
-  return modules.filter((m) => m.enabled && m.roles.includes(role) && (!enabledIds || enabledIds.includes(m.id)));
+  return modules.filter((m) => m.enabled && m.inNav !== false && m.roles.includes(role) && (!enabledIds || enabledIds.includes(m.id)));
 }
 
 /** Module du registre qui porte une route (préfixe le plus long). */

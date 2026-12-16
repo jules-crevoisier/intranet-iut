@@ -61,8 +61,17 @@ export async function semerPortail(prisma: PrismaClient, organizationId: string)
       body: 'Le rendu de la situation d’apprentissage et d’évaluation du semestre 3 est fixé au vendredi 18 décembre 2026 à 18 h, sur la plateforme pédagogique. Aucun dépôt tardif ne sera accepté sans justificatif.\n\nPensez à vérifier que votre archive s’ouvre correctement et que le portfolio est complet. En cas de difficulté technique, contactez la scolarité avant l’échéance.',
     },
   ];
+  /** Catégorie et mots-clés de chaque annonce de démonstration. */
+  const THEMES: Record<string, { category: string; tags: string[] }> = {
+    'Rappel : rendu de la SAÉ du semestre 3': { category: 'PEDAGOGIE', tags: ['sae', 'rendus'] },
+    'Maintenance de la messagerie le dimanche 20 décembre': { category: 'ADMINISTRATIF', tags: ['informatique'] },
+    'Dates des jurys de fin de semestre': { category: 'PEDAGOGIE', tags: ['jury', 'examens'] },
+    'Campagne de stages : ouverture des dépôts d’offres': { category: 'VIE_ETUDIANTE', tags: ['stage', 'entreprises'] },
+    'Fermeture de l’IUT pendant les vacances de fin d’année': { category: 'URGENT', tags: ['fermeture'] },
+    'Journée portes ouvertes du samedi 6 février': { category: 'EVENEMENT', tags: ['portes-ouvertes', 'communication'] },
+  };
   await prisma.announcement.createMany({
-    data: annonces.map((a) => ({ organizationId: O, ...a, audience: a.audience ?? [] })),
+    data: annonces.map((a) => ({ organizationId: O, ...a, audience: a.audience ?? [], ...(THEMES[a.title] ?? { category: 'GENERAL', tags: [] }) })),
   });
 
   const liens = [

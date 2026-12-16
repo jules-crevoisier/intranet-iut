@@ -1,3 +1,4 @@
+import { BandeauAppel } from "@/features/scolarite/BandeauAppel";
 import { Suspense, type ReactNode } from "react";
 import { getModule, type ModuleId } from "@/modules/registry";
 import { getContext } from "@/server/context";
@@ -115,6 +116,7 @@ export async function Dashboard() {
       nodes={nodes}
       profile={<ProfileCard />}
       heading={<h1 className="px-1 pt-4 text-2xl font-normal leading-tight md:text-[1.625rem]">{firstName ? `Bonjour ${firstName} !` : "Ma journée"}</h1>}
+      appel={<BandeauAppel />}
     />
   );
 }

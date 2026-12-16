@@ -23,6 +23,11 @@ export interface AnnouncementLine {
   /** « 12 décembre » ou « aujourd’hui » / « hier ». */
   dateLabel: string;
   pinned: boolean;
+  category: string;
+  tags: string[];
+  /** Nombre de personnes que l'annonce intéresse, et si c'est le cas de la personne connectée. */
+  interested: number;
+  interestedByMe: boolean;
 }
 
 interface AnnouncementRow {
@@ -32,9 +37,12 @@ interface AnnouncementRow {
   authorLabel: string;
   publishedAt: Date;
   pinned: boolean;
+  category: string;
+  tags: string[] | null;
+  interests?: { userId: string }[];
 }
 
-function toLine(r: AnnouncementRow, now: Date): AnnouncementLine {
+function toLine(r: AnnouncementRow, now: Date, me?: string): AnnouncementLine {
   return {
     id: r.id,
     title: r.title,
@@ -44,6 +52,10 @@ function toLine(r: AnnouncementRow, now: Date): AnnouncementLine {
     publishedAt: r.publishedAt.toISOString(),
     dateLabel: libelleDatePublication(r.publishedAt, now),
     pinned: r.pinned,
+    category: r.category,
+    tags: r.tags ?? [],
+    interested: r.interests?.length ?? 0,
+    interestedByMe: !!me && !!r.interests?.some((i) => i.userId === me),
   };
 }
 
@@ -68,26 +80,52 @@ function visibles(ctx: ServerContext, chaine: string[], now: Date) {
 }
 
 const ordre = [{ pinned: "desc" as const }, { publishedAt: "desc" as const }];
+const avecInterets = { interests: { select: { userId: true } } } as const;
+
+export const CLE_MOTS_CLES_SUIVIS = "actualites.tags";
+
+/** Mots-clés que la personne suit (préférence enregistrée pour son compte). */
+export async function loadFollowedTags(ctx: ServerContext): Promise<string[]> {
+  const row = await inTenant(ctx, (tx) => tx.userPreference.findUnique({ where: { userId_key: { userId: ctx.userId, key: CLE_MOTS_CLES_SUIVIS } }, select: { value: true } }));
+  return Array.isArray(row?.value) ? (row.value as unknown[]).filter((t): t is string => typeof t === "string") : [];
+}
+
+export interface FiltreAnnonces {
+  categorie?: string;
+  tag?: string;
+  /** Seulement les annonces portant un mot-clé suivi. */
+  suivis?: boolean;
+}
 
 export async function loadAnnouncements(ctx: ServerContext, limit = 5): Promise<{ rows: AnnouncementLine[]; total: number }> {
   const now = new Date();
   return inTenant(ctx, async (tx) => {
     const where = visibles(ctx, await chaineDuPerimetre(tx, ctx), now);
-    const [rows, total] = await Promise.all([tx.announcement.findMany({ where, orderBy: ordre, take: limit }), tx.announcement.count({ where })]);
-    return { rows: rows.map((r) => toLine(r, now)), total };
+    const [rows, total] = await Promise.all([tx.announcement.findMany({ where, orderBy: ordre, take: limit, include: avecInterets }), tx.announcement.count({ where })]);
+    return { rows: rows.map((r) => toLine(r, now, ctx.userId)), total };
   });
 }
 
-/** Page de la liste complète (pagination simple par décalage). */
-export async function loadAnnouncementsPage(ctx: ServerContext, page: number, parPage: number): Promise<{ rows: AnnouncementLine[]; total: number }> {
+/** Page de la liste complète (pagination simple par décalage), éventuellement filtrée par catégorie ou mot-clé. */
+export async function loadAnnouncementsPage(ctx: ServerContext, page: number, parPage: number, filtre: FiltreAnnonces = {}): Promise<{ rows: AnnouncementLine[]; total: number; suivis: string[] }> {
   const now = new Date();
+  const suivis = await loadFollowedTags(ctx);
   return inTenant(ctx, async (tx) => {
-    const where = visibles(ctx, await chaineDuPerimetre(tx, ctx), now);
+    const base = visibles(ctx, await chaineDuPerimetre(tx, ctx), now);
+    const where = {
+      ...base,
+      AND: [
+        ...base.AND,
+        ...(filtre.categorie ? [{ category: filtre.categorie }] : []),
+        ...(filtre.tag ? [{ tags: { has: filtre.tag } }] : []),
+        ...(filtre.suivis ? [{ tags: { hasSome: suivis.length ? suivis : ["__aucun__"] } }] : []),
+      ],
+    };
     const [rows, total] = await Promise.all([
-      tx.announcement.findMany({ where, orderBy: ordre, skip: Math.max(0, page - 1) * parPage, take: parPage }),
+      tx.announcement.findMany({ where, orderBy: ordre, skip: Math.max(0, page - 1) * parPage, take: parPage, include: avecInterets }),
       tx.announcement.count({ where }),
     ]);
-    return { rows: rows.map((r) => toLine(r, now)), total };
+    return { rows: rows.map((r) => toLine(r, now, ctx.userId)), total, suivis };
   });
 }
 
@@ -95,8 +133,8 @@ export async function loadAnnouncement(ctx: ServerContext, id: string): Promise<
   const now = new Date();
   return inTenant(ctx, async (tx) => {
     const where = { ...visibles(ctx, await chaineDuPerimetre(tx, ctx), now), id };
-    const r = await tx.announcement.findFirst({ where });
-    return r ? toLine(r, now) : null;
+    const r = await tx.announcement.findFirst({ where, include: avecInterets });
+    return r ? toLine(r, now, ctx.userId) : null;
   });
 }
 

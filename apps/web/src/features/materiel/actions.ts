@@ -241,6 +241,71 @@ export async function extendLoanAction(loanId: unknown, jour: unknown, heure: un
   return result;
 }
 
+/**
+ * Réservation par l'enseignant : bloque des exemplaires d'une famille pour l'une de ses séances (de son début à sa fin).
+ * Le prêt est validé d'office et rattaché à la séance ; l'enseignant le retire au comptoir comme n'importe quel emprunt.
+ */
+export async function reserveForSessionAction(input: unknown): Promise<ActionResult<{ loanId: string; count: number }>> {
+  const ctx = await getContext();
+  if (!canDeclareNeed(ctx)) return fail("Seuls les enseignants et les responsables de formation réservent du matériel pour une séance.", "forbidden");
+  const raw = (input ?? {}) as Record<string, unknown>;
+  const categoryId = asString(raw.categoryId, 64);
+  const sessionId = asString(raw.sessionId, 64);
+  const quantity = Math.floor(Number(raw.quantity));
+  if (!categoryId || !sessionId) return fail("Choisissez une séance.", "invalid");
+  if (!Number.isFinite(quantity) || quantity < 1 || quantity > 30) return fail("Indiquez une quantité entre 1 et 30.", "invalid");
+  const result = await inTenant(ctx, async (tx): Promise<ActionResult<{ loanId: string; count: number }>> => {
+    const now = new Date();
+    const session = await tx.session.findFirst({
+      where: { id: sessionId, organizationId: ctx.organizationId, status: "PUBLIEE", startsAt: { gte: now }, ...sessionScope(ctx) },
+      select: { id: true, startsAt: true, endsAt: true, course: { select: { title: true } } },
+    });
+    if (!session) return fail("Cette séance n’existe plus ou n’est plus à venir.", "notfound");
+    const catalog = await loadCatalog(tx, ctx);
+    const cat = catalog.find((c) => c.id === categoryId);
+    if (!cat || !cat.rule) return fail("Cette famille n’est pas ouverte au prêt.", "invalid");
+    const candidates = cat.items.filter((i) => i.operable);
+    await tx.$queryRaw`SELECT id FROM "EquipmentItem" WHERE id = ANY(${candidates.map((i) => i.id)}::text[]) ORDER BY id FOR UPDATE`;
+    const busy = await loadBusy(tx, ctx.organizationId, now, session.startsAt, session.endsAt, candidates.map((i) => i.id));
+    const free = candidates.filter((i) => isFree(busy.get(i.id) ?? [], { start: session.startsAt, end: session.endsAt }));
+    if (free.length < quantity) {
+      return fail(
+        free.length === 0
+          ? `Aucun exemplaire de « ${cat.name} » n’est libre pendant cette séance.`
+          : `Seulement ${compter(free.length, "exemplaire libre", "exemplaires libres")} de « ${cat.name} » pendant cette séance.`,
+        "conflict",
+      );
+    }
+    const picked = free.slice(0, quantity);
+    const loan = await tx.loan.create({
+      data: {
+        organizationId: ctx.organizationId,
+        borrowerId: ctx.userId,
+        status: "VALIDE",
+        plannedStart: session.startsAt,
+        plannedEnd: session.endsAt,
+        projectKind: "COURS",
+        projectReason: `Séance « ${session.course.title} »`,
+        pickupRoomId: cat.place.roomId,
+        pickupLocation: cat.place.location,
+        sessionId: session.id,
+        decisionNote: "Réservé par l’enseignant pour sa séance.",
+        items: { create: picked.map((i) => ({ organizationId: ctx.organizationId, itemId: i.id })) },
+      },
+      select: { id: true },
+    });
+    await audit(tx, ctx, "loan.reserve-session", "Loan", loan.id, { sessionId: session.id, items: picked.map((i) => i.id) });
+    await notifyUsers(tx, ctx.organizationId, await managerIds(tx, ctx.organizationId), {
+      title: "Matériel réservé pour une séance",
+      body: `${compter(picked.length, "élément")} de « ${cat.name} » pour « ${session.course.title} », le ${formatDateTime(session.startsAt, TZ)}.`,
+      link: `/materiel/emprunts/${loan.id}`,
+    });
+    return { ok: true, loanId: loan.id, count: picked.length };
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
 /* ------------------------------ Gestionnaire ------------------------------ */
 
 export async function validateLoanAction(loanId: unknown): Promise<ActionResult> {

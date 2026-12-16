@@ -1,3 +1,4 @@
+import { CATEGORIES } from "./categories";
 import { ymdDe } from "./dates-form";
 import { inTenant, type ServerContext } from "@/server/context";
 import { ActionConfirmee } from "@/features/administration/commun/ActionConfirmee";
@@ -86,6 +87,8 @@ export async function ContenuAnnonces(ctx: ServerContext, p: Recherche) {
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField label="Titre" name="title" isRequired defaultValue={edition?.title} className="sm:col-span-2" />
               <TextField label="Service émetteur" name="authorLabel" isRequired defaultValue={edition?.authorLabel} description="Par exemple « Scolarité » ou « Direction des études »." />
+              <Select label="Catégorie" name="category" defaultSelectedKey={edition?.category ?? "GENERAL"} options={CATEGORIES.map((c) => ({ id: c.id, label: c.label }))} />
+              <TextField label="Mots-clés" name="tags" defaultValue={edition?.tags?.join(", ")} description="Séparés par des virgules, six au plus (par exemple « bde, stage »). Chacun peut suivre un mot-clé." />
               <Select label="Périmètre" name="scopeId" defaultSelectedKey={edition?.scopeId ?? "tous"} options={portees} />
               <TextField label="Date de publication" name="publieLe" type="date" defaultValue={edition ? ymdDe(edition.publishedAt, true) : undefined} description={`Vide : publiée maintenant (${auj}).`} />
               <TextField label="Fin d’affichage" name="expireLe" type="date" defaultValue={edition?.expiresAt ? ymdDe(edition.expiresAt, true) : undefined} description="Vide : affichée jusqu’à suppression." />

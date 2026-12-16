@@ -1,11 +1,13 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { addDays, formatDayLong, parisParts, weekdayOf } from "@/features/emploi-du-temps/dates";
-import { getContext } from "@/server/context";
+import { getContext, inTenant } from "@/server/context";
 import { countdown, deadlineKindLabel, loadCampusDays, loadDeadlinesBetween, type DeadlineLine } from "@/server/rendus";
 import { cn } from "@/ui/cn";
 import { Link } from "@/ui/Link";
+import { NotesJour } from "./NotesJour";
 import { campusTint, kindSolid, monthLong, solidOf } from "./couleurs";
 
+const BASE = "/emploi-du-temps/agenda";
 const weekdays = ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."];
 
 function monthBounds(param: string | undefined, today: string) {
@@ -29,7 +31,15 @@ export async function AgendaMois({ searchParams }: { searchParams: Promise<Recor
   // Grille du lundi précédant le 1er au dimanche suivant le dernier jour.
   const gridStart = addDays(b.first, 1 - weekdayOf(b.first));
   const gridEnd = addDays(b.last, 7 - weekdayOf(b.last));
-  const [deadlines, campus] = await Promise.all([loadDeadlinesBetween(ctx, gridStart, gridEnd), loadCampusDays(ctx, gridStart, gridEnd)]);
+  const [deadlines, campus, notesBrutes] = await Promise.all([
+    loadDeadlinesBetween(ctx, gridStart, gridEnd),
+    loadCampusDays(ctx, gridStart, gridEnd),
+    inTenant(ctx, (tx) =>
+      tx.agendaNote.findMany({ where: { organizationId: ctx.organizationId, userId: ctx.userId, day: { gte: gridStart, lte: gridEnd } }, orderBy: { createdAt: "asc" }, select: { id: true, day: true, text: true } }),
+    ),
+  ]);
+  const notesParJour = new Map<string, { id: string; texte: string }[]>();
+  for (const n of notesBrutes) notesParJour.set(n.day, [...(notesParJour.get(n.day) ?? []), { id: n.id, texte: n.text }]);
 
   const days: string[] = [];
   for (let d = gridStart; d <= gridEnd; d = addDays(d, 1)) days.push(d);
@@ -47,13 +57,13 @@ export async function AgendaMois({ searchParams }: { searchParams: Promise<Recor
             {monthLong[b.month - 1]} {b.year}
           </h2>
           <div className="flex items-center gap-1">
-            <Link href={`/agenda?mois=${b.prev}`} variant="quiet" aria-label="Mois précédent" className="inline-flex size-11 items-center justify-center rounded-full data-[hovered]:bg-surface-hover">
+            <Link href={`${BASE}?mois=${b.prev}`} variant="quiet" aria-label="Mois précédent" className="inline-flex size-11 items-center justify-center rounded-full data-[hovered]:bg-surface-hover">
               <ChevronLeft aria-hidden className="size-5" />
             </Link>
-            <Link href="/agenda" variant="quiet" className="inline-flex min-h-11 items-center rounded-md px-3 font-semibold data-[hovered]:bg-surface-hover">
+            <Link href={BASE} variant="quiet" className="inline-flex min-h-11 items-center rounded-md px-3 font-semibold data-[hovered]:bg-surface-hover">
               Aujourd’hui
             </Link>
-            <Link href={`/agenda?mois=${b.next}`} variant="quiet" aria-label="Mois suivant" className="inline-flex size-11 items-center justify-center rounded-full data-[hovered]:bg-surface-hover">
+            <Link href={`${BASE}?mois=${b.next}`} variant="quiet" aria-label="Mois suivant" className="inline-flex size-11 items-center justify-center rounded-full data-[hovered]:bg-surface-hover">
               <ChevronRight aria-hidden className="size-5" />
             </Link>
           </div>
@@ -62,7 +72,7 @@ export async function AgendaMois({ searchParams }: { searchParams: Promise<Recor
         <div role="table" aria-label={`Agenda de ${monthLong[b.month - 1]} ${b.year}`} className="flex flex-col gap-1">
           <div role="row" className="grid grid-cols-7 gap-1">
             {weekdays.map((w) => (
-              <span role="columnheader" key={w} className="px-2 py-1 text-sm font-bold text-fg-muted">
+              <span role="columnheader" key={w} className="px-2 py-1 text-base font-bold text-fg-muted">
                 {w}
               </span>
             ))}
@@ -80,18 +90,19 @@ export async function AgendaMois({ searchParams }: { searchParams: Promise<Recor
                     key={d}
                     aria-label={`${formatDayLong(d)}${ev ? `, ${ev.title}` : ""}${items.length ? `, ${items.length} rendu${items.length > 1 ? "s" : ""}` : ""}`}
                     className={cn(
-                      "flex min-h-24 flex-col gap-1 rounded-md p-1.5 md:min-h-28",
-                      ev ? campusTint[ev.kind] ?? campusTint.AUTRE : "bg-surface-muted",
-                      out && "opacity-45",
+                      "flex min-h-28 flex-col gap-1 rounded-md border p-1.5 md:min-h-32",
+                      ev ? `${campusTint[ev.kind] ?? campusTint.AUTRE} border-transparent` : "border-fg/25 bg-surface-muted",
+                      out && "border-dashed border-fg/20 bg-canvas text-fg-muted",
                     )}
                   >
-                    <span className={cn("inline-flex size-7 items-center justify-center rounded-full text-sm font-bold", isToday && "bg-accent text-accent-fg")}>{Number(d.slice(8))}</span>
-                    {ev && ev.startYmd === d ? <span className="truncate px-1 text-xs font-bold">{ev.title}</span> : null}
+                    <span className={cn("inline-flex size-8 items-center justify-center rounded-full text-base font-bold", isToday && "bg-accent text-accent-fg")}>{Number(d.slice(8))}</span>
+                    {ev && ev.startYmd === d ? <span className="truncate px-1 text-sm font-bold">{ev.title}</span> : null}
                     {items.map((x) => (
-                      <span key={x.id} title={`${x.kindLabel} : ${x.title}`} className={cn("truncate rounded-md px-1.5 py-0.5 text-xs font-bold text-white", solidOf(x.kind))}>
+                      <span key={x.id} title={`${x.kindLabel} : ${x.title}`} className={cn("truncate rounded-md px-1.5 py-1 text-sm font-bold text-white", solidOf(x.kind))}>
                         {x.title}
                       </span>
                     ))}
+                    <NotesJour jour={d} libelle={formatDayLong(d)} notes={notesParJour.get(d) ?? []} />
                   </div>
                 );
               })}

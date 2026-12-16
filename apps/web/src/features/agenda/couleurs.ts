@@ -10,14 +10,17 @@ export const kindSolid: Record<string, string> = {
 };
 export const solidOf = (kind: string) => kindSolid[kind] ?? kindSolid.AUTRE!;
 
-/** Teinte des jours d'évènements de l'établissement. */
+/**
+ * Teinte des jours d'évènements de l'établissement : la teinte est renforcée par un mélange avec la couleur du texte, pour rester nette
+ * sur fond clair comme sur fond sombre. Les classes sont écrites en toutes lettres pour que Tailwind les détecte.
+ */
 export const campusTint: Record<string, string> = {
-  VACANCES: "bg-tint-mint text-tint-mint-fg",
-  FERIE: "bg-tint-sand text-tint-sand-fg",
-  FERMETURE: "bg-tint-sand text-tint-sand-fg",
-  EXAMEN: "bg-tint-rose text-tint-rose-fg",
-  SEMAINE_ENTREPRISE: "bg-tint-sky text-tint-sky-fg",
-  AUTRE: "bg-tint-violet text-tint-violet-fg",
+  VACANCES: "bg-[color-mix(in_srgb,var(--tint-mint)_78%,var(--tint-mint-fg))] text-tint-mint-fg",
+  FERIE: "bg-[color-mix(in_srgb,var(--tint-sand)_78%,var(--tint-sand-fg))] text-tint-sand-fg",
+  FERMETURE: "bg-[color-mix(in_srgb,var(--tint-sand)_78%,var(--tint-sand-fg))] text-tint-sand-fg",
+  EXAMEN: "bg-[color-mix(in_srgb,var(--tint-rose)_78%,var(--tint-rose-fg))] text-tint-rose-fg",
+  SEMAINE_ENTREPRISE: "bg-[color-mix(in_srgb,var(--tint-sky)_78%,var(--tint-sky-fg))] text-tint-sky-fg",
+  AUTRE: "bg-[color-mix(in_srgb,var(--tint-violet)_78%,var(--tint-violet-fg))] text-tint-violet-fg",
 };
 
 export const monthShort = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];

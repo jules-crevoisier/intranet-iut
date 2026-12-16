@@ -1,4 +1,5 @@
 /** Validation des formulaires de gestion des annonces et des liens rapides (pure, testable). */
+import { analyserMotsCles, estCategorie } from "./categories";
 import { urlValide } from "./format";
 
 export const ROLES_DB = [
@@ -22,6 +23,8 @@ export interface AnnonceSaisie {
   body: string;
   authorLabel: string;
   audience: RoleDb[];
+  category: string;
+  tags: string[];
   pinned: boolean;
   /** AAAA-MM-JJ ou vide. */
   publieLe: string;
@@ -40,7 +43,11 @@ export function analyserAnnonce(f: FormData): { ok: true; valeur: AnnonceSaisie 
   const expireLe = t("expireLe");
   const scope = t("scopeId");
   const audience = f.getAll("audience").map(String);
+  const category = t("category") || "GENERAL";
+  const motsCles = analyserMotsCles(t("tags"));
   const erreurs: string[] = [];
+  if (!estCategorie(category)) erreurs.push("La catégorie choisie n’existe pas.");
+  if (motsCles.erreur) erreurs.push(motsCles.erreur);
   if (title.length < 3 || title.length > 140) erreurs.push("Le titre comporte entre 3 et 140 caractères.");
   if (body.length < 10 || body.length > 8000) erreurs.push("Le texte comporte entre 10 et 8 000 caractères.");
   if (authorLabel.length < 2 || authorLabel.length > 80) erreurs.push("Le service émetteur comporte entre 2 et 80 caractères.");
@@ -56,6 +63,8 @@ export function analyserAnnonce(f: FormData): { ok: true; valeur: AnnonceSaisie 
       body,
       authorLabel,
       audience: audience as RoleDb[],
+      category,
+      tags: motsCles.tags,
       pinned: f.get("pinned") === "on" || f.get("pinned") === "true",
       publieLe,
       expireLe,

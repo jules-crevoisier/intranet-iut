@@ -4,8 +4,9 @@ import { getContext } from "@/server/context";
 import { Card, EmptyState, LinkButton, StatusBadge, Tab, TabList, TabPanel, Tabs } from "@/ui";
 import { canDeclareNeed, canFollowNeeds, isManager, isStudent } from "./access";
 import { CatalogueFilters } from "./CatalogueFilters";
+import { ReserveForSessionButton } from "./ReserveForSession";
 import { DAY_STATE_LABELS } from "./availability";
-import { countMyOpenLoans, getCatalogue, getFamily, getLoan, getMyLoans, getStudentNeeds, getWizardData, TZ } from "./data";
+import { countMyOpenLoans, getCatalogue, getFamily, getLoan, getMyLoans, getStudentNeeds, getTeacherSessions, getWizardData, TZ } from "./data";
 import { LoanWizard } from "./LoanWizard";
 import { QrCode } from "./QrCode";
 import { CancelLoanButton, ExtendLoanButton, HandOutButton, RefuseLoanButton, ReportIncidentButton, ReturnButton, ValidateLoanButton } from "./LoanActions";
@@ -33,6 +34,9 @@ export async function CatalogueView({ searchParams, action }: { searchParams: SP
   const needs = isStudent(ctx) ? await getStudentNeeds(ctx) : [];
   const filtered = !!(q || (categorie && categorie !== "all") || jour);
   const student = isStudent(ctx);
+  const teacher = canDeclareNeed(ctx);
+  const seancesAVenir = teacher ? (await getTeacherSessions(ctx)).sessions.map((s) => ({ id: s.id, label: `${s.course.code} ${s.course.title}, ${formatDateTime(s.startsAt, TZ)}` })) : [];
+  const mesReservations = teacher ? (await getMyLoans(ctx)).aVenir.filter((l) => l.sessionId) : [];
 
   return (
     <PageFrame
@@ -41,11 +45,40 @@ export async function CatalogueView({ searchParams, action }: { searchParams: SP
         student
           ? "Choisissez du matériel, vérifiez sa disponibilité et réservez en trois étapes."
           : canDeclareNeed(ctx)
-            ? "Consultez le catalogue et déclarez le matériel que vos étudiants doivent emprunter pour une séance."
+            ? "Réservez directement du matériel pour l’une de vos séances, ou déclarez un besoin de cours : dans ce cas ce sont vos étudiants qui l’empruntent."
             : "Catalogue du matériel prêtable."
       }
       actions={student ? <LinkButton href="/materiel/emprunter" variant="primary"><CalendarPlus aria-hidden /> Emprunter</LinkButton> : undefined}
     >
+      {mesReservations.length > 0 ? (
+        <section aria-labelledby="reservations-titre" className="flex flex-col gap-3">
+          <h2 id="reservations-titre" className="text-lg font-semibold">
+            Matériel que j’ai réservé pour mes séances
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {mesReservations.map((l) => (
+              <li key={l.id} className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-1">
+                  <p className="font-medium">
+                    {l.session?.course.title ?? "Séance"} : {compter(l.items.length, "exemplaire")}
+                  </p>
+                  <p className="text-sm text-fg-muted">{l.items.map((i) => `${i.item.label} (réf. ${i.item.inventoryNumber})`).join(", ")}</p>
+                  <p className="text-sm text-fg-muted">
+                    <Period start={l.plannedStart} end={l.plannedEnd} />
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <LinkButton href={`/materiel/emprunts/${l.id}`} variant="secondary">
+                    Détail ou annulation
+                    <span className="sr-only"> : {l.session?.course.title}</span>
+                  </LinkButton>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {needs.length > 0 ? (
         <section aria-labelledby="besoins-titre" className="flex flex-col gap-3">
           <h2 id="besoins-titre" className="text-lg font-semibold">
@@ -137,6 +170,7 @@ export async function CatalogueView({ searchParams, action }: { searchParams: SP
                         Emprunter
                       </LinkButton>
                     ) : null}
+                    {teacher && e.rule ? <ReserveForSessionButton categoryId={e.id} familyName={e.name} sessions={seancesAVenir} /> : null}
                   </div>
                 </div>
               </li>

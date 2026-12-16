@@ -1,7 +1,9 @@
 "use client";
 
+import { ListFilter } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { LinkButton, Select, type Option } from "@/ui";
+import { useState } from "react";
+import { Button, Dialog, LinkButton, Select, type Option } from "@/ui";
 import { sessionKinds, kindShort } from "./labels";
 
 const ALL = "__tous__";
@@ -35,26 +37,38 @@ export function WeekFilters({ basePath, monday, view, values, groups, teachers, 
     router.push(`${basePath}?${q.toString()}`);
   };
   const withAll = (label: string, list: Option[]) => [{ id: ALL, label }, ...list];
-  const any = Object.values(values).some(Boolean);
+  const actifs = Object.values(values).filter(Boolean).length;
+  const [ouvert, setOuvert] = useState(false);
 
   return (
-    <form role="search" aria-label="Filtres de l’emploi du temps" className="flex flex-wrap gap-3 xl:max-w-4xl [&>*]:min-w-52 [&>*]:flex-1" onSubmit={(e) => e.preventDefault()}>
-      {groups ? <Select label="Groupe" selectedKey={values.groupe ?? ALL} onSelectionChange={(k) => go("groupe", String(k))} options={withAll("Tous les groupes", groups)} /> : null}
-      {teachers ? <Select label="Enseignant" selectedKey={values.enseignant ?? ALL} onSelectionChange={(k) => go("enseignant", String(k))} options={withAll("Tous les enseignants", teachers)} /> : null}
-      {rooms ? <Select label="Salle" selectedKey={values.salle ?? ALL} onSelectionChange={(k) => go("salle", String(k))} options={withAll("Toutes les salles", rooms)} /> : null}
-      <Select
-        label="Type de séance"
-        selectedKey={values.type ?? ALL}
-        onSelectionChange={(k) => go("type", String(k))}
-        options={withAll("Tous les types", sessionKinds.map((k) => ({ id: k, label: kindShort[k] ?? k })))}
-      />
-      {any ? (
-        <div className="flex items-end sm:col-span-2 lg:col-span-4">
-          <LinkButton variant="ghost" href={`${basePath}?${new URLSearchParams({ semaine: monday, vue: view, ...keep }).toString()}`}>
-            Effacer les filtres
-          </LinkButton>
-        </div>
+    <div className="flex flex-wrap items-center gap-2">
+      <Button variant="secondary" onPress={() => setOuvert(true)} className="gap-2">
+        <ListFilter aria-hidden className="size-4" />
+        Filtres{actifs ? ` (${actifs})` : ""}
+      </Button>
+      {actifs ? (
+        <LinkButton variant="ghost" href={`${basePath}?${new URLSearchParams({ semaine: monday, vue: view, ...keep }).toString()}`}>
+          Effacer les filtres
+        </LinkButton>
       ) : null}
-    </form>
+      <Dialog title="Filtrer l’emploi du temps" description="Chaque choix s’applique tout de suite." isOpen={ouvert} onOpenChange={setOuvert} size="sm">
+        {({ close }) => (
+          <form role="search" aria-label="Filtres de l’emploi du temps" className="flex flex-col gap-4" onSubmit={(e) => e.preventDefault()}>
+            {groups ? <Select label="Groupe" selectedKey={values.groupe ?? ALL} onSelectionChange={(k) => go("groupe", String(k))} options={withAll("Tous les groupes", groups)} /> : null}
+            {teachers ? <Select label="Enseignant" selectedKey={values.enseignant ?? ALL} onSelectionChange={(k) => go("enseignant", String(k))} options={withAll("Tous les enseignants", teachers)} /> : null}
+            {rooms ? <Select label="Salle" selectedKey={values.salle ?? ALL} onSelectionChange={(k) => go("salle", String(k))} options={withAll("Toutes les salles", rooms)} /> : null}
+            <Select
+              label="Type de séance"
+              selectedKey={values.type ?? ALL}
+              onSelectionChange={(k) => go("type", String(k))}
+              options={withAll("Tous les types", sessionKinds.map((k) => ({ id: k, label: kindShort[k] ?? k })))}
+            />
+            <div className="flex justify-end">
+              <Button onPress={close}>Terminé</Button>
+            </div>
+          </form>
+        )}
+      </Dialog>
+    </div>
   );
 }

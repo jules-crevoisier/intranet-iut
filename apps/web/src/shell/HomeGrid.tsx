@@ -16,6 +16,8 @@ interface HomeGridProps {
   nodes: Record<string, ReactNode>;
   profile: ReactNode;
   heading: ReactNode;
+  /** Bouton d'appel de la séance en cours (enseignant), au-dessus des blocs. */
+  appel?: ReactNode;
 }
 
 const zoneClass: Record<Zone, string> = {
@@ -25,7 +27,7 @@ const zoneClass: Record<Zone, string> = {
 };
 
 /** Accueil modulaire : trois colonnes de blocs que chaque personne réarrange (glisser-déposer ou boutons), masque et réaffiche. */
-export function HomeGrid({ layout: initial, titles, nodes, profile, heading }: HomeGridProps) {
+export function HomeGrid({ layout: initial, titles, nodes, profile, heading, appel }: HomeGridProps) {
   const router = useRouter();
   const [layout, setLayout] = useState(initial);
   const [editing, setEditing] = useState(false);
@@ -170,7 +172,7 @@ export function HomeGrid({ layout: initial, titles, nodes, profile, heading }: H
 
   return (
     <div className="nx-home grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[16.5rem_minmax(0,1fr)] xl:grid-cols-[17.5rem_minmax(0,1fr)]">
-      <div className="flex min-w-0 flex-col gap-6 max-lg:order-last">
+      <div className="flex min-w-0 flex-col self-start overflow-hidden rounded-lg border border-border bg-surface max-lg:order-last [&_section]:rounded-none [&_section]:border-0 [&_section]:bg-transparent [&_[data-card]]:rounded-none [&_[data-card]]:border-0 [&_[data-card]]:bg-transparent">
         {profile}
         {zoneView("gauche")}
       </div>
@@ -182,6 +184,7 @@ export function HomeGrid({ layout: initial, titles, nodes, profile, heading }: H
             {editing ? "Terminer" : "Personnaliser l’accueil"}
           </Button>
         </div>
+        {appel}
         <p role="status" aria-live="polite" className="sr-only">
           {status}
         </p>

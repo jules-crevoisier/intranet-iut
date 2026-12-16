@@ -28,7 +28,7 @@ export interface CardProps {
 export function Card({ title, headingLevel = 2, actions, children, className, icon, surface }: CardProps) {
   const Heading = `h${headingLevel}` as const;
   return (
-    <div className={cn("flex flex-col gap-5 rounded-lg p-6", surface ?? "border border-border bg-surface", className)}>
+    <div data-card className={cn("flex flex-col gap-5 rounded-lg p-6", surface ?? "border border-border bg-surface", className)}>
       {title || actions ? (
         <div className="flex items-center justify-between gap-3">
           {title ? (

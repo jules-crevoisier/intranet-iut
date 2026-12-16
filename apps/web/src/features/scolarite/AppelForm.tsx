@@ -37,8 +37,17 @@ export function AppelForm({ sessionId, etudiants, dureeMin, verrouille, deja }: 
   const refs = useRef<Record<string, HTMLFieldSetElement | null>>({});
 
   const maj = (id: string, p: Partial<Ligne>) => setLignes((l) => ({ ...l, [id]: { ...l[id]!, ...p } }));
+  // Avant un « Tous présents / absents », on garde l'état précédent pour pouvoir l'annuler.
+  const [avant, setAvant] = useState<Record<string, Ligne> | null>(null);
   const tous = (statut: Statut) =>
-    setLignes((l) => Object.fromEntries(Object.entries(l).map(([id, v]) => [id, { ...v, statut }])));
+    setLignes((l) => {
+      setAvant(l);
+      return Object.fromEntries(Object.entries(l).map(([id, v]) => [id, { ...v, statut }]));
+    });
+  const annuler = () => {
+    if (avant) setLignes(avant);
+    setAvant(null);
+  };
   const nbAbsents = Object.values(lignes).filter((l) => l.statut === "ABSENT").length;
   const nbRetards = Object.values(lignes).filter((l) => l.statut === "RETARD").length;
 
@@ -86,6 +95,11 @@ export function AppelForm({ sessionId, etudiants, dureeMin, verrouille, deja }: 
         <Button variant="secondary" onPress={() => tous("ABSENT")} isDisabled={!!verrouille}>
           Tous absents
         </Button>
+        {avant ? (
+          <Button variant="ghost" onPress={annuler} isDisabled={!!verrouille}>
+            Annuler
+          </Button>
+        ) : null}
         <p className="text-fg-muted" aria-live="polite">
           {etudiants.length} étudiants : {nbAbsents} absent{nbAbsents > 1 ? "s" : ""}, {nbRetards} retard{nbRetards > 1 ? "s" : ""}.
         </p>
