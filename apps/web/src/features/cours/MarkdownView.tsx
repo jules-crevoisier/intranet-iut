@@ -1,3 +1,4 @@
+import { highlight } from "./highlight";
 import { Info, Lightbulb, Package, TriangleAlert, FlaskConical, CalendarClock, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -98,7 +99,9 @@ function Blocks({ blocks, shift, sessionId }: { blocks: Block[]; shift: number; 
             </div>
             <div role="region" aria-label={b.lang ? `Bloc de code ${b.lang}, défilement horizontal possible` : "Bloc de code, défilement horizontal possible"} {...scrollFocus} className="relative overflow-x-auto rounded-b-lg">
               <pre className="px-4 pb-4 pt-1 text-sm leading-relaxed">
-                <code className="font-mono">{b.v}</code>
+                <code className="font-mono">
+                  {highlight(b.v, b.lang).map((t, k) => (t.k ? <span key={k} className={`tk-${t.k}`}>{t.v}</span> : t.v))}
+                </code>
               </pre>
             </div>
           </div>

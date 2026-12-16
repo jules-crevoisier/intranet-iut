@@ -349,3 +349,17 @@ main:has(.nx-pagehead) { max-width: 80rem; }
 fieldset > legend { float: left; width: 100%; padding-inline: 0; grid-column: 1 / -1; }
 fieldset > legend + * { clear: both; }
 
+
+/* Coloration des blocs de code : contraste >= 4,5:1 sur --surface-muted, clair et sombre. */
+:root { --tk-kw: #7c2d9e; --tk-str: #0b6b3a; --tk-com: #5b6472; --tk-num: #a24a00; --tk-tag: #1d4ed8; --tk-attr: #8a3b00; --tk-fn: #0b5a8a; }
+:root[data-theme="dark"] { --tk-kw: #d2a8ff; --tk-str: #8fe0a8; --tk-com: #9aa3b2; --tk-num: #ffb86b; --tk-tag: #8ab4ff; --tk-attr: #ffb86b; --tk-fn: #7ed0f5; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --tk-kw: #d2a8ff; --tk-str: #8fe0a8; --tk-com: #9aa3b2; --tk-num: #ffb86b; --tk-tag: #8ab4ff; --tk-attr: #ffb86b; --tk-fn: #7ed0f5; }
+}
+.tk-kw { color: var(--tk-kw); font-weight: 600; }
+.tk-str { color: var(--tk-str); }
+.tk-com { color: var(--tk-com); font-style: italic; }
+.tk-num { color: var(--tk-num); }
+.tk-tag { color: var(--tk-tag); }
+.tk-attr { color: var(--tk-attr); }
+.tk-fn { color: var(--tk-fn); }

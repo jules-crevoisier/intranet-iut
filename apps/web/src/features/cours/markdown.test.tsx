@@ -97,7 +97,10 @@ describe("rendu Markdown : structure", () => {
     expect(out).toContain("<ol");
     expect(out).toContain('scope="col"');
     expect(out).toContain("Copier");
-    expect(out).toContain("const a = 1;");
+    // Le code est coloré : « const » devient un mot-clé, le reste du texte est conservé.
+    expect(out).toContain('<span class="tk-kw">const</span>');
+    expect(out).toContain(" = ");
+    expect(out).toContain('<span class="tk-num">1</span>');
   });
 
   it("rend les encadrés avec un libellé textuel et le bloc matériel avec lien vers /materiel", () => {
