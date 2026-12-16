@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, ChevronLeft, ChevronRight, List, MapPin, Users } from "lucide-react";
 import { Button, LinkButton, StatusBadge } from "@/ui";
@@ -25,9 +25,12 @@ export interface WeekViewProps {
   validator?: boolean;
   /** Séance à ouvrir à l'arrivée (lien entrant `?seance=`). */
   initialOpenId?: string;
+  /** Titre de la semaine, affiché à gauche de la barre d'outils. */
+  heading?: ReactNode;
+  /** Outils supplémentaires (filtres, ajout de séance) placés dans la barre d'outils. */
+  extra?: ReactNode;
 }
 
-const PX_PER_MINUTE = 1;
 
 function href(base: string, params: Record<string, string>, extra: Record<string, string>) {
   const q = new URLSearchParams({ ...params, ...extra });
@@ -35,7 +38,7 @@ function href(base: string, params: Record<string, string>, extra: Record<string
 }
 
 /** Vue semaine : grille et liste par jour d'égale fonction ; la liste est seule affichée sur mobile. */
-export function WeekView({ basePath, params, monday, view, sessions, days, links, editor, validator, initialOpenId }: WeekViewProps) {
+export function WeekView({ basePath, params, monday, view, sessions, days, links, editor, validator, initialOpenId, heading, extra }: WeekViewProps) {
   const router = useRouter();
   const [openId, setOpenId] = useState<string | null>(initialOpenId ?? null);
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -110,7 +113,10 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
   const minStart = Math.min(480, ...sessions.map((s) => Math.floor(s.startMinute / 60) * 60));
   const maxEnd = Math.max(1080, ...sessions.map((s) => Math.ceil(s.endMinute / 60) * 60));
   const hours = Array.from({ length: (maxEnd - minStart) / 60 + 1 }, (_, i) => minStart + i * 60);
-  const height = (maxEnd - minStart) * PX_PER_MINUTE;
+  // La grille occupe la hauteur restante de l'écran : toute la journée est visible sans défiler. Les positions sont en pourcentage.
+  const total = maxEnd - minStart;
+  const pct = (minute: number) => `${((minute - minStart) / total) * 100}%`;
+  const height = "clamp(400px, calc(100dvh - 490px), 760px)";
 
   const maxLanes = Math.max(1, ...shownDays.flatMap((d) => layoutLanes(byDay.get(d.ymd) ?? []).map((x) => x.lanes)));
   const gridMinWidth = `${Math.max(44, 3.5 + shownDays.length * maxLanes * 7.5)}rem`;
@@ -126,17 +132,20 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Navigation dans les semaines">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      {heading}
+      <div className="flex flex-wrap items-center gap-2 md:ml-auto" role="toolbar" aria-label="Navigation dans les semaines">
         <LinkButton variant="secondary" href={weekHref(addDays(monday, -7))} aria-label="Semaine précédente">
-          <ChevronLeft aria-hidden /> <span className="hidden sm:inline">Semaine précédente</span>
+          <ChevronLeft aria-hidden /> <span className="hidden 2xl:inline">Semaine précédente</span>
         </LinkButton>
         <Button variant="secondary" onPress={() => router.push(weekHref(weekStart(parisParts(new Date()).ymd)))}>
           <CalendarDays aria-hidden /> {todayLabel}
         </Button>
         <LinkButton variant="secondary" href={weekHref(addDays(monday, 7))} aria-label="Semaine suivante">
-          <span className="hidden sm:inline">Semaine suivante</span> <ChevronRight aria-hidden />
+          <span className="hidden 2xl:inline">Semaine suivante</span> <ChevronRight aria-hidden />
         </LinkButton>
-        <div className="ml-auto hidden items-center gap-2 md:flex" role="group" aria-label="Mode d’affichage">
+        {extra}
+        <div className="hidden items-center gap-2 md:flex" role="group" aria-label="Mode d’affichage">
           <LinkButton variant={view === "grille" ? "primary" : "secondary"} href={weekHref(monday, "grille")} aria-current={view === "grille" ? "true" : undefined}>
             <CalendarDays aria-hidden /> Grille
           </LinkButton>
@@ -145,11 +154,7 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
           </LinkButton>
         </div>
       </div>
-      <details className="text-sm text-fg-muted">
-        <summary className="inline-flex min-h-6 cursor-pointer items-center font-semibold">Raccourcis clavier</summary>
-        <p className="mt-1">Alt + flèche gauche ou droite pour changer de semaine, T pour revenir à aujourd’hui. Dans la grille, les flèches passent d’une séance à l’autre, Entrée ouvre la séance, Échap referme le détail.</p>
-      </details>
-
+      </div>
       {/* Grille (écran large) */}
       <div className={gridCls}>
         <div className="overflow-x-auto rounded-lg border border-border bg-surface pb-3">
@@ -161,7 +166,7 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
           >
             <div aria-hidden />
             {shownDays.map((d) => (
-              <div key={d.ymd} className="border-l border-border px-2 py-2.5 text-center">
+              <div key={d.ymd} className="border-l border-border px-2 py-1.5 text-center">
                 <p className="font-bold">
                   {formatWeekday(d.ymd)}
                   {d.ymd === parisParts(new Date()).ymd ? <span className="ml-1.5 rounded-md bg-accent px-2 py-0.5 text-xs font-bold text-accent-fg">Aujourd’hui</span> : null}
@@ -176,7 +181,7 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
             ))}
             <div aria-hidden className="relative border-t border-border" style={{ height }}>
               {hours.map((h) => (
-                <span key={h} className="absolute right-2 -translate-y-1/2 text-xs text-fg-subtle" style={{ top: (h - minStart) * PX_PER_MINUTE }}>
+                <span key={h} className={`absolute right-2 text-xs font-medium text-fg-muted ${h === minStart ? "" : h === maxEnd ? "-translate-y-full" : "-translate-y-1/2"}`} style={{ top: pct(h) }}>
                   {h / 60} h
                 </span>
               ))}
@@ -184,7 +189,10 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
             {shownDays.map((d) => (
               <div key={d.ymd} className="relative border-l border-t border-border" style={{ height }}>
                 {hours.map((h) => (
-                  <div key={h} aria-hidden className="absolute inset-x-0 border-t border-border/60" style={{ top: (h - minStart) * PX_PER_MINUTE }} />
+                  <div key={h} aria-hidden className="absolute inset-x-0 border-t border-border/70" style={{ top: pct(h) }} />
+                ))}
+                {hours.filter((h) => h < maxEnd).map((h) => (
+                  <div key={`m${h}`} aria-hidden className="absolute inset-x-0 border-t border-dashed border-border/40" style={{ top: pct(h + 30) }} />
                 ))}
                 {layoutLanes(byDay.get(d.ymd) ?? []).map(({ item: s, lane, lanes }) => (
                   <button
@@ -201,21 +209,25 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
                     onKeyDown={onGridKey}
                     onFocus={() => setFocusId(s.id)}
                     onClick={() => setOpenId(s.id)}
-                    className={`absolute flex min-h-6 flex-col gap-0.5 overflow-hidden rounded-md border p-1.5 text-left text-sm leading-tight outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent hover:brightness-95 data-[open=true]:outline-2 data-[open=true]:outline-accent ${sessionTintOf(s.kind)} ${
+                    className={`absolute flex min-h-6 flex-col overflow-hidden rounded-md border px-1.5 py-1 text-left text-sm leading-tight outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent hover:brightness-95 data-[open=true]:outline-2 data-[open=true]:outline-accent ${sessionTintOf(s.kind)} ${
                       s.cancelled ? "border-2 border-dashed border-danger-fg" : "border-transparent"
                     }`}
                     style={{
-                      top: (s.startMinute - minStart) * PX_PER_MINUTE + 1,
-                      height: Math.max(28, (s.endMinute - s.startMinute) * PX_PER_MINUTE - 2),
+                      top: `calc(${pct(s.startMinute)} + 1px)`,
+                      height: `calc(${((s.endMinute - s.startMinute) / total) * 100}% - 2px)`,
+                      minHeight: 28,
                       left: `calc(${(lane / lanes) * 100}% + 2px)`,
                       width: `calc(${100 / lanes}% - 4px)`,
                     }}
                   >
-                    <span className={`font-bold text-fg ${s.cancelled ? "line-through" : ""}`}>
+                    <span className={`truncate font-bold text-fg ${s.cancelled ? "line-through" : ""}`}>
                       <span className="font-bold">{kindShort[s.kind] ?? s.kind}</span> {s.courseTitle}
                     </span>
-                    <span className="font-semibold tabular-nums">{formatRange(s.startMinute, s.endMinute)}</span>
-                    {s.room ? <span>{roomLabel(s.room.name)}</span> : null}
+                    <span className="truncate font-semibold tabular-nums">
+                      {formatRange(s.startMinute, s.endMinute)}
+                      {s.room ? ` · ${roomLabel(s.room.name)}` : ""}
+                    </span>
+                    {s.teachers.length ? <span className="truncate text-fg-muted">{s.teachers.map((t) => t.name).join(", ")}</span> : null}
                     {stateLabels(s).map((st) => (
                       <span key={st} className="font-medium text-danger-fg">
                         {st}

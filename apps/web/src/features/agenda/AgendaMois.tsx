@@ -1,5 +1,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { addDays, formatDayLong, parisParts, weekdayOf } from "@/features/emploi-du-temps/dates";
+import { addDays, formatDayLong, formatTime, parisParts, weekdayOf, weekStart } from "@/features/emploi-du-temps/dates";
+import { loadWeek } from "@/features/emploi-du-temps/queries";
+import type { SessionView } from "@/features/emploi-du-temps/types";
 import { getContext, inTenant } from "@/server/context";
 import { countdown, deadlineKindLabel, loadCampusDays, loadDeadlinesBetween, type DeadlineLine } from "@/server/rendus";
 import { cn } from "@/ui/cn";
@@ -7,7 +9,7 @@ import { Link } from "@/ui/Link";
 import { NotesJour } from "./NotesJour";
 import { campusTint, kindSolid, monthLong, solidOf } from "./couleurs";
 
-const BASE = "/emploi-du-temps/agenda";
+const BASE = "/emploi-du-temps/mois";
 const weekdays = ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."];
 
 function monthBounds(param: string | undefined, today: string) {
@@ -31,13 +33,19 @@ export async function AgendaMois({ searchParams }: { searchParams: Promise<Recor
   // Grille du lundi précédant le 1er au dimanche suivant le dernier jour.
   const gridStart = addDays(b.first, 1 - weekdayOf(b.first));
   const gridEnd = addDays(b.last, 7 - weekdayOf(b.last));
-  const [deadlines, campus, notesBrutes] = await Promise.all([
+  const lundis: string[] = [];
+  for (let d = gridStart; d <= gridEnd; d = addDays(d, 7)) lundis.push(d);
+  const [deadlines, campus, notesBrutes, semaines] = await Promise.all([
     loadDeadlinesBetween(ctx, gridStart, gridEnd),
     loadCampusDays(ctx, gridStart, gridEnd),
     inTenant(ctx, (tx) =>
       tx.agendaNote.findMany({ where: { organizationId: ctx.organizationId, userId: ctx.userId, day: { gte: gridStart, lte: gridEnd } }, orderBy: { createdAt: "asc" }, select: { id: true, day: true, text: true } }),
     ),
+    Promise.all(lundis.map((monday) => loadWeek(ctx, { monday, filters: {}, all: false }))),
   ]);
+  const seancesParJour = new Map<string, SessionView[]>();
+  for (const x of semaines.flatMap((w) => w.sessions)) if (!x.cancelled) seancesParJour.set(x.ymd, [...(seancesParJour.get(x.ymd) ?? []), x]);
+  for (const l of seancesParJour.values()) l.sort((a, c) => a.startMinute - c.startMinute);
   const notesParJour = new Map<string, { id: string; texte: string }[]>();
   for (const n of notesBrutes) notesParJour.set(n.day, [...(notesParJour.get(n.day) ?? []), { id: n.id, texte: n.text }]);
 
@@ -69,7 +77,7 @@ export async function AgendaMois({ searchParams }: { searchParams: Promise<Recor
           </div>
         </div>
 
-        <div role="table" aria-label={`Agenda de ${monthLong[b.month - 1]} ${b.year}`} className="flex flex-col gap-1">
+        <div role="table" aria-label={`Calendrier de ${monthLong[b.month - 1]} ${b.year}`} className="flex flex-col gap-1">
           <div role="row" className="grid grid-cols-7 gap-1">
             {weekdays.map((w) => (
               <span role="columnheader" key={w} className="px-2 py-1 text-base font-bold text-fg-muted">
@@ -88,15 +96,23 @@ export async function AgendaMois({ searchParams }: { searchParams: Promise<Recor
                   <div
                     role="cell"
                     key={d}
-                    aria-label={`${formatDayLong(d)}${ev ? `, ${ev.title}` : ""}${items.length ? `, ${items.length} rendu${items.length > 1 ? "s" : ""}` : ""}`}
+                    aria-label={`${formatDayLong(d)}${ev ? `, ${ev.title}` : ""}${(seancesParJour.get(d)?.length ?? 0) ? `, ${seancesParJour.get(d)!.length} séance${seancesParJour.get(d)!.length > 1 ? "s" : ""}` : ""}${items.length ? `, ${items.length} rendu${items.length > 1 ? "s" : ""}` : ""}`}
                     className={cn(
                       "flex min-h-28 flex-col gap-1 rounded-md border p-1.5 md:min-h-32",
                       ev ? `${campusTint[ev.kind] ?? campusTint.AUTRE} border-transparent` : "border-fg/25 bg-surface-muted",
                       out && "border-dashed border-fg/20 bg-canvas text-fg-muted",
                     )}
                   >
-                    <span className={cn("inline-flex size-8 items-center justify-center rounded-full text-base font-bold", isToday && "bg-accent text-accent-fg")}>{Number(d.slice(8))}</span>
+                    <Link href={`/emploi-du-temps/jour?date=${d}`} variant="quiet" aria-label={`Ouvrir le ${formatDayLong(d)}`} className={cn("inline-flex size-8 items-center justify-center rounded-full text-base font-bold no-underline", isToday && "bg-accent text-accent-fg")}>
+                      {Number(d.slice(8))}
+                    </Link>
                     {ev && ev.startYmd === d ? <span className="truncate px-1 text-sm font-bold">{ev.title}</span> : null}
+                    {(seancesParJour.get(d) ?? []).slice(0, 3).map((x) => (
+                      <Link key={x.id} href={`/emploi-du-temps?semaine=${weekStart(d)}&seance=${x.id}`} variant="quiet" aria-label={`${x.courseTitle}, ${formatTime(x.startMinute)}${x.teachers.length ? `, ${x.teachers.map((t) => t.name).join(", ")}` : ""}`} className="block truncate rounded bg-surface px-1.5 py-0.5 text-sm no-underline">
+                        <span className="tabular-nums">{formatTime(x.startMinute)}</span> {x.courseCode}
+                      </Link>
+                    ))}
+                    {(seancesParJour.get(d)?.length ?? 0) > 3 ? <span className="px-1 text-sm text-fg-muted">+ {(seancesParJour.get(d)?.length ?? 0) - 3} autre{(seancesParJour.get(d)?.length ?? 0) - 3 > 1 ? "s" : ""}</span> : null}
                     {items.map((x) => (
                       <span key={x.id} title={`${x.kindLabel} : ${x.title}`} className={cn("truncate rounded-md px-1.5 py-1 text-sm font-bold text-white", solidOf(x.kind))}>
                         {x.title}

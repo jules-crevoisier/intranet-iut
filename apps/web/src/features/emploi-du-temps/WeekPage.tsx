@@ -2,6 +2,7 @@ import { CalendarOff, Clock, UsersRound } from "lucide-react";
 import { Suspense } from "react";
 import { getContext, type ServerContext } from "@/server/context";
 import { getModule, type ModuleId } from "@/modules/registry";
+import { loadDeadlinesBetween } from "@/server/rendus";
 import { BandeauAppel } from "@/features/scolarite/BandeauAppel";
 import { Card, EmptyState, LinkButton, Skeleton, SkeletonGroup, StatusIcon } from "@/ui";
 import { addDays, formatDayLong, formatTime, isoWeek, isValidYmd, parisParts, weekStart } from "./dates";
@@ -67,11 +68,14 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
   const filters = { groupe: first(sp.groupe), enseignant: first(sp.enseignant), salle: first(sp.salle), type: first(sp.type) };
   const all = first(sp.tous) === "1";
 
-  const [data, options, ownGroups] = await Promise.all([
+  const [data, options, ownGroups, rendus] = await Promise.all([
     loadWeek(ctx, { monday, filters, all, draftId }),
     getFilterOptions(ctx),
     ctx.role === "etudiant" ? getOwnGroupIds(ctx) : Promise.resolve([] as string[]),
+    draftId ? Promise.resolve([]) : loadDeadlinesBetween(ctx, monday, addDays(monday, 6)),
   ]);
+  // Les rendus et évaluations apparaissent en tête de leur jour, comme dans un agenda.
+  for (const r of rendus) data.days.find((d) => d.ymd === r.ymd)?.notices.push(`${r.kindLabel} : ${r.title}`);
 
   const civil = isoWeek(monday);
   const groupOptions = (ctx.role === "etudiant" ? options.groups.filter((g) => ownGroups.includes(g.id)) : options.groups).map((g) => ({ id: g.id, label: g.name }));
@@ -85,7 +89,7 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
   const courseChoices = manager && !draftId ? await loadCourseChoices(ctx) : [];
 
   const weekTitle = (
-    <div className="flex flex-col gap-1" aria-live="polite">
+    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5" aria-live="polite">
       <h2 className="text-2xl font-bold">Semaine {civil.week}</h2>
       <p className="text-fg-muted">
         Du {formatDayLong(monday)} au {formatDayLong(addDays(monday, 6), true)}
@@ -121,33 +125,6 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
   return (
     <div className="flex flex-col gap-4">
       {!draftId ? <BandeauAppel /> : null}
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
-      {weekTitle}
-      <div className="flex flex-wrap items-center gap-2">
-      {manager && !draftId ? (
-        <AjouterSeance
-          choix={{
-            cours: courseChoices,
-            salles: options.rooms.map((r) => ({ id: r.id, label: `${r.name} (${r.capacity} places)` })),
-            groupes: groupOptions,
-            enseignants: options.teachers.map((t) => ({ id: t.id, label: t.name })),
-          }}
-        />
-      ) : null}
-
-      <WeekFilters
-        basePath={basePath}
-        monday={monday}
-        view={view}
-        values={filters}
-        keep={keep}
-        groups={groupOptions}
-        teachers={ctx.role === "etudiant" ? undefined : options.teachers.map((t) => ({ id: t.id, label: t.name }))}
-        rooms={ctx.role === "etudiant" ? undefined : options.rooms.map((r) => ({ id: r.id, label: r.name }))}
-      />
-      </div>
-      </div>
-
       {ctx.role === "enseignant" ? (
         <p className="flex flex-wrap items-center gap-3 text-fg-muted">
           {personal ? "Vous voyez vos propres séances." : all ? "Vous voyez toutes les séances." : "Filtres appliqués."}
@@ -192,6 +169,32 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
       ) : null}
 
       <WeekView
+        heading={weekTitle}
+        extra={
+          <>
+      {manager && !draftId ? (
+              <AjouterSeance
+                choix={{
+                  cours: courseChoices,
+                  salles: options.rooms.map((r) => ({ id: r.id, label: `${r.name} (${r.capacity} places)` })),
+                  groupes: groupOptions,
+                  enseignants: options.teachers.map((t) => ({ id: t.id, label: t.name })),
+                }}
+              />
+            ) : null}
+
+            <WeekFilters
+              basePath={basePath}
+              monday={monday}
+              view={view}
+              values={filters}
+              keep={keep}
+              groups={groupOptions}
+              teachers={ctx.role === "etudiant" ? undefined : options.teachers.map((t) => ({ id: t.id, label: t.name }))}
+              rooms={ctx.role === "etudiant" ? undefined : options.rooms.map((r) => ({ id: r.id, label: r.name }))}
+            />
+          </>
+        }
         key={seanceId ?? "semaine"}
         basePath={basePath}
         params={params}

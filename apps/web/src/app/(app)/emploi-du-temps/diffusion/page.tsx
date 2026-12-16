@@ -10,7 +10,7 @@ import { tokenFor } from "@/features/emploi-du-temps/ics-links";
 import { roomLabel } from "@/features/emploi-du-temps/labels";
 import { getDepartments, getFilterOptions, getOwnGroupIds, seesAllPlannings } from "@/features/emploi-du-temps/queries";
 
-export const metadata: Metadata = { title: "Abonnement au calendrier (ICS) - Emploi du temps" };
+export const metadata: Metadata = { title: "S’abonner à mon emploi du temps" };
 
 async function Links() {
   const ctx = await getContext();
@@ -42,8 +42,9 @@ async function Links() {
   });
   if (!rows.length) return <EmptyState title="Aucun calendrier disponible" description="Aucun flux n’est ouvert pour votre profil." />;
 
+  const simple = ctx.role === "etudiant" || ctx.role === "enseignant";
   const mine = rows.filter((r) => r.kind === "personne");
-  const groups = rows.filter((r) => r.kind === "groupe");
+  const groups = simple ? [] : rows.filter((r) => r.kind === "groupe");
   const rooms = rows.filter((r) => r.kind === "salle");
   const depts = rows.filter((r) => r.kind === "departement");
   return (
@@ -58,7 +59,7 @@ async function Links() {
       </Card>
       {mine.length ? (
         <section aria-labelledby="ics-mine" className="flex flex-col gap-3">
-          <h2 id="ics-mine" className="text-xl font-semibold">Ma semaine</h2>
+          <h2 id="ics-mine" className="text-xl font-semibold">Mon emploi du temps</h2>
           <IcsLinks rows={mine} />
         </section>
       ) : null}
@@ -89,8 +90,7 @@ export default function Page() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Abonnement au calendrier (ICS)"
-        description="Suivez votre emploi du temps dans l’application de calendrier de votre choix."
+        title="S’abonner à mon emploi du temps"
         breadcrumbs={[{ label: "Ma journée", href: "/" }, { label: "Emploi du temps", href: "/emploi-du-temps" }, { label: "Abonnement", href: "/emploi-du-temps/diffusion" }]}
       />
       <EdtNav current="diffusion" />

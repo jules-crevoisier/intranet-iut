@@ -18,7 +18,7 @@ export async function ProchainsRendus({ ctx }: { ctx: ServerContext }) {
             Prochains rendus
           </h2>
         </div>
-        <Link href="/emploi-du-temps/agenda" variant="quiet" className="text-sm font-semibold text-accent!">
+        <Link href="/emploi-du-temps/mois" variant="quiet" className="text-sm font-semibold text-accent!">
           Tout voir
         </Link>
       </div>

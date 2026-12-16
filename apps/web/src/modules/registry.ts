@@ -103,7 +103,7 @@ export const modules: readonly ModuleDefinition[] = [
   {
     id: "agenda",
     label: "Agenda",
-    route: "/emploi-du-temps/agenda",
+    route: "/emploi-du-temps/mois",
     icon: CalendarClock,
     description: "Vos dates de rendu, oraux et évaluations, avec les vacances et les périodes d’examens de l’établissement.",
     roles: ["etudiant", "enseignant", "responsable-edt", "responsable-formation", "chef-departement", "secretariat", "direction", "administrateur"],

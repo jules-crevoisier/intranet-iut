@@ -12,7 +12,6 @@ export default function Page({ searchParams }: { searchParams: Promise<RawSearch
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Emploi du temps"
-        description="Votre semaine, ou celle d’un groupe, d’un enseignant ou d’une salle. Chaque séance s’ouvre pour afficher son détail."
         breadcrumbs={[{ label: "Ma journée", href: "/" }, { label: "Emploi du temps", href: "/emploi-du-temps" }]}
       />
       <EdtNav current="semaine" />

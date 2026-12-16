@@ -30,7 +30,8 @@ export async function enregistrerNote(_prev: EtatNote | null, fd: FormData): Pro
       if (deja >= MAX_PAR_JOUR) return { ok: false, message: `Vous avez déjà ${MAX_PAR_JOUR} notes ce jour-là.` };
       await tx.agendaNote.create({ data: { organizationId: ctx.organizationId, userId: ctx.userId, day: jour, text: texte } });
     }
-    revalidatePath("/emploi-du-temps/agenda");
+    revalidatePath("/emploi-du-temps/mois");
+    revalidatePath("/emploi-du-temps/jour");
     return { ok: true, message: id ? "Note modifiée." : "Note ajoutée." };
   });
 }
@@ -40,7 +41,8 @@ export async function supprimerNote(id: string): Promise<EtatNote> {
   return inTenant(ctx, async (tx) => {
     const n = await tx.agendaNote.deleteMany({ where: { id, userId: ctx.userId, organizationId: ctx.organizationId } });
     if (n.count === 0) return { ok: false, message: "Note introuvable." };
-    revalidatePath("/emploi-du-temps/agenda");
+    revalidatePath("/emploi-du-temps/mois");
+    revalidatePath("/emploi-du-temps/jour");
     return { ok: true, message: "Note supprimée." };
   });
 }
