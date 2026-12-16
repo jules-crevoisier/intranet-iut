@@ -5,7 +5,6 @@ import { useState, type ReactNode } from "react";
 import { Input, TextField as AriaTextField, Label } from "react-aria-components";
 import { Button, TextField } from "@/ui";
 import { cn } from "@/ui/cn";
-import { IconChip } from "@/ui/IconChip";
 import { updateCourseInfo } from "../../actions";
 import type { CourseDetail } from "../../server/course-detail";
 import { fieldError, StatusMessage, useRunner } from "../useRunner";
@@ -25,12 +24,11 @@ const TYPES = [
 ] as const;
 
 /** Section numérotée de la fiche : un titre, une phrase qui dit à quoi elle sert, puis les champs. */
-function Section({ n, title, help, icon, solid, children }: { n: number; title: string; help: string; icon: typeof Clock; solid: string; children: ReactNode }) {
+function Section({ n, title, help, children }: { n: number; title: string; help: string; icon?: unknown; solid?: string; children: ReactNode }) {
   const id = `fiche-section-${n}`;
   return (
     <section aria-labelledby={id} className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5 md:p-6">
       <div className="flex items-start gap-3">
-        <IconChip icon={icon} solid={solid} />
         <div className="flex flex-col gap-0.5">
           <h3 id={id} className="text-lg font-bold">
             <span className="sr-only">Étape {n} : </span>
@@ -84,7 +82,7 @@ export function InfoForm({ course }: { course: CourseDetail }) {
       {/* Résumé : ce qu'on doit comprendre au premier coup d'œil. */}
       <section aria-label="Résumé de la matière" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <div className="flex flex-col justify-center rounded-lg bg-band p-4 text-white">
-          <span className="text-[2rem] font-extrabold leading-none tabular-nums">{fmt(total)} h</span>
+          <span className="text-[2rem] font-bold leading-none tabular-nums">{fmt(total)} h</span>
           <span className="mt-1 font-semibold">au total pour un étudiant</span>
         </div>
         {TYPES.map((t) => {
@@ -95,7 +93,7 @@ export function InfoForm({ course }: { course: CourseDetail }) {
               <span className="text-sm font-bold">
                 {t.label} <span className="font-medium">· {t.long}</span>
               </span>
-              <span className="text-2xl font-extrabold leading-tight text-fg tabular-nums">{fmt(h)} h</span>
+              <span className="text-2xl font-bold leading-tight text-fg tabular-nums">{fmt(h)} h</span>
               <span className="text-sm font-medium">
                 {h === 0 ? "Aucune séance" : `${sessionsOf(h)} séance${sessionsOf(h) > 1 ? "s" : ""}${t.groups ? `, ${fmt(g)} groupe${g > 1 ? "s" : ""}` : ""}`}
               </span>

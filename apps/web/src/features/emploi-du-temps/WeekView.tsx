@@ -164,7 +164,7 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
               <div key={d.ymd} className="border-l border-border px-2 py-2.5 text-center">
                 <p className="font-bold">
                   {formatWeekday(d.ymd)}
-                  {d.ymd === parisParts(new Date()).ymd ? <span className="ml-1.5 rounded-full bg-accent px-2 py-0.5 text-xs font-bold text-accent-fg">Aujourd’hui</span> : null}
+                  {d.ymd === parisParts(new Date()).ymd ? <span className="ml-1.5 rounded-md bg-accent px-2 py-0.5 text-xs font-bold text-accent-fg">Aujourd’hui</span> : null}
                 </p>
                 <p className="text-sm text-fg-muted">{formatDayShort(d.ymd)}</p>
                 {d.notices.map((n) => (
@@ -212,7 +212,7 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
                     }}
                   >
                     <span className={`font-bold text-fg ${s.cancelled ? "line-through" : ""}`}>
-                      <span className="font-extrabold">{kindShort[s.kind] ?? s.kind}</span> {s.courseTitle}
+                      <span className="font-bold">{kindShort[s.kind] ?? s.kind}</span> {s.courseTitle}
                     </span>
                     <span className="font-semibold tabular-nums">{formatRange(s.startMinute, s.endMinute)}</span>
                     {s.room ? <span>{roomLabel(s.room.name)}</span> : null}

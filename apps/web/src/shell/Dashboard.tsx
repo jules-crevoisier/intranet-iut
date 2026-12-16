@@ -127,7 +127,7 @@ export async function Dashboard() {
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h1 className="text-[1.75rem] font-extrabold leading-tight tracking-tight md:text-[2rem]">
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-tight md:text-[2rem]">
           {firstName ? (
             <>
               Bonjour <span className="text-accent">{firstName}</span>

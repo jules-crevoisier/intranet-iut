@@ -23,7 +23,7 @@ const courseColor = (code: string) => PALETTE[[...code].reduce((n, ch) => n + ch
 function CourseRow({ c }: { c: MyCourse }) {
   const inner = (
     <>
-      <span aria-hidden className={cn("flex h-12 w-16 shrink-0 items-center justify-center rounded-[10px] text-sm font-extrabold text-white", c.spaceId ? courseColor(c.code) : "bg-[#57536a]")}>
+      <span aria-hidden className={cn("flex h-12 w-16 shrink-0 items-center justify-center rounded-[10px] text-sm font-bold text-white", c.spaceId ? courseColor(c.code) : "bg-[#57536a]")}>
         {c.code}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">

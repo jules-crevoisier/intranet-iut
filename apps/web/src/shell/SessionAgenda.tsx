@@ -18,7 +18,7 @@ const tintOf = (kind: string) => tint[kind] ?? "bg-surface-muted text-fg-muted";
 
 function KindChip({ s, className }: { s: SessionLine; className?: string }) {
   return (
-    <span className={cn("inline-flex h-7 min-w-11 shrink-0 items-center justify-center rounded-full px-2.5 text-sm font-semibold", tintOf(s.kind), className)}>
+    <span className={cn("inline-flex h-7 min-w-11 shrink-0 items-center justify-center rounded-md px-2.5 text-sm font-semibold", tintOf(s.kind), className)}>
       {s.kindLabel}
     </span>
   );
@@ -36,7 +36,7 @@ function NextSession({ s, links }: { s: SessionLine; links: SessionLinks }) {
       </div>
       <div className="flex flex-col gap-1">
         <p className="text-[1.75rem] font-bold leading-none tracking-tight tabular-nums">{s.range}</p>
-        <h3 className="text-lg font-extrabold leading-snug text-fg">{s.title}</h3>
+        <h3 className="text-lg font-bold leading-snug text-fg">{s.title}</h3>
       </div>
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-fg">
         <li className="flex items-center gap-2">
@@ -57,7 +57,7 @@ function NextSession({ s, links }: { s: SessionLine; links: SessionLinks }) {
         <Link
           href={links.session(s.id)}
           variant="quiet"
-          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-bg px-4 font-semibold text-fg no-underline border border-border data-[hovered]:bg-surface-hover"
+          className="inline-flex min-h-11 items-center gap-2 rounded-md bg-bg px-4 font-semibold text-fg no-underline border border-border data-[hovered]:bg-surface-hover"
         >
           <BookOpen aria-hidden className="size-4" />
           Ouvrir le cours du jour
@@ -66,7 +66,7 @@ function NextSession({ s, links }: { s: SessionLine; links: SessionLinks }) {
           <Link
             href={links.call(s.id)}
             variant="quiet"
-            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-bg px-4 font-semibold text-fg no-underline border border-border data-[hovered]:bg-surface-hover"
+            className="inline-flex min-h-11 items-center gap-2 rounded-md bg-bg px-4 font-semibold text-fg no-underline border border-border data-[hovered]:bg-surface-hover"
           >
             <ClipboardCheck aria-hidden className="size-4" />
             Faire l’appel

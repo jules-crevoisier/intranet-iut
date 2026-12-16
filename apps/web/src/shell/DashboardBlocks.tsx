@@ -15,8 +15,6 @@ import {
 } from "@/server/dashboard";
 import type { ServerContext } from "@/server/context";
 import { Card } from "@/ui/Card";
-import { IconChip } from "@/ui/IconChip";
-import { themeForHref } from "@/ui/moduleTheme";
 import { Link } from "@/ui/Link";
 import { Skeleton, SkeletonGroup } from "@/ui/Skeleton";
 import { StatusBadge } from "@/ui/StatusBadge";
@@ -39,14 +37,9 @@ export function BlockSkeleton({ title }: { title: string }) {
 }
 
 function BlockCard({ title, href, linkLabel, children }: { title: string; href: string; linkLabel: string; children: ReactNode }) {
-  const mod = modules.find((m) => m.id === href.split("/")[1]);
-  const theme = themeForHref(href);
-  const icon = mod ? <IconChip icon={mod.icon} solid={theme.solid} /> : null;
   return (
     <Card
       title={title}
-      icon={icon}
-      surface={`${theme.tint}`}
       actions={
         <Link href={href} variant="quiet" aria-label={linkLabel} className="shrink-0 text-sm font-semibold text-accent!">
           Tout voir
@@ -121,11 +114,7 @@ export async function SessionsBlock({ ctx, mode, title, links }: { ctx: ServerCo
   if (mode !== "scope" && data.rows.length > 0) {
     return (
       <section aria-labelledby="bloc-seances" className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
-        <h2 id="bloc-seances" className="flex items-center gap-3 text-xl font-bold">
-          {(() => {
-            const m = modules.find((x) => x.id === "emploi-du-temps");
-            return m ? <IconChip icon={m.icon} solid={themeForHref("/emploi-du-temps").solid} /> : null;
-          })()}
+        <h2 id="bloc-seances" className="text-lg font-semibold">
           {title}
         </h2>
         <SessionAgenda rows={data.rows} total={data.total} links={links} />

@@ -82,7 +82,7 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
 
   const weekTitle = (
     <div className="flex flex-col gap-1" aria-live="polite">
-      <h2 className="text-2xl font-extrabold">Semaine {civil.week}</h2>
+      <h2 className="text-2xl font-bold">Semaine {civil.week}</h2>
       <p className="text-fg-muted">
         Du {formatDayLong(monday)} au {formatDayLong(addDays(monday, 6), true)}
         {data.trainingWeek ? ` · semaine ${data.trainingWeek.number} du semestre ${data.trainingWeek.period}` : ""}

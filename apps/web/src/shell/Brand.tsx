@@ -4,7 +4,7 @@ import { cn } from "@/ui/cn";
 export function BrandMark({ className }: { className?: string }) {
   return (
     <svg aria-hidden viewBox="0 0 32 32" className={cn("size-9 shrink-0", className)}>
-      <rect width="32" height="32" rx="9" fill="#6d52ff" />
+      <rect width="32" height="32" rx="5" fill="#2f62e0" />
       <path d="M10 22 L22 10" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" opacity="0.6" />
       <circle cx="10" cy="22" r="4" fill="#ffffff" />
       <circle cx="22" cy="10" r="4" fill="#ffffff" />

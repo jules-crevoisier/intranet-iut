@@ -4,7 +4,7 @@ import { Check, Lock } from "lucide-react";
 import { cn } from "@/ui/cn";
 import { useState } from "react";
 import { Button, StatusBadge, StatusIcon, Tab, TabList, TabPanel, Tabs } from "@/ui";
-import { COURSE_LEVEL_LABEL, COURSE_LEVEL_TONE } from "../../lib/labels";
+import { COURSE_LEVEL_LABEL } from "../../lib/labels";
 import { formatDateTime } from "../constraints/ConstraintBits";
 import { ISSUE_TITLE } from "../../lib/quality";
 import type { CourseDetail } from "../../server/course-detail";
@@ -99,7 +99,7 @@ function Circuit({ level }: { level: CourseDetail["level"] }) {
         const now = i === current;
         return (
           <li key={step.level} aria-current={now ? "step" : undefined} className={cn("flex items-center gap-2.5 rounded-md px-3 py-2.5", now ? "bg-accent text-accent-fg" : done ? "bg-tint-mint text-tint-mint-fg" : "bg-surface-muted text-fg-muted")}>
-            <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-extrabold", now ? "bg-white text-accent" : done ? "bg-[#0f7a4a] text-white" : "border border-border-input")}>
+            <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-bold", now ? "bg-white text-accent" : done ? "bg-[#0f7a4a] text-white" : "border border-border-input")}>
               {done ? <Check aria-hidden className="size-4" /> : i + 1}
             </span>
             <span className="text-sm font-bold leading-snug">

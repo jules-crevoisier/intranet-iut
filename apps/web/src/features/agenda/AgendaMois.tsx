@@ -43,14 +43,14 @@ export async function AgendaMois({ searchParams }: { searchParams: Promise<Recor
     <div className="grid grid-cols-[minmax(0,1fr)] gap-8 2xl:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)]">
       <section aria-labelledby="titre-mois" className="flex flex-col gap-4 rounded-lg bg-surface p-4 border border-border md:p-6">
         <div className="flex items-center justify-between gap-3">
-          <h2 id="titre-mois" className="text-2xl font-extrabold first-letter:uppercase">
+          <h2 id="titre-mois" className="text-2xl font-bold first-letter:uppercase">
             {monthLong[b.month - 1]} {b.year}
           </h2>
           <div className="flex items-center gap-1">
             <Link href={`/agenda?mois=${b.prev}`} variant="quiet" aria-label="Mois précédent" className="inline-flex size-11 items-center justify-center rounded-full data-[hovered]:bg-surface-hover">
               <ChevronLeft aria-hidden className="size-5" />
             </Link>
-            <Link href="/agenda" variant="quiet" className="inline-flex min-h-11 items-center rounded-full px-3 font-semibold data-[hovered]:bg-surface-hover">
+            <Link href="/agenda" variant="quiet" className="inline-flex min-h-11 items-center rounded-md px-3 font-semibold data-[hovered]:bg-surface-hover">
               Aujourd’hui
             </Link>
             <Link href={`/agenda?mois=${b.next}`} variant="quiet" aria-label="Mois suivant" className="inline-flex size-11 items-center justify-center rounded-full data-[hovered]:bg-surface-hover">
@@ -80,7 +80,7 @@ export async function AgendaMois({ searchParams }: { searchParams: Promise<Recor
                     key={d}
                     aria-label={`${formatDayLong(d)}${ev ? `, ${ev.title}` : ""}${items.length ? `, ${items.length} rendu${items.length > 1 ? "s" : ""}` : ""}`}
                     className={cn(
-                      "flex min-h-24 flex-col gap-1 rounded-[10px] p-1.5 md:min-h-28",
+                      "flex min-h-24 flex-col gap-1 rounded-md p-1.5 md:min-h-28",
                       ev ? campusTint[ev.kind] ?? campusTint.AUTRE : "bg-surface-muted",
                       out && "opacity-45",
                     )}
@@ -114,7 +114,7 @@ export async function AgendaMois({ searchParams }: { searchParams: Promise<Recor
       </section>
 
       <section aria-labelledby="titre-liste" className="flex flex-col gap-4">
-        <h2 id="titre-liste" className="text-xl font-bold">
+        <h2 id="titre-liste" className="text-lg font-semibold">
           Ce mois-ci
         </h2>
         {inMonth.length === 0 ? (

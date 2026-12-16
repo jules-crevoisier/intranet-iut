@@ -37,7 +37,7 @@ export function Topbar() {
       <Button
         onPress={() => setPaletteOpen(true)}
         aria-keyshortcuts="Control+K"
-        className="ml-auto flex min-h-10 items-center gap-2 rounded-full border border-border bg-surface px-4 text-[0.9375rem] text-fg-subtle data-[hovered]:bg-surface-muted md:ml-0 md:w-full md:max-w-md lg:max-w-xl max-md:hidden"
+        className="ml-auto flex min-h-10 items-center gap-2 rounded-md border border-border bg-surface px-4 text-[0.9375rem] text-fg-subtle data-[hovered]:bg-surface-muted md:ml-0 md:w-full md:max-w-md lg:max-w-xl max-md:hidden"
       >
         <Search aria-hidden className="size-4 shrink-0" />
         <span className="flex-1 text-left">Rechercher une page ou une action</span>

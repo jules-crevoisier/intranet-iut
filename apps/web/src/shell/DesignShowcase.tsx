@@ -158,7 +158,7 @@ function DesignShowcaseContent() {
             <p className="text-[1.75rem] font-semibold leading-tight tracking-tight">Titre de page, 28 px</p>
             <p className="text-xl font-semibold tracking-tight">Titre de section, 20 px</p>
             <p className="text-lg font-semibold">Titre de carte, 18 px</p>
-            <p>Texte courant en 16 px, interligne généreux. Inter, police sans serif variable, pour tout le produit.</p>
+            <p>Texte courant en 16 px, interligne généreux. IBM Plex Sans, police sans serif à chasse régulière, pour tout le produit.</p>
             <p className="text-fg-muted">Texte secondaire, 16 px, contraste renforcé.</p>
             <p className="text-sm text-fg-subtle">Aide et métadonnées, 14 px.</p>
           </div>

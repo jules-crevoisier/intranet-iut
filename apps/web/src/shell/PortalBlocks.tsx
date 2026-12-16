@@ -1,6 +1,5 @@
-import { ArrowUpRight, BookUser, Briefcase, CalendarDays, ClipboardList, GraduationCap, Library, Link2, Mail, Monitor, Newspaper, Pin, Utensils, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, BookUser, Briefcase, ClipboardList, GraduationCap, Library, Link2, Mail, Monitor, Pin, Utensils, type LucideIcon } from "lucide-react";
 import { IconChip } from "@/ui/IconChip";
-import { moduleTheme } from "@/ui/moduleTheme";
 import type { ServerContext } from "@/server/context";
 import { loadAnnouncements, loadCampusAgenda, loadQuickLinks, type AnnouncementLine } from "@/server/portail";
 import { Card } from "@/ui/Card";
@@ -18,7 +17,7 @@ const linkIcons: [RegExp, LucideIcon, string][] = [
 ];
 function linkIcon(label: string): [LucideIcon, string] {
   const hit = linkIcons.find(([re]) => re.test(label));
-  return hit ? [hit[1], hit[2]] : [Link2, "bg-[#5132e0]"];
+  return hit ? [hit[1], hit[2]] : [Link2, "bg-[#1f4fbf]"];
 }
 
 /** Blocs « portail » de l'accueil : actualités de l'établissement, accès rapides, agenda de l'IUT. */
@@ -28,7 +27,7 @@ function Featured({ a }: { a: AnnouncementLine }) {
     <article className="flex flex-col gap-3 rounded-[var(--radius-lg)] bg-tint-coral p-4 md:p-5">
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold text-tint-coral-fg">
         {a.pinned ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#c93d14] px-2.5 py-0.5 text-white">
+          <span className="inline-flex items-center gap-1.5 rounded-md bg-[#c93d14] px-2.5 py-0.5 text-white">
             <Pin aria-hidden className="size-4" />
             Épinglée
           </span>
@@ -37,7 +36,7 @@ function Featured({ a }: { a: AnnouncementLine }) {
           {a.author}, {a.dateLabel}
         </span>
       </p>
-      <h3 className="text-lg font-extrabold leading-snug text-fg">
+      <h3 className="text-lg font-bold leading-snug text-fg">
         <Link href={`/actualites/${a.id}`} variant="quiet" className="text-fg no-underline data-[hovered]:underline">
           {a.title}
         </Link>
@@ -53,8 +52,7 @@ export async function AnnouncementsBlock({ ctx }: { ctx: ServerContext }) {
   return (
     <section aria-labelledby="bloc-actualites" className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="bloc-actualites" className="flex items-center gap-3 text-xl font-bold">
-          <IconChip icon={Newspaper} solid={moduleTheme("actualites").solid} />
+        <h2 id="bloc-actualites" className="text-lg font-semibold">
           À la une
         </h2>
         {total > 0 ? (
@@ -97,7 +95,7 @@ export async function QuickLinksBlock({ ctx }: { ctx: ServerContext }) {
   const links = await loadQuickLinks(ctx);
   if (links.length === 0) return null;
   return (
-    <Card title="Accès rapides" icon={<IconChip icon={Link2} solid="bg-[#5132e0]" />}>
+    <Card title="Accès rapides">
       <ul className="-mx-2 grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-0.5">
         {links.map((l) => (
           <li key={l.id}>
@@ -131,7 +129,7 @@ export async function QuickLinksBlock({ ctx }: { ctx: ServerContext }) {
 export async function CampusAgendaBlock({ ctx }: { ctx: ServerContext }) {
   const events = await loadCampusAgenda(ctx, 4);
   return (
-    <Card title="Agenda de l’IUT" icon={<IconChip icon={CalendarDays} solid={moduleTheme("emploi-du-temps").solid} />} surface="bg-tint-sky">
+    <Card title="Agenda de l’IUT">
       {events.length === 0 ? (
         <p className="text-fg-muted">Rien de prévu prochainement.</p>
       ) : (
