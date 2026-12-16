@@ -580,6 +580,7 @@ model User {
   serviceReductions ServiceReduction[]    @relation("ReductionTeacher")
   equipmentNeeds    CourseEquipmentNeed[] @relation("NeedDeclarer")
   makeUps           MakeUpRequest[]       @relation("MakeUpStudent")
+  projectTeams      ProjectTeamMember[]   @relation("ProjectTeamStudent")
 
   @@unique([organizationId, ssoProvider, ssoSubject])
   @@unique([organizationId, email])
@@ -1760,11 +1761,87 @@ model Evaluation {
   createdAt      DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
 
-  grades  Grade[]
-  makeUps MakeUpRequest[]
+  grades   Grade[]
+  makeUps  MakeUpRequest[]
+  teams    ProjectTeam[]
+  criteria GradingCriterion[]
 
   @@index([organizationId])
   @@index([courseId])
+}
+
+/// Équipe d'une SAÉ ou d'un projet. Un étudiant n'est que dans une équipe par évaluation.
+model ProjectTeam {
+  id             String     @id @default(cuid())
+  organizationId String
+  evaluationId   String
+  evaluation     Evaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  name           String
+  /// Rendu déposé par l'équipe ; comparé à la date de l'évaluation pour détecter un retard.
+  submittedAt    DateTime?  @db.Timestamptz(3)
+  submissionNote String?
+  createdAt      DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @db.Timestamptz(3)
+
+  members ProjectTeamMember[]
+  scores  TeamCriterionScore[]
+
+  @@unique([evaluationId, name])
+  @@index([organizationId])
+}
+
+model ProjectTeamMember {
+  id             String      @id @default(cuid())
+  organizationId String
+  evaluationId   String
+  teamId         String
+  team           ProjectTeam @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  studentId      String
+  student        User        @relation("ProjectTeamStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  /// Modulation individuelle en points, ajoutée à la note de l'équipe (de -5 à +5).
+  modulation     Decimal     @default(0) @db.Decimal(4, 2)
+  comment        String?
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime    @updatedAt @db.Timestamptz(3)
+
+  @@unique([evaluationId, studentId])
+  @@unique([teamId, studentId])
+  @@index([organizationId])
+  @@index([studentId])
+}
+
+/// Critère de la grille d'évaluation d'une SAÉ ; la note de l'équipe est la somme des points ramenée au barème.
+model GradingCriterion {
+  id             String     @id @default(cuid())
+  organizationId String
+  evaluationId   String
+  evaluation     Evaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  label          String
+  maxPoints      Decimal    @db.Decimal(5, 2)
+  position       Int
+  createdAt      DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @db.Timestamptz(3)
+
+  scores TeamCriterionScore[]
+
+  @@index([organizationId])
+  @@index([evaluationId])
+}
+
+model TeamCriterionScore {
+  id             String           @id @default(cuid())
+  organizationId String
+  teamId         String
+  team           ProjectTeam      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  criterionId    String
+  criterion      GradingCriterion @relation(fields: [criterionId], references: [id], onDelete: Cascade)
+  points         Decimal          @db.Decimal(5, 2)
+  comment        String?
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
+
+  @@unique([teamId, criterionId])
+  @@index([organizationId])
 }
 
 model Grade {
