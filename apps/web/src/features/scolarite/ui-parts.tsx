@@ -27,6 +27,7 @@ export function entreesNav(role: RoleDb): Entree[] {
       { href: "/scolarite/semestre", label: "Mon semestre" },
       { href: "/scolarite/rattrapages", label: "Rattrapages" },
       { href: "/scolarite/examens", label: "Examens" },
+      { href: "/scolarite/stages", label: "Stages" },
     );
     return e;
   }
@@ -37,7 +38,7 @@ export function entreesNav(role: RoleDb): Entree[] {
   if (droits.peutVoirValidation(role)) {
     e.push({ href: "/scolarite/semestre", label: "Validation" }, { href: "/scolarite/jury", label: "Jury" });
   }
-  e.push({ href: "/scolarite/rattrapages", label: "Rattrapages" }, { href: "/scolarite/examens", label: "Examens" });
+  e.push({ href: "/scolarite/rattrapages", label: "Rattrapages" }, { href: "/scolarite/examens", label: "Examens" }, { href: "/scolarite/stages", label: "Stages" });
   if (droits.peutParametrer(role)) e.push({ href: "/scolarite/regles", label: "Règles et paramètres" });
   return e;
 }
