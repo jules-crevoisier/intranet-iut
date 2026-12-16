@@ -15,6 +15,7 @@ import { CONDITION_LABELS, conditionTone, loanCode, loanState } from "./states";
 import { LoanStateBadge, PageFrame, Period, PlaceText, Restricted, fullName } from "./shared";
 import { formatDateTime, formatDayFromKey } from "./tz";
 import { notFound } from "next/navigation";
+import { compter } from "@/lib/pluriel";
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
@@ -463,7 +464,7 @@ export async function LoanDetailView({ id }: { id: string }) {
           ))}
         </ul>
         {loan.incidents.length > 0 ? (
-          <p className="text-sm text-fg-muted">{loan.incidents.length} fiche(s) de panne liée(s) à cet emprunt.</p>
+          <p className="text-sm text-fg-muted">{compter(loan.incidents.length, "fiche de panne liée", "fiches de panne liées")} à cet emprunt.</p>
         ) : null}
       </section>
 

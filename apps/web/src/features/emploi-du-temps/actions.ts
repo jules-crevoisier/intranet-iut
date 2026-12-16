@@ -13,6 +13,7 @@ import type { IcsKind } from "./ics-token";
 import { generationModes, generationProfiles } from "./labels";
 import { canGenerate, isChief, isManager, loadConflictInputs, loadMoveThreshold, normalizeReport } from "./queries";
 import { solver, SOLVER_UNAVAILABLE_MESSAGE, type Options } from "./solver-client";
+import { compter } from "@/lib/pluriel";
 
 export interface ActionResult {
   ok: boolean;
@@ -738,7 +739,7 @@ export async function publishDraftAction(draftId: string, acknowledged: boolean)
     if (report.stale) return fail("Le brouillon a été modifié depuis la dernière vérification : relancez la vérification avant de publier.");
     if (!report.conforme) {
       const list = report.violations.slice(0, 5).map((v) => v.message).join(" ; ");
-      return fail(`Publication refusée : ${report.hardViolations || report.violations.length} règle(s) dure(s) violée(s).${list ? ` ${list}` : ""}`);
+      return fail(`Publication refusée : ${compter(report.hardViolations || report.violations.length, "règle dure violée", "règles dures violées")}.${list ? ` ${list}` : ""}`);
     }
 
     // Première publication du semestre : validation du chef de département.

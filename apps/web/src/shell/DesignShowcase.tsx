@@ -34,6 +34,7 @@ import {
   Tab,
   TabList,
   TabPanel,
+  SectionNav,
   Tabs,
   TextArea,
   TextField,
@@ -253,12 +254,21 @@ function DesignShowcaseContent() {
         </div>
       </Section>
 
-      <Section id="navigation" title="Onglets et fil d’Ariane">
+      <Section id="navigation" title="Navigation de module, onglets et fil d’Ariane">
         <Breadcrumbs
           items={[
             { label: "Ma journée", href: "/" },
             { label: "Matériel", href: "/materiel" },
             { label: "Réservation", href: "/design#navigation" },
+          ]}
+        />
+        <SectionNav
+          label="Exemple de sections de module"
+          items={[
+            { href: "/design#navigation", label: "Vue d’ensemble", current: true },
+            { href: "/design#boutons", label: "Réservations" },
+            { href: "/design#etats", label: "Planning d’occupation" },
+            { href: "/design#retours", label: "Besoins de cours" },
           ]}
         />
         <Tabs defaultSelectedKey="liste">

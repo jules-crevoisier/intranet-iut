@@ -4,6 +4,7 @@ import { Card, LinkButton, StatusBadge } from "@/ui";
 import { formatInstant } from "./dates";
 import { formatIndicator, indicatorLabels } from "./labels";
 import type { DraftSummary } from "./queries";
+import { compter } from "@/lib/pluriel";
 
 function Table({ caption, head, rows }: { caption: string; head: string[]; rows: ReactNode[][] }) {
   return (
@@ -53,7 +54,7 @@ export function ReportView({ draft }: { draft: DraftSummary }) {
         ) : (
           <StatusBadge tone="danger">Publication bloquée : règle dure violée</StatusBadge>
         )}
-        {r.derogations.length ? <StatusBadge tone="warning">{r.derogations.length} dérogation(s)</StatusBadge> : null}
+        {r.derogations.length ? <StatusBadge tone="warning">{compter(r.derogations.length, "dérogation")}</StatusBadge> : null}
         {r.stale ? <StatusBadge tone="warning">Rapport périmé : relancez la vérification</StatusBadge> : null}
         {r.source === "ancien" ? <span className="text-fg-muted">Rapport issu des données de démonstration, sans détail par règle.</span> : null}
         {r.source === "solveur" ? (
@@ -108,7 +109,7 @@ export function ReportView({ draft }: { draft: DraftSummary }) {
           )}
         </section>
       ) : r.source === "ancien" ? (
-        <p>{r.softViolations} contrainte(s) souple(s) non tenue(s).</p>
+        <p>{compter(r.softViolations, "contrainte souple non tenue", "contraintes souples non tenues")}.</p>
       ) : null}
 
       {r.warnings.length ? (

@@ -1,3 +1,4 @@
+import { compter } from "@/lib/pluriel";
 /**
  * Ouverture d'une année par duplication : fonctions pures qui calculent ce qui sera créé.
  * Jamais d'écrasement de l'année source ; ni étudiants, ni inscriptions, ni affectations d'intervenants, ni séances.
@@ -138,7 +139,7 @@ export function planifierDuplication(
       const debut = decalerDate(e.startsOn, decalage);
       const fin = decalerDate(e.endsOn, decalage);
       if (!dansAnnee(debut) || !dansAnnee(fin)) {
-        rapport.ignores.push({ element: `${e.title} (${fmt(e.startsOn)})`, motif: `Une fois décalé de ${decalage} an(s), il sort de l’année (${fmt(debut)}).` });
+        rapport.ignores.push({ element: `${e.title} (${fmt(e.startsOn)})`, motif: `Une fois décalé de ${compter(decalage, "an")}, il sort de l’année (${fmt(debut)}).` });
         continue;
       }
       plan.evenements.push({ id: genId(), kind: e.kind, title: e.title, startsOn: debut, endsOn: fin, scopeId: e.scopeId, groupId: e.groupId ? idGroupe.get(e.groupId)! : null, blocksSessions: e.blocksSessions });

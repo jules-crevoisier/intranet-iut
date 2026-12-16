@@ -1,6 +1,6 @@
 import { Lock } from "lucide-react";
 import type { ReactNode } from "react";
-import { StatusBadge, EmptyState, Link, LinkButton, Skeleton, SkeletonGroup, type Tone } from "@/ui";
+import { StatusBadge, EmptyState, LinkButton, SectionNav, Skeleton, SkeletonGroup, type Tone } from "@/ui";
 import { GLOSSAIRE } from "./libelles";
 import * as droits from "./permissions";
 import type { RoleDb } from "./permissions";
@@ -44,24 +44,7 @@ export function entreesNav(role: RoleDb): Entree[] {
 
 /** Navigation secondaire du module : défile à l'horizontale sur mobile. */
 export function SousNav({ role, courant }: { role: RoleDb; courant: string }) {
-  return (
-    <nav aria-label="Sections de la scolarité" className="relative -mx-1 overflow-x-auto px-1">
-      <ul className="flex w-max gap-1 rounded-lg bg-surface-muted p-1 md:w-auto md:flex-wrap">
-        {entreesNav(role).map((e) => (
-          <li key={e.href}>
-            <Link
-              href={e.href}
-              variant="quiet"
-              aria-current={e.href === courant ? "page" : undefined}
-              className="flex min-h-11 items-center rounded-md px-3.5 text-[0.9375rem] font-medium whitespace-nowrap md:min-h-8 data-[current]:bg-surface data-[current]:shadow-[0_0_0_1px_var(--border)] data-[hovered]:no-underline"
-            >
-              {e.label}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
+  return <SectionNav label="Sections de la scolarité" items={entreesNav(role).map((e) => ({ href: e.href, label: e.label, current: e.href === courant }))} />;
 }
 
 /** Glossaire accessible depuis chaque écran (liste de définitions repliable). */

@@ -5,6 +5,7 @@
  */
 
 import { TITLE_MAX, TITLE_MIN } from "./validation";
+import { compter } from "@/lib/pluriel";
 
 export type ImportFormat = "json" | "markdown";
 
@@ -173,7 +174,7 @@ function jsonBook(node: Json, key: string, shelf: string | null, warnings: strin
   }
   dedupeTitles(pages);
   if (stats.images > 0) warnings.push(`« ${title} » : les images pointent encore vers BookStack ; vérifiez leur accessibilité après l’import.`);
-  if (stats.noAlt > 0) warnings.push(`« ${title} » : ${stats.noAlt} page(s) contiennent des images sans texte alternatif ; la publication sera refusée tant qu’il manque.`);
+  if (stats.noAlt > 0) warnings.push(`« ${title} » : ${compter(stats.noAlt, "page contient", "pages contiennent")} des images sans texte alternatif ; la publication sera refusée tant qu’il manque.`);
   return { key, title, shelf, periodCode: periodFromShelf(shelf), pages };
 }
 

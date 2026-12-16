@@ -10,6 +10,7 @@ export { IconButton } from "./IconButton";
 export { Link } from "./Link";
 export { PageHeader } from "./PageHeader";
 export { RadioGroup, type RadioOption } from "./RadioGroup";
+export { SectionNav, type SectionNavItem } from "./SectionNav";
 export { Select, type Option } from "./Select";
 export { Skeleton, SkeletonGroup } from "./Skeleton";
 export { StatusBadge, StatusIcon, type Tone } from "./StatusBadge";

@@ -12,6 +12,7 @@ import { COURSE_LEVEL_LABEL } from "@/features/previsionnel/lib/labels";
 import { ISSUE_TITLE, issueHref, type IssueCode } from "@/features/previsionnel/lib/quality";
 import { loadQuality } from "@/features/previsionnel/server/courses";
 import { Card, EmptyState, StatusBadge } from "@/ui";
+import { compter } from "@/lib/pluriel";
 
 export const metadata: Metadata = { title: "Prévisionnel : contrôle qualité et verrouillage" };
 
@@ -89,7 +90,7 @@ async function Content() {
               <Card key={p.id} title={`Semestre ${p.code}`} headingLevel={3}>
                 <p>
                   {readyCourses} matière{readyCourses > 1 ? "s" : ""} prête{readyCourses > 1 ? "s" : ""} sur {rows.length}, dont {locked} déjà verrouillée{locked > 1 ? "s" : ""}.{" "}
-                  {blockers.length === 0 ? <span className="font-medium text-success-fg">Le semestre peut être verrouillé.</span> : <span className="font-medium text-warning-fg">Le semestre est bloqué par {new Set(blockers.map((b) => b.id)).size} matière(s).</span>}
+                  {blockers.length === 0 ? <span className="font-medium text-success-fg">Le semestre peut être verrouillé.</span> : <span className="font-medium text-warning-fg">Le semestre est bloqué par {compter(new Set(blockers.map((b) => b.id)).size, "matière")}.</span>}
                 </p>
                 {blockers.length ? (
                   <ul className="flex flex-col gap-1">

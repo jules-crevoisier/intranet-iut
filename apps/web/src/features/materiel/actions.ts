@@ -10,6 +10,7 @@ import { isFree, itemType, suggestSlots, validateRequest, type CategoryRule } fr
 import { isOperable, itemName } from "./states";
 import { addDaysKey, formatDateTime, zonedParts } from "./tz";
 import { asDate, asIdList, asString, audit, fail, managerIds, notifyUsers, type ActionResult } from "./write-support";
+import { compter, pluriel } from "@/lib/pluriel";
 
 const DAY = 86_400_000;
 const CONDITIONS = ["NEUF", "BON", "USE", "DEGRADE", "HORS_SERVICE"] as const;
@@ -141,7 +142,7 @@ export async function createLoanAction(input: unknown): Promise<ActionResult<{ l
     if (needsValidation) {
       await notifyUsers(tx, ctx.organizationId, await managerIds(tx, ctx.organizationId), {
         title: "Nouvelle demande de matériel",
-        body: `${picked.length} élément(s), retrait le ${formatDateTime(start, TZ)}.`,
+        body: `${compter(picked.length, "élément")}, retrait le ${formatDateTime(start, TZ)}.`,
         link: `/materiel/emprunts/${loan.id}`,
       });
     }
@@ -561,10 +562,10 @@ export async function declareNeedAction(input: unknown): Promise<DeclareResult> 
     });
     let warning: string | null = null;
     if (!f.enough) {
-      warning = `Stock insuffisant pour ${studentIds.length} étudiant(s) : ${f.available} exemplaire(s) en service pour ${f.required} demandé(s). Le gestionnaire est prévenu.`;
+      warning = `Stock insuffisant pour ${compter(studentIds.length, "étudiant")} : ${compter(f.available, "exemplaire")} en service pour ${f.required} ${pluriel(f.required, "demandé", "demandés")}. Le gestionnaire est prévenu.`;
       await notifyUsers(tx, ctx.organizationId, await managerIds(tx, ctx.organizationId), {
         title: "Stock insuffisant pour un besoin de cours",
-        body: `${cat.name} pour « ${session.course.title} » : ${f.available} disponible(s), ${f.required} demandé(s).`,
+        body: `${cat.name} pour « ${session.course.title} » : ${compter(f.available, "disponible")}, ${compter(f.required, "demandé")}.`,
         link: "/materiel/gestion",
       });
     }

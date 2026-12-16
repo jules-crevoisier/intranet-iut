@@ -2,6 +2,7 @@ import { Suspense, type ReactNode } from "react";
 import { assertModuleEnabled } from "@/modules/guard";
 import { getContext, type ServerContext } from "@/server/context";
 import { PageHeader } from "@/ui";
+import { AdminNav } from "./AdminNav";
 import { AccesRefuse } from "./commun/AccesRefuse";
 import { Chargement } from "./commun/Chargement";
 import { peutAcceder, type SectionAdmin } from "./droits";
@@ -28,6 +29,9 @@ export function PageAdmin({ section, titre, description, contenu, searchParams }
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={titre} description={description} breadcrumbs={crumbs} />
+      <Suspense fallback={<div className="h-11" />}>
+        <AdminNav />
+      </Suspense>
       <Suspense fallback={<Chargement label={`Chargement : ${titre}`} />}>
         <Corps section={section} contenu={contenu} searchParams={searchParams} />
       </Suspense>

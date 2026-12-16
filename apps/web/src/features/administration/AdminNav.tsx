@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useRole } from "@/lib/session";
-import { Link, cn } from "@/ui";
+import { SectionNav } from "@/ui";
 import { peutAcceder, type SectionAdmin } from "./droits";
 
 const sections: { id: SectionAdmin; href: string; libelle: string }[] = [
@@ -22,26 +22,11 @@ export function AdminNav() {
   const chemin = usePathname();
   const role = useRole();
   return (
-    <nav aria-label="Sections de l’administration">
-      <ul className="relative flex gap-1 overflow-x-auto lg:flex-col">
-        {sections
-          .filter((s) => peutAcceder(role, s.id))
-          .map((s) => {
-            const courant = s.href === "/administration" ? chemin === s.href : chemin.startsWith(s.href);
-            return (
-              <li key={s.id} className="shrink-0">
-                <Link
-                  href={s.href}
-                  variant="quiet"
-                  aria-current={courant ? "page" : undefined}
-                  className={cn("flex min-h-11 items-center rounded-md px-3 whitespace-nowrap md:min-h-9", courant ? "bg-accent-soft font-medium text-accent-soft-fg" : "text-fg-muted hover:text-fg")}
-                >
-                  {s.libelle}
-                </Link>
-              </li>
-            );
-          })}
-      </ul>
-    </nav>
+    <SectionNav
+      label="Sections de l’administration"
+      items={sections
+        .filter((s) => peutAcceder(role, s.id))
+        .map((s) => ({ href: s.href, label: s.libelle, current: s.href === "/administration" ? chemin === s.href : chemin.startsWith(s.href) }))}
+    />
   );
 }

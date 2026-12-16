@@ -10,6 +10,7 @@ import { EdtNav } from "@/features/emploi-du-temps/EdtNav";
 import { formatIndicator, indicatorLabels } from "@/features/emploi-du-temps/labels";
 import { canReadDrafts, loadDraftSessionRows, loadDrafts, type DraftSummary } from "@/features/emploi-du-temps/queries";
 import type { RawSearchParams } from "@/features/emploi-du-temps/WeekPage";
+import { compter } from "@/lib/pluriel";
 
 export const metadata: Metadata = { title: "Comparer deux brouillons - Emploi du temps" };
 
@@ -87,7 +88,7 @@ async function Content({ searchParams }: { searchParams: Promise<RawSearchParams
       <section aria-labelledby="cmp-seances" className="flex flex-col gap-3">
         <h2 id="cmp-seances" className="text-xl font-semibold">Séances qui diffèrent</h2>
         <p>
-          {diff.identical} séance(s) identique(s), {diff.changed.length} modifiée(s), {diff.onlyA.length} seulement dans le premier brouillon, {diff.onlyB.length} seulement dans le second.
+          {compter(diff.identical, "séance identique", "séances identiques")}, {compter(diff.changed.length, "modifiée")}, {diff.onlyA.length} seulement dans le premier brouillon, {diff.onlyB.length} seulement dans le second.
         </p>
         {diff.changed.length === 0 && diff.onlyA.length === 0 && diff.onlyB.length === 0 ? <p className="font-medium">Les deux brouillons sont identiques séance par séance.</p> : null}
         {diff.changed.length ? (

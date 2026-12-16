@@ -7,6 +7,7 @@ import type { Selection } from "react-aria-components";
 import { formatInstant } from "./dates";
 import { draftStatusLabels, draftStatusTones, formatIndicator, indicatorLabels } from "./labels";
 import type { DraftSummary } from "./queries";
+import { compter } from "@/lib/pluriel";
 
 function quality(d: DraftSummary) {
   const r = d.report;
@@ -16,13 +17,13 @@ function quality(d: DraftSummary) {
     ) : r.conforme ? (
       <StatusBadge tone="success">0 règle dure violée</StatusBadge>
     ) : (
-      <StatusBadge tone="danger">{r.hardViolations || r.violations.length} règle(s) dure(s) violée(s)</StatusBadge>
+      <StatusBadge tone="danger">{compter(r.hardViolations || r.violations.length, "règle dure violée", "règles dures violées")}</StatusBadge>
     );
   const keys = ["taux_placement", "placedRatio", "trous_total_groupes", "averageGapMinutes", "score"].filter((k) => d.indicators[k] != null).slice(0, 2);
   return (
     <div className="flex flex-col gap-1">
       {hard}
-      {r.softViolations ? <span className="text-sm text-fg-muted">{r.softViolations} contrainte(s) souple(s) non tenue(s)</span> : null}
+      {r.softViolations ? <span className="text-sm text-fg-muted">{compter(r.softViolations, "contrainte souple non tenue", "contraintes souples non tenues")}</span> : null}
       {keys.map((k) => (
         <span key={k} className="text-sm text-fg-muted">
           {indicatorLabels[k]?.label} : {formatIndicator(k, d.indicators[k]!)}
@@ -71,7 +72,7 @@ export function DraftsTable({ drafts }: { drafts: DraftSummary[] }) {
           Comparer les deux brouillons cochés
         </Button>
         <span aria-live="polite" className="text-fg-muted">
-          {ids.length === 0 ? "Cochez deux brouillons pour les comparer." : ids.length === 2 ? "Deux brouillons cochés." : `${ids.length} brouillon(s) coché(s) : il en faut exactement deux.`}
+          {ids.length === 0 ? "Cochez deux brouillons pour les comparer." : ids.length === 2 ? "Deux brouillons cochés." : `${compter(ids.length, "brouillon coché", "brouillons cochés")} : il en faut exactement deux.`}
         </span>
       </div>
       <DataTable label="Brouillons d’emploi du temps" columns={columns} rows={drafts} selectionMode="multiple" selectedKeys={selected} onSelectionChange={setSelected} defaultSort={{ column: "version", direction: "descending" }} />

@@ -7,6 +7,7 @@ import { Button, ConfirmDialog, Select, TextArea, TextField, showToast } from "@
 import { declareNeedAction, remindStudentsAction, removeNeedAction } from "./actions";
 import { feasibility } from "./needs";
 import { addDaysKey, dateKeyToUtc, formatDateTime, formatDayFromKey, minutesLabel, zonedParts } from "./tz";
+import { compter } from "@/lib/pluriel";
 
 const TZ = "Europe/Paris";
 const HOURS = Array.from({ length: 21 }, (_, i) => 8 * 60 + i * 30);
@@ -125,7 +126,7 @@ export function NeedForm({
         isRequired
         isInvalid={tried && !qtyValid}
         errorMessage={tried && !qtyValid ? "Indiquez un entier entre 1 et 20." : undefined}
-        description={cat ? `La règle de la famille autorise ${cat.maxItemsPerLoan} élément(s) au plus par emprunt.` : undefined}
+        description={cat ? `La règle de la famille autorise ${compter(cat.maxItemsPerLoan, "élément")} au plus par emprunt.` : undefined}
       />
       <fieldset className="grid gap-4 sm:grid-cols-2">
         <legend className="mb-1 text-sm font-medium">Date limite d’emprunt</legend>
@@ -194,7 +195,7 @@ export function NeedRowActions({ needId, label, withRemind = true }: { needId: s
             start(async () => {
               const r = await remindStudentsAction(needId);
               if (r.ok) {
-                showToast({ title: r.reminded > 0 ? `${r.reminded} étudiant(s) relancé(s)` : "Tout le monde a déjà emprunté", tone: "success" });
+                showToast({ title: r.reminded > 0 ? `${compter(r.reminded, "étudiant relancé", "étudiants relancés")}` : "Tout le monde a déjà emprunté", tone: "success" });
                 router.refresh();
               } else showToast({ title: "Relance impossible", description: r.error, tone: "danger" });
             })

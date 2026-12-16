@@ -17,6 +17,7 @@ import { ecrireParametre } from "./commun/parametre-version";
 import { analyserConfig, analyserReferenceSecret, connecteurs } from "./integrations";
 import { chaineVersRacine, dependancesManquantes, libellesModule, modulesOrdonnes, type CleModule } from "./modules-etat";
 import { analyserCreneaux, analyserRegles, analyserVocabulaire } from "./parametres";
+import { compter, pluriel } from "@/lib/pluriel";
 
 const roles = ["ETUDIANT", "ENSEIGNANT", "VACATAIRE", "RESPONSABLE_EDT", "RESPONSABLE_FORMATION", "CHEF_DEPARTEMENT", "GESTIONNAIRE", "SECRETARIAT", "DIRECTION", "ADMIN"] as const;
 type RoleDb = (typeof roles)[number];
@@ -106,7 +107,7 @@ export async function archiverNoeud(id: string, actif: boolean): Promise<EtatAct
       if (n.kind === "ETABLISSEMENT") return refus("L’établissement ne peut pas être archivé.");
       if (!actif) {
         const enfants = await tx.organization.count({ where: { organizationId: ctx.organizationId, parentId: id, active: true } });
-        if (enfants > 0) return refus(`Archivage refusé : ${enfants} sous-niveau(x) actif(s). Archivez-les d’abord.`);
+        if (enfants > 0) return refus(`Archivage refusé : ${compter(enfants, "sous-niveau actif", "sous-niveaux actifs")}. Archivez-les d’abord.`);
       }
       await tx.organization.update({ where: { id }, data: { active: actif } });
       await ecrireAudit(tx, ctx, actif ? "organization.restore" : "organization.archive", "Organization", id, { code: n.code });
@@ -342,7 +343,7 @@ export async function supprimerGroupe(id: string): Promise<EtatAction> {
         tx.sessionGroup.count({ where: { organizationId: ctx.organizationId, groupId: id } }),
       ]);
       if (inscrits || enfants || seances)
-        return refus(`Suppression refusée : ${inscrits} inscrit(s), ${enfants} sous-groupe(s) et ${seances} séance(s) y sont rattachés.`);
+        return refus(`Suppression refusée : ${compter(inscrits, "inscrit")}, ${compter(enfants, "sous-groupe")} et ${compter(seances, "séance")} y ${pluriel(inscrits + enfants + seances, "est rattaché", "sont rattachés")}.`);
       await tx.group.delete({ where: { id } });
       await ecrireAudit(tx, ctx, "group.delete", "Group", id, { nom: g.name });
       return succes(`Groupe « ${g.name} » supprimé.`);
@@ -435,7 +436,7 @@ export async function basculerSalle(id: string, active: boolean): Promise<EtatAc
       if (imposee && !s.departments.some((d) => d.departmentId === imposee)) return refus("Cette salle n’est pas rattachée à votre département.");
       if (!active) {
         const futures = await tx.roomBooking.count({ where: { organizationId: ctx.organizationId, roomId: id, status: { in: ["DEMANDEE", "CONFIRMEE"] }, endsAt: { gt: new Date() } } });
-        if (futures > 0) return refus(`Archivage refusé : ${futures} réservation(s) à venir. Annulez-les ou déplacez-les d’abord.`);
+        if (futures > 0) return refus(`Archivage refusé : ${compter(futures, "réservation")} à venir. Annulez-les ou déplacez-les d’abord.`);
       }
       await tx.room.update({ where: { id }, data: { active } });
       await ecrireAudit(tx, ctx, active ? "room.restore" : "room.archive", "Room", id, { code: s.code });
@@ -542,12 +543,12 @@ export async function creerBlocage(_p: EtatAction, f: FormData): Promise<EtatAct
       });
       const lignes = [
         ...seances.slice(0, 10).map((s) => `Séance impactée, à signaler au responsable de l’emploi du temps : ${s.libelle}, le ${formaterJour(s.debut)}, ${formaterPlage(s.debut, s.fin)}.`),
-        ...(seances.length > 10 ? [`… et ${seances.length - 10} autre(s) séance(s).`] : []),
+        ...(seances.length > 10 ? [`… et ${compter(seances.length - 10, "autre séance", "autres séances")}.`] : []),
         ...reservations.slice(0, 10).map((r) => `Réservation impactée à traiter par le gestionnaire : ${r.libelle}, le ${formaterJour(r.debut)}, ${formaterPlage(r.debut, r.fin)}.`),
       ];
       return {
         ok: true,
-        message: `Salle ${salle.code} bloquée (${libellesBlocage[kind]}). ${seances.length} séance(s) et ${reservations.length} réservation(s) impactée(s).`,
+        message: `Salle ${salle.code} bloquée (${libellesBlocage[kind]}). ${compter(seances.length, "séance")} et ${compter(reservations.length, "réservation")} ${pluriel(seances.length + reservations.length, "impactée", "impactées")}.`,
         erreurs: lignes,
       };
     },

@@ -12,6 +12,7 @@ import { draftStatusLabels, draftStatusTones } from "@/features/emploi-du-temps/
 import { canReadDrafts, firstWeekOfDraft, isChief, isManager, loadDraft, loadDrafts } from "@/features/emploi-du-temps/queries";
 import { ReportView } from "@/features/emploi-du-temps/ReportView";
 import { WeekPage, type RawSearchParams } from "@/features/emploi-du-temps/WeekPage";
+import { compter } from "@/lib/pluriel";
 
 export const metadata: Metadata = { title: "Brouillon - Emploi du temps" };
 
@@ -38,7 +39,7 @@ async function Content({ id, searchParams }: { id: string; searchParams: Promise
     <div className="flex flex-col gap-8">
       <Card title={title} headingLevel={2} actions={<StatusBadge tone={draftStatusTones[draft.status] ?? "neutral"}>{draftStatusLabels[draft.status] ?? draft.status}</StatusBadge>}>
         <p className="text-fg-muted">
-          {draft.sessionCount} séance(s) · graine {draft.seed} · moteur {draft.solverVersion}
+          {compter(draft.sessionCount, "séance")} · graine {draft.seed} · moteur {draft.solverVersion}
           {draft.author ? ` · créé par ${draft.author}` : ""}
         </p>
         {running ? (

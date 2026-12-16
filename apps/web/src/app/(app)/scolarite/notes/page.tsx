@@ -12,6 +12,7 @@ import * as droits from "@/features/scolarite/permissions";
 import { listeEvaluations, matieresGerables, type LigneEvaluation } from "@/features/scolarite/queries";
 import { Tableau } from "@/features/scolarite/Tableau";
 import { AccesRefuse, BadgeEvaluation, BadgeUE, ChargementPage, Glossaire, PageShell, SousNav, fil } from "@/features/scolarite/ui-parts";
+import { pluriel } from "@/lib/pluriel";
 
 export const metadata: Metadata = { title: "Notes – Scolarité" };
 
@@ -112,7 +113,7 @@ async function MesNotes() {
       <p className="max-w-3xl text-fg-muted">
         Une moyenne est dite « provisoire » tant que des notes d’une matière ne sont pas publiées. Règles appliquées (MCC, version {periodes.regles.version}) : une UE est validée à partir de {formaterNombre(periodes.regles.seuilUE, 1)} sur 20
         {periodes.regles.compensation.active ? `, et compensée entre UE du semestre à partir de ${formaterNombre(periodes.regles.compensation.planchUE, 1)} si la moyenne du semestre atteint ${formaterNombre(periodes.regles.seuilSemestre, 1)}` : ""}
-        {periodes.regles.bonificationPlafond > 0 ? `. Bonification : jusqu’à ${formaterNombre(periodes.regles.bonificationPlafond, 1)} point(s) par UE` : ""}.
+        {periodes.regles.bonificationPlafond > 0 ? `. Bonification : jusqu’à ${formaterNombre(periodes.regles.bonificationPlafond, 1)} ${pluriel(periodes.regles.bonificationPlafond, "point")} par UE` : ""}.
       </p>
       {periodes.sortie.every((p) => p.d.evaluations.length === 0) ? (
         <EmptyState icon={ClipboardList} title="Aucune note publiée" description="Les notes de chaque matière seront publiées par l’enseignant. Vous serez prévenu à chaque publication." />
@@ -150,7 +151,7 @@ async function MesNotes() {
                     <span className="sr-only">{ue.code}, </span>
                     Moyenne : <strong className="tabular-nums">{formaterNombre(ue.moyenne)} sur 20</strong>
                     {ue.provisoire ? " (provisoire)" : ""}
-                    {ue.bonification > 0 ? `, bonification de ${formaterNombre(ue.bonification)} point(s) incluse` : ""}
+                    {ue.bonification > 0 ? `, bonification de ${formaterNombre(ue.bonification)} ${pluriel(ue.bonification, "point")} ${pluriel(ue.bonification, "incluse", "incluses")}` : ""}
                   </p>
                   {def.matieres.map((m) => {
                     const evs = d.evaluations.filter((e) => e.courseId === m.matiereId);

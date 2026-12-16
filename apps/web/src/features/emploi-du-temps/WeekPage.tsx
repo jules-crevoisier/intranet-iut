@@ -87,7 +87,6 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
         Du {formatDayLong(monday)} au {formatDayLong(addDays(monday, 6), true)}
         {data.trainingWeek ? ` · semaine ${data.trainingWeek.number} du semestre ${data.trainingWeek.period}` : ""}
       </p>
-      <p className="text-sm text-fg-muted">Numéro de semaine civile (ISO 8601). Le rang dans le semestre est donné séparément.</p>
     </div>
   );
 

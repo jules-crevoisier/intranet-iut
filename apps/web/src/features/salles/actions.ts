@@ -10,6 +10,7 @@ import { evaluerSerie, libellesOrigine, trouverConflits, type Creneau, type Occu
 import { lireOccupations } from "./occupations";
 import { CLE_REGLES_SALLES, modeValidation, normaliserRegles, peutReserver, peutValider, peutValiderSalle, validerDemande } from "./regles";
 import { formaterJour, formaterPlage, parisVersUtc, serieHebdomadaire } from "./temps";
+import { compter } from "@/lib/pluriel";
 
 function texte(f: FormData, nom: string): string {
   const v = f.get(nom);
@@ -73,7 +74,7 @@ export async function creerReservation(_prev: EtatAction, formData: FormData): P
       return {
         ok: false,
         confirmation: true,
-        message: `${serie.refusees.length} occurrence(s) sur ${creneaux.length} en conflit. Confirmez pour réserver les ${serie.acceptees.length} autres.`,
+        message: `${compter(serie.refusees.length, "occurrence")} sur ${creneaux.length} en conflit. Confirmez pour réserver les ${serie.acceptees.length} autres.`,
         erreurs: lignes,
       };
     }
@@ -114,7 +115,7 @@ export async function creerReservation(_prev: EtatAction, formData: FormData): P
       serie: serieId,
     });
     const attente = statut === "DEMANDEE" ? ` Elle est en attente de validation${decision.motif ? ` (${decision.motif.replace(/\.$/, "")})` : ""}.` : " Elle est validée.";
-    return succes(`${serie.acceptees.length} réservation(s) enregistrée(s) pour la salle ${salle.code}.${attente}`);
+    return succes(`${compter(serie.acceptees.length, "réservation enregistrée", "réservations enregistrées")} pour la salle ${salle.code}.${attente}`);
   });
   if (resultat.ok) revalidatePath("/salles", "layout");
   return resultat;
@@ -192,7 +193,7 @@ export async function annulerSerie(serieId: string): Promise<EtatAction> {
       },
     });
     await ecrireAudit(tx, ctx, "room.booking.cancel-series", "RoomBooking", null, { serie: serieId, occurrences: lignes.length, salle: lignes[0]!.room.code });
-    return succes(`${lignes.length} occurrence(s) à venir annulée(s).`);
+    return succes(`${compter(lignes.length, "occurrence à venir annulée", "occurrences à venir annulées")}.`);
   });
   if (r.ok) revalidatePath("/salles", "layout");
   return r;
@@ -263,7 +264,7 @@ export async function validerSerie(serieId: string): Promise<EtatAction> {
         data: { status: "CONFIRMEE", decidedById: ctx.userId, decidedAt: new Date(), refusalReason: null },
       });
     await ecrireAudit(tx, ctx, "room.booking.validate-series", "RoomBooking", null, { serie: serieId, validees: valides.length, enConflit: restantes.length });
-    return succes(`${valides.length} occurrence(s) validée(s)${restantes.length ? `, ${restantes.length} en conflit à traiter une par une` : ""}.`);
+    return succes(`${compter(valides.length, "occurrence validée", "occurrences validées")}${restantes.length ? `, ${restantes.length} en conflit à traiter une par une` : ""}.`);
   });
   if (r.ok) revalidatePath("/salles", "layout");
   return r;

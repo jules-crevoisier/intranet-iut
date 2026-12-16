@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CircleAlert, PackageOpen } from "lucide-react";
 import { getContext } from "@/server/context";
-import { Button, EmptyState, Link as UiLink, StatusBadge, TextField, cn } from "@/ui";
+import { Button, EmptyState, Link as UiLink, SectionNav, StatusBadge, TextField, cn } from "@/ui";
 import { isManager } from "./access";
 import { findLoanByCode, getInventory, getPlanning, getQueue, TZ } from "./data";
 import { IncidentStatusButtons, ItemFormButton, ItemStatusButtons } from "./InventoryActions";
@@ -99,25 +99,10 @@ export async function QueueView({ searchParams }: { searchParams: SP }) {
         )
       ) : null}
 
-      <nav aria-label="Sections de la file" className="overflow-x-auto">
-        <ul className="flex w-max gap-1 rounded-lg bg-surface-muted p-1">
-          {TABS.map((t) => (
-            <li key={t.id}>
-              <UiLink
-                href={`/materiel/gestion?onglet=${t.id}`}
-                variant="quiet"
-                aria-current={t.id === tab ? "page" : undefined}
-                className={cn(
-                  "flex min-h-11 items-center rounded-md px-3.5 text-[0.9375rem] font-medium whitespace-nowrap md:min-h-8",
-                  t.id === tab ? "bg-surface text-fg shadow-[0_0_0_1px_var(--border)]" : "text-fg-muted",
-                )}
-              >
-                {t.label} ({counts[t.id]})
-              </UiLink>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <SectionNav
+        label="Sections de la file"
+        items={TABS.map((t) => ({ href: `/materiel/gestion?onglet=${t.id}`, label: `${t.label} (${counts[t.id]})`, current: t.id === tab }))}
+      />
 
       {tab === "valider" ? (
         <section aria-labelledby="t-valider">
