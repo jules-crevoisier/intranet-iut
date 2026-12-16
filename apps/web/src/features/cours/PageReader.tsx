@@ -4,6 +4,8 @@ import { getContext } from "@/server/context";
 import { seesDrafts, visibilityLabels } from "./access";
 import { Link, LinkButton, PageHeader, StatusBadge } from "@/ui";
 import { Denied, Missing } from "./Denied";
+import { ExporterPdf } from "./ExporterPdf";
+import { JoindreFichier } from "./JoindreFichier";
 import { formatDate, formatDateTime, formatSize, sessionKindLabels } from "./format";
 import { MarkdownView } from "./MarkdownView";
 import { extractToc, parseMarkdown, readingMinutes } from "./markdown";
@@ -74,7 +76,9 @@ export function PageBody({ page, sessionId, isTeam }: { page: PageDetail; sessio
             {page.attachments.map((a) => (
               <li key={a.id} className="flex items-center gap-2">
                 <Paperclip aria-hidden className="size-4 shrink-0 text-fg-muted" />
-                <span className="break-all">{a.fileName}</span>
+                <a href={`/cours/fichier/${a.id}`} download className="break-all font-medium underline underline-offset-2">
+                  {a.fileName}
+                </a>
                 <span className="text-sm text-fg-muted">({formatSize(a.sizeBytes)})</span>
               </li>
             ))}
@@ -155,12 +159,17 @@ export async function PageReader({ params }: { params: Promise<{ spaceId: string
         description={`${space.course.code} ${space.course.title}, année ${space.course.yearLabel}`}
         breadcrumbs={crumbs}
         actions={
-          space.canManage ? (
-            <LinkButton href={`/cours/${space.space.id}/${page.id}/editer`}>
-              <PencilLine aria-hidden />
-              Modifier cette page
-            </LinkButton>
-          ) : undefined
+          <>
+            <span className="print:hidden">
+              <ExporterPdf />
+            </span>
+            {space.canManage ? (
+              <LinkButton href={`/cours/${space.space.id}/${page.id}/editer`}>
+                <PencilLine aria-hidden />
+                Modifier cette page
+              </LinkButton>
+            ) : null}
+          </>
         }
       />
       {space.status === "ARCHIVEE" ? (
@@ -169,13 +178,20 @@ export async function PageReader({ params }: { params: Promise<{ spaceId: string
           {space.activeSpaceId ? <Link href={`/cours/${space.activeSpaceId}`}>Ouvrir la version active</Link> : null}
         </p>
       ) : null}
-      <div className="grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-10">
-        <aside aria-label="Navigation du cours" className="min-w-0">
+      <div className="grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-10 print:block">
+        <aside aria-label="Navigation du cours" className="min-w-0 print:hidden">
           <SommaireBlock space={space} currentId={page.id} />
         </aside>
         <div className="flex min-w-0 flex-col gap-10 rounded-lg bg-surface p-5 border border-border md:p-10">
           <PageBody page={page} isTeam={isTeam} />
-          <PrevNext spaceId={space.space.id} prev={prev} next={next} />
+          {space.canManage ? (
+            <div className="print:hidden">
+              <JoindreFichier spaceId={space.space.id} pageId={page.id} fichiers={page.attachments} />
+            </div>
+          ) : null}
+          <div className="print:hidden">
+            <PrevNext spaceId={space.space.id} prev={prev} next={next} />
+          </div>
         </div>
       </div>
     </div>

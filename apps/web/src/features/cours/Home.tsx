@@ -5,6 +5,7 @@ import { getContext } from "@/server/context";
 import { getModule } from "@/modules/registry";
 import { Card, Checkbox, EmptyState, Link, StatusBadge, TextField, Button } from "@/ui";
 import { CreateSpaceButton } from "./CreateSpaceButton";
+import { CreerCours } from "./CreerCours";
 import { formatDate } from "./format";
 import { getHome, type MyCourse, type RecentPage, type SearchHit } from "./queries";
 
@@ -118,6 +119,11 @@ export async function Home({ searchParams }: { searchParams: Promise<{ q?: strin
 
   return (
     <div className="flex flex-col gap-6">
+      {data.isTeacher ? (
+        <div className="flex justify-end">
+          <CreerCours matieres={data.withoutSpace.map((c) => ({ courseId: c.courseId, label: `${c.code} ${c.title}` }))} />
+        </div>
+      ) : null}
       {ctx.dbRole === "ADMIN" ? (
         <p>
           <Link href="/cours/import">Importer des cours depuis BookStack</Link>

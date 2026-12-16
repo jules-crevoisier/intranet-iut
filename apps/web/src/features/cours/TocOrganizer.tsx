@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button, IconButton, Select, StatusBadge, TextField } from "@/ui";
 import { createPage, movePage } from "./actions";
+import { ImporterDocument } from "./ImporterDocument";
 import { buildTree, descendantIds, flattenTree, moveToParent, moveWithinParent, pathLabel, type TreePage } from "./tree";
 
 interface Item extends TreePage {
@@ -170,6 +171,8 @@ export function TocOrganizer({ spaceId, pages }: { spaceId: string; pages: Item[
           </Button>
         </div>
       </section>
+
+      <ImporterDocument spaceId={spaceId} />
     </div>
   );
 }

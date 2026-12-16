@@ -538,3 +538,141 @@ export async function linkSessionPage(input: { sessionId: string; pageId: string
     });
   });
 }
+
+
+/* ------------------------------------------------------------------ */
+/* Fichiers joints                                                     */
+/* ------------------------------------------------------------------ */
+
+const FICHIER_MAX = 8 * 1024 * 1024;
+
+/** Joint un fichier (8 Mo au plus) à une page de cours. Le fichier est stocké en base et téléchargeable depuis la page. */
+export async function joindreFichier(formData: FormData): Promise<ActionResult> {
+  return run(async (ctx) => {
+    const spaceId = String(formData.get("spaceId") ?? "");
+    const pageId = String(formData.get("pageId") ?? "");
+    const file = formData.get("fichier");
+    if (!isId(spaceId) || !isId(pageId)) throw new ActionError("Page introuvable.");
+    if (!(file instanceof File) || file.size === 0) throw new ActionError("Choisissez un fichier.");
+    if (file.size > FICHIER_MAX) throw new ActionError("Ce fichier dépasse 8 Mo.");
+    const name = file.name.replace(/[\\/\r\n]/g, "_").slice(0, 160) || "fichier";
+    const bytes = Buffer.from(await file.arrayBuffer());
+    await inTenant(ctx, async (tx) => {
+      const page = await tx.coursePage.findFirst({ where: { id: pageId, spaceId, organizationId: ctx.organizationId }, select: { id: true, space: { select: { courseId: true } } } });
+      if (!page) throw new ActionError("Page introuvable.");
+      await authorizeCourse(ctx, tx, page.space.courseId);
+      const created = await tx.attachment.create({
+        data: { organizationId: ctx.organizationId, spaceId, pageId, fileName: name, mimeType: file.type || "application/octet-stream", sizeBytes: file.size, storageKey: "db", data: bytes, uploadedById: ctx.userId },
+        select: { id: true },
+      });
+      await audit(ctx, tx, "attachment.create", "Attachment", created.id, { spaceId, pageId, sizeBytes: file.size });
+    });
+    refresh(spaceId, pageId);
+    return {};
+  });
+}
+
+/** Retire un fichier joint. */
+export async function retirerFichier(input: { spaceId: string; pageId: string; attachmentId: string }): Promise<ActionResult> {
+  return run(async (ctx) => {
+    if (!isId(input?.spaceId) || !isId(input.pageId) || !isId(input.attachmentId)) throw new ActionError("Fichier introuvable.");
+    await inTenant(ctx, async (tx) => {
+      const att = await tx.attachment.findFirst({ where: { id: input.attachmentId, pageId: input.pageId, spaceId: input.spaceId, organizationId: ctx.organizationId }, select: { id: true, space: { select: { courseId: true } } } });
+      if (!att) throw new ActionError("Fichier introuvable.");
+      await authorizeCourse(ctx, tx, att.space.courseId);
+      await tx.attachment.deleteMany({ where: { id: att.id, organizationId: ctx.organizationId } });
+      await audit(ctx, tx, "attachment.delete", "Attachment", att.id, { spaceId: input.spaceId, pageId: input.pageId });
+    });
+    refresh(input.spaceId, input.pageId);
+    return {};
+  });
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Import d'un document                                                */
+/* ------------------------------------------------------------------ */
+
+const GOOGLE_DOC = /^https:\/\/docs\.google\.com\/document\/d\/([A-Za-z0-9_-]{10,})/;
+
+function titreDepuis(md: string, repli: string): string {
+  const h = /^#{1,3}\s+(.+)$/m.exec(md);
+  const brut = (h?.[1] ?? repli).replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
+  return brut.length >= 3 ? brut.slice(0, 150) : "Document importé";
+}
+
+/** Crée une page brouillon à partir d'un fichier Word (.docx), PDF, Markdown ou texte, ou d'un Google Doc partagé par lien. */
+export async function importerDocument(formData: FormData): Promise<ActionResult<{ pageId: string }>> {
+  return run(async (ctx) => {
+    const spaceId = String(formData.get("spaceId") ?? "");
+    const lien = String(formData.get("lien") ?? "").trim();
+    const file = formData.get("fichier");
+    if (!isId(spaceId)) throw new ActionError("Espace de cours introuvable.");
+    let contentMd = "";
+    let repli = "Document importé";
+    if (lien) {
+      const m = GOOGLE_DOC.exec(lien);
+      if (!m) throw new ActionError("L’adresse doit être celle d’un Google Doc (docs.google.com/document/d/…).");
+      const res = await fetch(`https://docs.google.com/document/d/${m[1]}/export?format=md`, { redirect: "follow", signal: AbortSignal.timeout(15_000) });
+      const type = res.headers.get("content-type") ?? "";
+      if (!res.ok || type.includes("text/html")) throw new ActionError("Ce Google Doc n’est pas accessible : partagez-le avec « Toute personne disposant du lien », ou importez-le en fichier Word.");
+      contentMd = await res.text();
+    } else if (file instanceof File && file.size > 0) {
+      if (file.size > FICHIER_MAX) throw new ActionError("Ce fichier dépasse 8 Mo.");
+      const nom = file.name.toLowerCase();
+      repli = file.name.replace(/\.[^.]+$/, "");
+      const bytes = Buffer.from(await file.arrayBuffer());
+      try {
+        if (nom.endsWith(".docx")) {
+          const mammoth = (await import("mammoth")) as unknown as { convertToMarkdown: (i: { buffer: Buffer }) => Promise<{ value: string }> };
+          contentMd = (await mammoth.convertToMarkdown({ buffer: bytes })).value.replace(/\\([.!()#+-])/g, "$1");
+        } else if (nom.endsWith(".pdf")) {
+          const pdf = (await import("pdf-parse/lib/pdf-parse.js")).default;
+          const texte = (await pdf(bytes)).text;
+          contentMd = texte.replace(/\r/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+        } else if (nom.endsWith(".md") || nom.endsWith(".txt") || nom.endsWith(".markdown")) {
+          contentMd = bytes.toString("utf8");
+        } else {
+          throw new ActionError("Formats acceptés : Word (.docx), PDF, Markdown (.md) ou texte (.txt). Un Google Doc s’importe par son lien, ou en fichier Word.");
+        }
+      } catch (e) {
+        if (e instanceof ActionError) throw e;
+        throw new ActionError("Ce fichier n’a pas pu être lu. Vérifiez qu’il n’est pas protégé ni abîmé.");
+      }
+    } else {
+      throw new ActionError("Choisissez un fichier ou collez le lien d’un Google Doc.");
+    }
+    contentMd = contentMd.replace(/\r\n/g, "\n").trim();
+    if (!contentMd) throw new ActionError("Aucun texte n’a été trouvé dans ce document (un PDF scanné n’est pas lisible).");
+    if (contentMd.length > CONTENT_MAX) contentMd = contentMd.slice(0, CONTENT_MAX);
+    const title = titreDepuis(contentMd, repli);
+    const pageId = await inTenant(ctx, async (tx) => {
+      const space = await tx.courseSpace.findFirst({ where: { id: spaceId, organizationId: ctx.organizationId }, select: { courseId: true } });
+      if (!space) throw new ActionError("Espace de cours introuvable.");
+      await authorizeCourse(ctx, tx, space.courseId);
+      const siblings = await tx.coursePage.findMany({ where: { spaceId, parentId: null, organizationId: ctx.organizationId }, select: { title: true, slug: true, position: true } });
+      let finalTitle = title;
+      for (let n = 2; siblings.some((s) => sameTitle(s.title, finalTitle)); n++) finalTitle = `${title} (${n})`.slice(0, 150);
+      const page = await tx.coursePage.create({
+        data: {
+          organizationId: ctx.organizationId,
+          spaceId,
+          parentId: null,
+          slug: uniqueSlug(finalTitle, siblings.map((s) => s.slug)),
+          title: finalTitle,
+          position: siblings.reduce((m, s) => Math.max(m, s.position + 1), 0),
+          contentMd,
+          published: false,
+          visibility: "INSCRITS",
+          authorId: ctx.userId,
+        },
+        select: { id: true },
+      });
+      await tx.coursePageVersion.create({ data: { organizationId: ctx.organizationId, pageId: page.id, version: 1, title: finalTitle, contentMd, authorId: ctx.userId } });
+      await audit(ctx, tx, "coursepage.import", "CoursePage", page.id, { spaceId, source: lien ? "google-docs" : "fichier" });
+      return page.id;
+    });
+    refresh(spaceId);
+    return { pageId };
+  });
+}

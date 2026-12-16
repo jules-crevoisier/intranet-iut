@@ -1736,6 +1736,8 @@ model Attachment {
   mimeType       String
   sizeBytes      Int
   storageKey     String
+  /// Contenu du fichier (pièces jointes de cours, 8 Mo au plus).
+  data           Bytes?
   uploadedById   String?
   uploadedBy     User?       @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
   createdAt      DateTime    @default(now()) @db.Timestamptz(3)
