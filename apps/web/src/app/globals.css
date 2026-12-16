@@ -247,6 +247,11 @@ h1, h2, h3, h4 {
   outline-offset: 2px;
 }
 
+/* Dans les menus, listes déroulantes et onglets serrés : contour dessiné à l'intérieur pour ne pas déborder du conteneur. */
+:where([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"]):is(:focus-visible, [data-focus-visible]) {
+  outline-offset: -2px;
+}
+
 ::selection {
   background: var(--accent-soft);
   color: var(--accent-soft-fg);
