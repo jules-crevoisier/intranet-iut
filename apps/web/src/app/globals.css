@@ -16,8 +16,8 @@
   --border: #e7e4dc;
   --border-input: #8a8679;
   --fg: #19171f;
-  --fg-muted: #4b4856;
-  --fg-subtle: #5f5b69;
+  --fg-muted: #625e6d;
+  --fg-subtle: #6b6776;
 
   --accent: #5132e0;
   --accent-hover: #4124c4;
@@ -219,6 +219,7 @@ body {
 }
 
 h1, h2, h3, h4 {
+  color: var(--fg);
   letter-spacing: -0.022em;
   text-wrap: balance;
 }

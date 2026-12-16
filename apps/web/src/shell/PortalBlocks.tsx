@@ -20,7 +20,7 @@ function Featured({ a }: { a: AnnouncementLine }) {
           {a.author}, {a.dateLabel}
         </span>
       </p>
-      <h3 className="text-xl font-bold leading-snug text-fg md:text-[1.375rem]">
+      <h3 className="text-[1.375rem] font-extrabold leading-snug text-fg md:text-2xl">
         <Link href={`/actualites/${a.id}`} variant="quiet" className="text-fg no-underline data-[hovered]:underline">
           {a.title}
         </Link>
@@ -36,12 +36,12 @@ export async function AnnouncementsBlock({ ctx }: { ctx: ServerContext }) {
   return (
     <section aria-labelledby="bloc-actualites" className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="bloc-actualites" className="flex items-center gap-2 text-lg font-semibold">
-          <Megaphone aria-hidden className="size-5 text-accent" />
+        <h2 id="bloc-actualites" className="flex items-center gap-2.5 text-2xl font-extrabold">
+          <Megaphone aria-hidden className="size-6 text-accent" />
           À la une
         </h2>
         {total > 0 ? (
-          <Link href="/actualites" variant="quiet" className="text-sm font-medium text-fg-muted">
+          <Link href="/actualites" variant="quiet" className="text-[0.9375rem] font-semibold text-accent!">
             Toutes les actualités{total > rows.length ? ` (${total})` : ""}
           </Link>
         ) : null}
@@ -58,12 +58,13 @@ export async function AnnouncementsBlock({ ctx }: { ctx: ServerContext }) {
                   <Link
                     href={`/actualites/${a.id}`}
                     variant="quiet"
-                    className="-mx-3 flex flex-col gap-0.5 rounded-[var(--radius-md)] px-3 py-3 text-fg no-underline data-[hovered]:bg-surface-hover"
+                    className="-mx-3 flex flex-col gap-1 rounded-[var(--radius-md)] px-3 py-3 text-fg no-underline data-[hovered]:bg-surface-hover"
                   >
-                    <span className="text-sm text-fg-muted">
-                      {a.author}, {a.dateLabel}
+                    <span className="text-sm">
+                      <span className="font-semibold text-accent-soft-fg">{a.author}</span>
+                      <span className="text-fg-muted">, {a.dateLabel}</span>
                     </span>
-                    <span className="font-semibold">{a.title}</span>
+                    <span className="text-[1.0625rem] font-bold leading-snug">{a.title}</span>
                     <span className="line-clamp-1 text-fg-muted">{a.excerpt}</span>
                   </Link>
                 </li>
@@ -87,7 +88,7 @@ export async function QuickLinksBlock({ ctx }: { ctx: ServerContext }) {
             <a
               href={l.url}
               {...(l.external ? { target: "_blank", rel: "noreferrer" } : {})}
-              className="flex min-h-11 items-center justify-between gap-2 rounded-[var(--radius-md)] px-2 py-2 font-medium text-fg no-underline hover:bg-surface-hover"
+              className="flex min-h-11 items-center justify-between gap-2 rounded-[var(--radius-md)] px-2 py-2 font-semibold text-fg no-underline hover:bg-surface-hover"
               title={l.description ?? undefined}
             >
               <span className="min-w-0 break-words">{l.label}</span>
@@ -117,10 +118,9 @@ export async function CampusAgendaBlock({ ctx }: { ctx: ServerContext }) {
             <li key={e.id} className="flex gap-3">
               <CalendarDays aria-hidden className="mt-0.5 size-5 shrink-0 text-accent" />
               <div className="flex min-w-0 flex-col">
-                <span className="font-semibold">{e.title}</span>
-                <span className="text-fg-muted first-letter:uppercase">
-                  {e.ongoing ? `En cours, ${e.dateLabel}` : e.dateLabel} · {e.kindLabel}
-                </span>
+                <span className="text-sm font-semibold text-accent-soft-fg first-letter:uppercase">{e.ongoing ? `En cours, ${e.dateLabel}` : e.dateLabel}</span>
+                <span className="font-bold">{e.title}</span>
+                <span className="text-sm text-fg-muted">{e.kindLabel}</span>
               </div>
             </li>
           ))}

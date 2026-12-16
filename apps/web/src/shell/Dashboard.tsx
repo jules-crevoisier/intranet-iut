@@ -112,8 +112,16 @@ export async function Dashboard() {
   return (
     <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-1">
-        <h1 className="text-[1.75rem] font-bold leading-tight tracking-tight md:text-[2.125rem]">{firstName ? `Bonjour ${firstName}` : "Ma journée"}</h1>
-        <p className="text-lg text-fg-muted first-letter:uppercase">{day.label}</p>
+        <h1 className="text-[2rem] font-extrabold leading-tight tracking-tight md:text-[2.5rem]">
+          {firstName ? (
+            <>
+              Bonjour <span className="text-accent">{firstName}</span>
+            </>
+          ) : (
+            "Ma journée"
+          )}
+        </h1>
+        <p className="text-lg font-medium text-fg-muted first-letter:uppercase">{day.label}</p>
       </header>
       <Layout main={main} side={side} />
     </div>

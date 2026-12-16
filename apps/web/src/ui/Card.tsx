@@ -17,7 +17,7 @@ export function Card({ title, headingLevel = 2, actions, children, className }: 
     <div className={cn("flex flex-col gap-4 rounded-lg border border-border bg-surface p-5 md:p-6", className)}>
       {title || actions ? (
         <div className="flex items-center justify-between gap-3">
-          {title ? <Heading className="text-lg font-semibold leading-snug">{title}</Heading> : <span />}
+          {title ? <Heading className="text-xl font-bold leading-snug">{title}</Heading> : <span />}
           {actions}
         </div>
       ) : null}

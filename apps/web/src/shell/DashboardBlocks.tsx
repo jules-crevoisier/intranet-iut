@@ -41,7 +41,7 @@ function BlockCard({ title, href, linkLabel, children }: { title: string; href: 
     <Card
       title={title}
       actions={
-        <Link href={href} variant="quiet" aria-label={linkLabel} className="shrink-0 text-sm font-medium text-fg-muted">
+        <Link href={href} variant="quiet" aria-label={linkLabel} className="shrink-0 text-sm font-semibold text-accent!">
           Tout voir
         </Link>
       }
@@ -59,9 +59,9 @@ function Empty({ children }: { children: ReactNode }) {
 function Row({ href, title, lead, detail, badge, extra }: { href: string; title: string; lead?: string; detail?: string; badge?: ReactNode; extra?: ReactNode }) {
   return (
     <li className="flex flex-col gap-1">
-      {lead ? <p className="font-medium tabular-nums">{lead}</p> : null}
+      {lead ? <p className="text-sm font-semibold tabular-nums text-accent-soft-fg">{lead}</p> : null}
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
-        <Link href={href} variant="quiet" className="min-w-0 break-words font-medium">
+        <Link href={href} variant="quiet" className="min-w-0 break-words font-bold">
           {title}
         </Link>
         {badge}
@@ -114,7 +114,7 @@ export async function SessionsBlock({ ctx, mode, title, links }: { ctx: ServerCo
   if (mode !== "scope" && data.rows.length > 0) {
     return (
       <section aria-labelledby="bloc-seances" className="flex flex-col gap-4">
-        <h2 id="bloc-seances" className="text-lg font-semibold">
+        <h2 id="bloc-seances" className="text-2xl font-extrabold">
           {title}
         </h2>
         <SessionAgenda rows={data.rows} total={data.total} links={links} />
