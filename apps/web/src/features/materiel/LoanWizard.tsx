@@ -89,13 +89,21 @@ export function LoanWizard({ data }: { data: WizardData }) {
     const out: { id: string; label: string }[] = [];
     for (let i = 0; i <= maxDays + 1; i++) {
       const key = addDaysKey(startKey, i);
-      if (dayTimeOptions(key, optionRules, data.closures, TZ, "end", optionMode).length > 0) out.push({ id: key, label: formatDayFromKey(key, TZ) });
+      const times = dayTimeOptions(key, optionRules, data.closures, TZ, "end", optionMode).filter(
+        (m) => maxHours === null || !startMin || (dateKeyToUtc(key, m, TZ).getTime() - dateKeyToUtc(startKey, startMin, TZ).getTime()) / 3_600_000 <= maxHours + 1e-9,
+      );
+      if (times.length > 0) out.push({ id: key, label: formatDayFromKey(key, TZ) });
     }
     return out;
   })();
 
   const startTimes = startKey ? dayTimeOptions(startKey, optionRules, data.closures, TZ, "start", optionMode) : [];
-  const endTimes = endKey ? dayTimeOptions(endKey, optionRules, data.closures, TZ, "end", optionMode) : [];
+  // La durée maximale s'applique dès le choix des dates : la plus courte des familles choisies fait la limite.
+  const maxHours = selectedRules.length > 0 ? Math.min(...selectedRules.map((r) => r.maxDurationHours)) : null;
+  const startForLimit = startKey && startMin !== null && startTimes.includes(startMin) ? dateKeyToUtc(startKey, startMin, TZ) : null;
+  const endTimes = (endKey ? dayTimeOptions(endKey, optionRules, data.closures, TZ, "end", optionMode) : []).filter(
+    (m) => maxHours === null || !startForLimit || (dateKeyToUtc(endKey!, m, TZ).getTime() - startForLimit.getTime()) / 3_600_000 <= maxHours + 1e-9,
+  );
   const startTimeValue = startMin !== null && startTimes.includes(startMin) ? startMin : null;
   const endTimeValue = endMin !== null && endTimes.includes(endMin) ? endMin : null;
 
