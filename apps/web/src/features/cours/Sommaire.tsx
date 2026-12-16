@@ -9,12 +9,12 @@ function Items({ nodes, spaceId, currentId, showStatus, sessionId }: { nodes: Tr
         const current = n.id === currentId;
         return (
           <li key={n.id}>
-            <div className="flex flex-wrap items-center gap-x-2">
+            <div className="flex flex-wrap items-center gap-x-2 [&>a]:min-w-0 [&>a]:flex-1">
               <Link
                 href={sessionId ? `/cours/seance/${sessionId}?page=${n.id}` : `/cours/${spaceId}/${n.id}`}
                 variant="quiet"
                 aria-current={current ? "page" : undefined}
-                className={current ? "rounded-md bg-accent-soft px-2 py-2 font-semibold text-accent-soft-fg md:py-1.5" : "rounded-md px-2 py-2 hover:bg-surface-hover md:py-1.5"}
+                className={current ? "block rounded-md bg-accent px-3 py-2 font-bold text-accent-fg! no-underline" : "block rounded-md px-3 py-2 font-medium hover:bg-surface-hover"}
               >
                 {n.title}
               </Link>
@@ -22,7 +22,7 @@ function Items({ nodes, spaceId, currentId, showStatus, sessionId }: { nodes: Tr
               {showStatus && n.published && !n.live ? <StatusBadge tone="info">Programmée</StatusBadge> : null}
             </div>
             {n.children.length > 0 ? (
-              <div className="ml-3 border-l border-border pl-2">
+              <div className="ml-3 pl-2">
                 <Items nodes={n.children} spaceId={spaceId} currentId={currentId} showStatus={showStatus} sessionId={sessionId} />
               </div>
             ) : null}

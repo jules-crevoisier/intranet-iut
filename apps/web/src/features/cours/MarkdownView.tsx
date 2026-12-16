@@ -76,9 +76,9 @@ function Blocks({ blocks, shift, sessionId }: { blocks: Block[]; shift: number; 
     switch (b.t) {
       case "heading": {
         const Tag = `h${Math.min(6, b.level + shift)}` as "h2";
-        const size = ["", "text-2xl", "text-2xl", "text-xl", "text-lg", "text-base", "text-base"][Math.min(6, b.level + shift)];
+        const size = ["", "text-[1.625rem]", "text-[1.625rem]", "text-[1.3125rem]", "text-lg", "text-base", "text-base"][Math.min(6, b.level + shift)];
         return (
-          <Tag key={i} id={b.id} className={cn("scroll-mt-24 font-semibold leading-snug mt-9 mb-3 first:mt-0", size)}>
+          <Tag key={i} id={b.id} className={cn("scroll-mt-24 font-extrabold leading-snug mt-10 mb-3 first:mt-0", size)}>
             <Inlines nodes={b.c} />
           </Tag>
         );

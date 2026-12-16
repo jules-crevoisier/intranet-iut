@@ -32,12 +32,12 @@ export function PageBody({ page, sessionId, isTeam }: { page: PageDetail; sessio
       </p>
 
       {toc.length > 2 ? (
-        <nav aria-label="Sur cette page" className="max-w-[68ch] rounded-lg border border-border bg-surface p-4">
-          <p className="mb-2 font-semibold">Sur cette page</p>
+        <nav aria-label="Sur cette page" className="max-w-[68ch] rounded-lg bg-tint-violet p-4 text-tint-violet-fg">
+          <p className="mb-2 font-bold text-fg">Sur cette page</p>
           <ol className="flex flex-col gap-1">
             {toc.map((t) => (
               <li key={t.id} style={{ paddingLeft: `${(t.level - 1) * 1}rem` }}>
-                <a href={`#${t.id}`} className="rounded-sm text-accent underline underline-offset-[3px] decoration-1 hover:decoration-2">
+                <a href={`#${t.id}`} className="rounded-sm font-semibold text-tint-violet-fg underline underline-offset-[3px] decoration-1 hover:decoration-2">
                   {t.text}
                 </a>
               </li>
@@ -119,12 +119,12 @@ export function SommaireBlock({ space, currentId, sessionId }: { space: SpaceVie
   );
   return (
     <>
-      <details className="rounded-lg border border-border bg-surface lg:hidden">
-        <summary className="flex min-h-11 cursor-pointer items-center px-4 font-medium">Sommaire du cours</summary>
+      <details className="rounded-lg bg-surface shadow-raise lg:hidden">
+        <summary className="flex min-h-11 cursor-pointer items-center px-4 font-bold">Sommaire du cours</summary>
         <div className="px-2 pb-3">{nav}</div>
       </details>
-      <div className="sticky top-20 hidden max-h-[calc(100dvh-7rem)] overflow-y-auto lg:block">
-        <p className="mb-2 px-2 font-semibold">Sommaire du cours</p>
+      <div className="sticky top-20 hidden max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-lg bg-surface p-3 shadow-raise lg:block">
+        <p className="mb-2 px-2 pt-1 text-lg font-bold">Sommaire du cours</p>
         {nav}
       </div>
     </>
@@ -173,7 +173,7 @@ export async function PageReader({ params }: { params: Promise<{ spaceId: string
         <aside aria-label="Navigation du cours" className="min-w-0">
           <SommaireBlock space={space} currentId={page.id} />
         </aside>
-        <div className="flex min-w-0 flex-col gap-10">
+        <div className="flex min-w-0 flex-col gap-10 rounded-lg bg-surface p-5 shadow-raise md:p-10">
           <PageBody page={page} isTeam={isTeam} />
           <PrevNext spaceId={space.space.id} prev={prev} next={next} />
         </div>
