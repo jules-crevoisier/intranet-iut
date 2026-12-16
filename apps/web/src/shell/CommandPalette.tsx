@@ -2,7 +2,7 @@
 
 import { CornerDownLeft, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { Suspense, useEffect, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import {
   Autocomplete,
   Dialog,
@@ -20,6 +20,7 @@ import { setRole, useRole } from "@/lib/session";
 import { setThemePreference, themeLabels, type ThemePreference } from "@/lib/theme";
 import { getNavigationModules, roleLabels, roles } from "@/modules/registry";
 import { LayoutDashboard } from "lucide-react";
+import { rechercherGlobal, type ResultatRecherche } from "@/server/recherche";
 import { useEnabledModules } from "./EnabledModules";
 
 export interface CommandPaletteProps {
@@ -70,6 +71,23 @@ function Palette({ isOpen, onOpenChange }: CommandPaletteProps) {
   const enabled = useEnabledModules();
   const { contains } = useFilter({ sensitivity: "base" });
   const pages = getNavigationModules(role, enabled);
+  const [saisie, setSaisie] = useState("");
+  const [trouves, setTrouves] = useState<ResultatRecherche[]>([]);
+
+  // Personnes, cours et salles : recherche côté serveur, après une courte pause de frappe.
+  useEffect(() => {
+    if (saisie.trim().length < 2) return;
+    let annule = false;
+    const t = setTimeout(() => {
+      rechercherGlobal(saisie)
+        .then((r) => !annule && setTrouves(r))
+        .catch(() => !annule && setTrouves([]));
+    }, 250);
+    return () => {
+      annule = true;
+      clearTimeout(t);
+    };
+  }, [saisie]);
 
   const go = (path: string) => {
     onOpenChange(false);
@@ -85,11 +103,11 @@ function Palette({ isOpen, onOpenChange }: CommandPaletteProps) {
     >
       <Modal className="w-full max-w-xl overflow-hidden rounded-lg border border-border bg-surface data-[entering]:animate-[ui-pop-in_140ms_ease-out]">
         <Dialog aria-label="Recherche globale" className="flex max-h-[70dvh] flex-col outline-none">
-          <Autocomplete filter={contains}>
-            <SearchField aria-label="Rechercher une page ou une action" autoFocus className="group flex items-center gap-3 px-4 py-2">
+          <Autocomplete filter={contains} inputValue={saisie} onInputChange={setSaisie}>
+            <SearchField aria-label="Rechercher une page, une personne, un cours, une salle ou une action" autoFocus className="group flex items-center gap-3 px-4 py-2">
               <Search aria-hidden className="size-4 shrink-0 text-fg-subtle" />
               <Input
-                placeholder="Rechercher une page ou une action"
+                placeholder="Page, personne, cours, salle…"
                 className="min-h-11 w-full bg-transparent text-base text-fg outline-none placeholder:text-fg-subtle [&::-webkit-search-cancel-button]:hidden"
               />
             </SearchField>
@@ -99,7 +117,7 @@ function Palette({ isOpen, onOpenChange }: CommandPaletteProps) {
               renderEmptyState={() => <p className="px-3 py-6 text-center text-fg-subtle">Aucun résultat pour cette recherche.</p>}
               onAction={(key) => {
                 const k = String(key);
-                if (k.startsWith("page:")) go(k.slice(5));
+                if (k.startsWith("page:") || k.startsWith("lien:")) go(k.slice(k.indexOf(":") + 1));
                 else if (k.startsWith("role:")) {
                   setRole(k.slice(5) as (typeof roles)[number]);
                   onOpenChange(false);
@@ -120,6 +138,21 @@ function Palette({ isOpen, onOpenChange }: CommandPaletteProps) {
                   </ListBoxItem>
                 ))}
               </ListBoxSection>
+              {(["personne", "cours", "salle"] as const).map((type) => {
+                const items = saisie.trim().length < 2 ? [] : trouves.filter((r) => r.type === type);
+                if (items.length === 0) return null;
+                return (
+                  <ListBoxSection key={type}>
+                    <Header className={sectionHeader}>{type === "personne" ? "Personnes" : type === "cours" ? "Cours" : "Salles"}</Header>
+                    {items.map((r) => (
+                      <ListBoxItem key={`${type}:${r.id}`} id={`lien:${r.href}`} textValue={r.label} className={itemClass}>
+                        <Entry>{r.label}</Entry>
+                        <span className="text-sm text-fg-subtle">{r.detail}</span>
+                      </ListBoxItem>
+                    ))}
+                  </ListBoxSection>
+                );
+              })}
               <ListBoxSection>
                 <Header className={sectionHeader}>Thème</Header>
                 {(Object.keys(themeLabels) as ThemePreference[]).map((t) => (

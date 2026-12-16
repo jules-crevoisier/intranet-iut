@@ -50,6 +50,9 @@ export function ReponseRattrapage({ evaluationId, studentId, etudiant }: { evalu
               <input type="hidden" name="evaluationId" value={evaluationId} />
               <input type="hidden" name="studentId" value={studentId} />
               <input type="hidden" name="decision" value={decision} />
+              <p className="rounded-md bg-surface-muted p-3">
+                Destinataire : <strong>{etudiant}</strong>. Votre réponse lui sera envoyée dans ses notifications.
+              </p>
               <Select
                 label="Décision"
                 options={[

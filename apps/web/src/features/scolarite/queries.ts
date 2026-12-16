@@ -241,7 +241,33 @@ export interface SeanceAppel {
   annulee: boolean;
 }
 
+/** Délai après la fin d'une séance au-delà duquel un appel enregistré mais non clos est clos automatiquement. */
+export const DELAI_CLOTURE_AUTO_MS = 2 * 3_600_000;
+
+/**
+ * Clôture automatique : un appel qui a enregistré des absences mais n'a jamais été clos l'est
+ * DELAI_CLOTURE_AUTO_MS après la fin de la séance, et les étudiants absents sont prévenus.
+ */
+export async function cloturerAppelsTermines(tx: TenantTx, ctx: ServerContext): Promise<number> {
+  const limite = new Date(Date.now() - DELAI_CLOTURE_AUTO_MS);
+  const seances = await tx.session.findMany({
+    where: { organizationId: ctx.organizationId, endsAt: { lt: limite }, status: { not: "ANNULEE" }, attendance: null, absences: { some: {} } },
+    select: { id: true, absences: { select: { studentId: true } } },
+    take: 50,
+  });
+  for (const s of seances) {
+    await tx.sessionAttendance.create({ data: { organizationId: ctx.organizationId, sessionId: s.id, closedAt: new Date(), closedById: null } });
+    const ids = [...new Set(s.absences.map((a) => a.studentId))];
+    await tx.notification.createMany({
+      data: ids.map((userId) => ({ organizationId: ctx.organizationId, userId, kind: "ABSENCE" as const, title: "Absence enregistrée", body: "Une absence a été enregistrée. Vous pouvez déposer un justificatif.", link: "/scolarite/absences" })),
+    });
+    await tx.auditLog.create({ data: { organizationId: ctx.organizationId, actorId: null, action: "appel.cloturer-auto", entityType: "Session", entityId: s.id, details: { absents: ids.length } } });
+  }
+  return seances.length;
+}
+
 export async function seancesAppel(tx: TenantTx, ctx: ServerContext, tous: boolean): Promise<SeanceAppel[]> {
+  await cloturerAppelsTermines(tx, ctx);
   const depts = tous ? await departementsVisibles(tx, ctx) : null;
   const seances = await tx.session.findMany({
     where: {
