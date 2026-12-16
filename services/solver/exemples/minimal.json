@@ -1,0 +1,52 @@
+{
+  "nom": "exemple-minimal",
+  "grille": {
+    "jours": ["lundi", "mardi", "mercredi", "jeudi", "vendredi"],
+    "creneaux": [
+      {"id": "C1", "debut": "08:00", "fin": "09:30"},
+      {"id": "C2", "debut": "09:45", "fin": "11:15"},
+      {"id": "C3", "debut": "11:30", "fin": "13:00"},
+      {"id": "C4", "debut": "14:00", "fin": "15:30"},
+      {"id": "C5", "debut": "15:45", "fin": "17:15"}
+    ],
+    "coupures": [2]
+  },
+  "calendrier": {
+    "semaines": [
+      {"numero": 1, "lundi": "2030-09-02"},
+      {"numero": 2, "lundi": "2030-09-09"}
+    ],
+    "jours_fermes": [{"date": "2030-09-04", "motif": "Jour férié fictif"}]
+  },
+  "enseignants": [{"id": "E1", "libelle": "Enseignant 1"}, {"id": "E2", "libelle": "Enseignant 2"}],
+  "groupes": [
+    {"id": "P1", "effectif": 24, "niveau": "promotion"},
+    {"id": "P1-TD1", "parent": "P1", "effectif": 12, "niveau": "td"},
+    {"id": "P1-TD2", "parent": "P1", "effectif": 12, "niveau": "td"}
+  ],
+  "salles": [
+    {"id": "AMPHI", "capacite": 60, "type": "amphi"},
+    {"id": "S1", "capacite": 16, "type": "standard"},
+    {"id": "S2", "capacite": 16, "type": "standard"}
+  ],
+  "seances": [
+    {"id": "M1-CM1", "matiere": "M1", "type": "CM", "duree": 1, "groupes": ["P1"], "enseignants": ["E1"],
+     "progression": {"suite": "M1-CM", "rang": 1}, "salle": {"type": "amphi"}},
+    {"id": "M1-TD1-1", "matiere": "M1", "type": "TD", "duree": 1, "groupes": ["P1-TD1"], "enseignants": ["E2"],
+     "numero": 1, "progression": {"suite": "M1-TD1", "rang": 1}, "salle": {"type": "standard"}, "synchro": "M1-TD-1"},
+    {"id": "M1-TD2-1", "matiere": "M1", "type": "TD", "duree": 1, "groupes": ["P1-TD2"], "enseignants": ["E1"],
+     "numero": 1, "progression": {"suite": "M1-TD2", "rang": 1}, "salle": {"type": "standard"}, "synchro": "M1-TD-1"},
+    {"id": "M1-EVAL", "matiere": "M1", "type": "EVAL", "duree": 2, "groupes": ["P1"], "enseignants": ["E1"],
+     "fenetre": {"du": "2030-09-09"}, "salle": {"type": "amphi"}}
+  ],
+  "contraintes": [
+    {"type": "indisponibilite", "id": "indispo-e2", "libelle": "E2 absent le lundi", "cible": {"genre": "enseignant", "ids": ["E2"]},
+     "plages": [{"jours": [0]}]},
+    {"type": "plafond_hebdo", "id": "plaf-groupes", "libelle": "20 créneaux max par semaine", "cible": {"genre": "groupe"}, "max_creneaux": 20},
+    {"type": "evaluation_apres_contenu", "id": "eval-apres", "libelle": "Évaluation après le contenu"},
+    {"type": "trous", "id": "trous", "libelle": "Limiter les trous", "severite": "souple", "poids": 3, "palier": 1},
+    {"type": "creneaux_defavorables", "id": "defav", "libelle": "Éviter le premier créneau", "severite": "souple", "premier": true, "poids": 1, "palier": 2},
+    {"type": "synchronisation", "id": "synchro", "libelle": "TD frères en même temps", "severite": "souple", "poids": 2, "palier": 2}
+  ],
+  "options": {"mode": "pondere", "temps_max_s": 10, "graine": 1, "workers": 1}
+}
