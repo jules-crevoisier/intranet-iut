@@ -1,5 +1,6 @@
 import type { CleModule } from "@/features/administration/modules-etat";
 import {
+  CalendarClock,
   BookOpen,
   CalendarDays,
   ChartNoAxesColumn,
@@ -39,6 +40,7 @@ export const roleLabels: Record<Role, string> = {
 
 export type ModuleId =
   | "actualites"
+  | "agenda"
   | "materiel"
   | "cours"
   | "previsionnel"
@@ -84,6 +86,17 @@ export const modules: readonly ModuleDefinition[] = [
     dbKeys: [],
     enabled: true,
     empty: { title: "Aucune annonce", description: "Les annonces de l’établissement apparaîtront ici." },
+  },
+  {
+    id: "agenda",
+    label: "Agenda",
+    route: "/agenda",
+    icon: CalendarClock,
+    description: "Vos dates de rendu, oraux et évaluations, avec les vacances et les périodes d’examens de l’établissement.",
+    roles: ["etudiant", "enseignant", "responsable-edt", "responsable-formation", "chef-departement", "secretariat", "direction", "administrateur"],
+    dbKeys: [],
+    enabled: true,
+    empty: { title: "Aucun rendu prévu", description: "Les dates de rendu et d’évaluation apparaîtront ici." },
   },
   {
     id: "emploi-du-temps",

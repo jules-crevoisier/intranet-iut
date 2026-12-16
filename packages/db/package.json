@@ -23,6 +23,7 @@
     "db:reset": "prisma migrate reset --force",
     "db:seed": "prisma db seed",
     "db:seed:portail": "tsx scripts/seed-portail.ts",
+    "db:seed:rendus": "tsx scripts/seed-rendus.ts",
     "db:studio": "prisma studio",
     "db:rls": "prisma db execute --file prisma/rls.sql",
     "db:verifier": "tsx scripts/verifier.ts",

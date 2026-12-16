@@ -1,0 +1,144 @@
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { addDays, formatDayLong, parisParts, weekdayOf } from "@/features/emploi-du-temps/dates";
+import { getContext } from "@/server/context";
+import { countdown, deadlineKindLabel, loadCampusDays, loadDeadlinesBetween, type DeadlineLine } from "@/server/rendus";
+import { cn } from "@/ui/cn";
+import { Link } from "@/ui/Link";
+import { campusTint, kindSolid, monthLong, solidOf } from "./couleurs";
+
+const weekdays = ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."];
+
+function monthBounds(param: string | undefined, today: string) {
+  const m = /^(\d{4})-(\d{2})$/.exec(param ?? "");
+  const year = m ? Number(m[1]) : Number(today.slice(0, 4));
+  const month = m ? Number(m[2]) : Number(today.slice(5, 7));
+  const first = `${year}-${String(month).padStart(2, "0")}-01`;
+  const nextFirst = month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, "0")}-01`;
+  const last = addDays(nextFirst, -1);
+  const prev = month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, "0")}`;
+  const next = month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, "0")}`;
+  return { year, month, first, last, prev, next };
+}
+
+/** Agenda du mois : rendus et évaluations en pastilles colorées, périodes de l'établissement en fond teinté. */
+export async function AgendaMois({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams;
+  const ctx = await getContext();
+  const today = parisParts(new Date()).ymd;
+  const b = monthBounds(typeof sp.mois === "string" ? sp.mois : undefined, today);
+  // Grille du lundi précédant le 1er au dimanche suivant le dernier jour.
+  const gridStart = addDays(b.first, 1 - weekdayOf(b.first));
+  const gridEnd = addDays(b.last, 7 - weekdayOf(b.last));
+  const [deadlines, campus] = await Promise.all([loadDeadlinesBetween(ctx, gridStart, gridEnd), loadCampusDays(ctx, gridStart, gridEnd)]);
+
+  const days: string[] = [];
+  for (let d = gridStart; d <= gridEnd; d = addDays(d, 1)) days.push(d);
+  const byDay = new Map<string, DeadlineLine[]>();
+  for (const x of deadlines) byDay.set(x.ymd, [...(byDay.get(x.ymd) ?? []), x]);
+  const campusOf = (ymd: string) => campus.find((c) => c.startYmd <= ymd && ymd <= c.endYmd);
+  const inMonth = deadlines.filter((x) => x.ymd >= b.first && x.ymd <= b.last);
+  const usedKinds = [...new Set(deadlines.map((x) => x.kind))];
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 2xl:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)]">
+      <section aria-labelledby="titre-mois" className="flex flex-col gap-4 rounded-lg bg-surface p-4 shadow-raise md:p-6">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="titre-mois" className="text-2xl font-extrabold first-letter:uppercase">
+            {monthLong[b.month - 1]} {b.year}
+          </h2>
+          <div className="flex items-center gap-1">
+            <Link href={`/agenda?mois=${b.prev}`} variant="quiet" aria-label="Mois précédent" className="inline-flex size-11 items-center justify-center rounded-full data-[hovered]:bg-surface-hover">
+              <ChevronLeft aria-hidden className="size-5" />
+            </Link>
+            <Link href="/agenda" variant="quiet" className="inline-flex min-h-11 items-center rounded-full px-3 font-semibold data-[hovered]:bg-surface-hover">
+              Aujourd’hui
+            </Link>
+            <Link href={`/agenda?mois=${b.next}`} variant="quiet" aria-label="Mois suivant" className="inline-flex size-11 items-center justify-center rounded-full data-[hovered]:bg-surface-hover">
+              <ChevronRight aria-hidden className="size-5" />
+            </Link>
+          </div>
+        </div>
+
+        <div role="table" aria-label={`Agenda de ${monthLong[b.month - 1]} ${b.year}`} className="flex flex-col gap-1">
+          <div role="row" className="grid grid-cols-7 gap-1">
+            {weekdays.map((w) => (
+              <span role="columnheader" key={w} className="px-2 py-1 text-sm font-bold text-fg-muted">
+                {w}
+              </span>
+            ))}
+          </div>
+          {Array.from({ length: days.length / 7 }, (_, wi) => (
+            <div role="row" key={wi} className="grid grid-cols-7 gap-1">
+              {days.slice(wi * 7, wi * 7 + 7).map((d) => {
+                const items = byDay.get(d) ?? [];
+                const ev = campusOf(d);
+                const out = d < b.first || d > b.last;
+                const isToday = d === today;
+                return (
+                  <div
+                    role="cell"
+                    key={d}
+                    aria-label={`${formatDayLong(d)}${ev ? `, ${ev.title}` : ""}${items.length ? `, ${items.length} rendu${items.length > 1 ? "s" : ""}` : ""}`}
+                    className={cn(
+                      "flex min-h-24 flex-col gap-1 rounded-[10px] p-1.5 md:min-h-28",
+                      ev ? campusTint[ev.kind] ?? campusTint.AUTRE : "bg-surface-muted",
+                      out && "opacity-45",
+                    )}
+                  >
+                    <span className={cn("inline-flex size-7 items-center justify-center rounded-full text-sm font-bold", isToday && "bg-accent text-accent-fg")}>{Number(d.slice(8))}</span>
+                    {ev && ev.startYmd === d ? <span className="truncate px-1 text-xs font-bold">{ev.title}</span> : null}
+                    {items.map((x) => (
+                      <span key={x.id} title={`${x.kindLabel} : ${x.title}`} className={cn("truncate rounded-md px-1.5 py-0.5 text-xs font-bold text-white", solidOf(x.kind))}>
+                        {x.title}
+                      </span>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+
+        {usedKinds.length > 0 ? (
+          <ul aria-label="Légende" className="flex flex-wrap gap-x-4 gap-y-2 pt-1 text-sm font-semibold">
+            {Object.keys(kindSolid)
+              .filter((k) => usedKinds.includes(k))
+              .map((k) => (
+                <li key={k} className="flex items-center gap-2">
+                  <span aria-hidden className={cn("size-3.5 rounded-[4px]", solidOf(k))} />
+                  {deadlineKindLabel[k]}
+                </li>
+              ))}
+          </ul>
+        ) : null}
+      </section>
+
+      <section aria-labelledby="titre-liste" className="flex flex-col gap-4">
+        <h2 id="titre-liste" className="text-xl font-bold">
+          Ce mois-ci
+        </h2>
+        {inMonth.length === 0 ? (
+          <p className="text-fg-muted">Aucun rendu ce mois-ci.</p>
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {inMonth.map((x) => (
+              <li key={x.id} className="flex gap-3 rounded-lg bg-surface p-4 shadow-raise">
+                <span aria-hidden className={cn("mt-1 size-3 shrink-0 rounded-full", solidOf(x.kind))} />
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-sm font-bold text-accent-soft-fg first-letter:uppercase">
+                    {x.dayLabel}
+                    {x.daysLeft >= 0 ? `, ${countdown(x.daysLeft)}` : ""}
+                  </span>
+                  <span className="font-bold">{x.title}</span>
+                  <span className="text-sm text-fg-muted">
+                    {x.kindLabel} · {x.courseCode} {x.course}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

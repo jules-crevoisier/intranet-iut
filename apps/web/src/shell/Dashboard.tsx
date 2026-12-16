@@ -6,6 +6,7 @@ import { getEnabledModuleIdsSafe } from "@/server/modules";
 import { Skeleton, SkeletonGroup } from "@/ui/Skeleton";
 import { BlockBoundary } from "./BlockBoundary";
 import { EssentialBlock, type EssentialFlags } from "./EssentialBlock";
+import { ProchainsRendus } from "@/features/agenda/ProchainsRendus";
 import { AnnouncementsBlock, CampusAgendaBlock, QuickLinksBlock } from "./PortalBlocks";
 import {
   AbsencesBlock,
@@ -116,6 +117,7 @@ export async function Dashboard() {
   };
   const main: Block[] = [{ key: "actualites", title: "À la une", node: <AnnouncementsBlock ctx={ctx} /> }, ...sessions];
   const side: Block[] = [
+    ...(has("agenda") ? [{ key: "rendus", title: "Prochains rendus", node: <ProchainsRendus ctx={ctx} /> }] : []),
     { key: "acces", title: "Accès rapides", node: <QuickLinksBlock ctx={ctx} /> },
     ...tasks,
     { key: "agenda", title: "Agenda de l’IUT", node: <CampusAgendaBlock ctx={ctx} /> },

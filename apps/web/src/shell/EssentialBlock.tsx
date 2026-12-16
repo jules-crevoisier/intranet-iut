@@ -86,7 +86,7 @@ export async function EssentialBlock({ ctx, flags }: { ctx: ServerContext; flags
   if (pinned[0]) items.push({ key: "annonce", value: String(pinned.length), label: pinned.length > 1 ? "annonces importantes" : `annonce importante : ${pinned[0].title}`, href: pinned.length > 1 ? "/actualites" : `/actualites/${pinned[0].id}` });
 
   return (
-    <section aria-labelledby="bloc-essentiel" className="rounded-[var(--radius-lg)] bg-band p-5 text-white md:p-6">
+    <section aria-labelledby="bloc-essentiel" className="rounded-[var(--radius-lg)] bg-[linear-gradient(110deg,#3f22c9_0%,#6a2fd1_45%,#b82f78_100%)] p-5 text-white shadow-raise md:p-7">
       <h2 id="bloc-essentiel" className="text-lg font-bold text-white!">
         L’essentiel du jour
       </h2>
@@ -99,14 +99,14 @@ export async function EssentialBlock({ ctx, flags }: { ctx: ServerContext; flags
               <Link
                 href={it.href}
                 variant="quiet"
-                className="-mx-2 flex min-h-11 items-baseline gap-3 rounded-[var(--radius-md)] px-2 py-2 text-white! no-underline data-[hovered]:bg-white/10"
+                className="-mx-2 flex min-h-11 items-baseline gap-3 rounded-[var(--radius-md)] px-2 py-2 text-white! no-underline data-[hovered]:bg-white/15"
               >
-                <span className={cn("shrink-0 text-2xl font-extrabold tabular-nums", it.urgent ? "text-[#ffb08a]" : "text-[#cfc6ff]")}>{it.value}</span>
+                <span className={cn("shrink-0 text-2xl font-extrabold tabular-nums", it.urgent ? "text-[#ffe08a]" : "text-white")}>{it.value}</span>
                 <span className="min-w-0 font-semibold leading-snug">
                   {it.label}
                   {it.urgent ? (
                     <span className="ml-1.5 inline-flex translate-y-0.5 items-center">
-                      <StatusIcon tone="warning" className="size-4 text-[#ffb08a]!" />
+                      <StatusIcon tone="warning" className="size-4 text-[#ffe08a]!" />
                       <span className="sr-only">, à traiter en priorité</span>
                     </span>
                   ) : null}

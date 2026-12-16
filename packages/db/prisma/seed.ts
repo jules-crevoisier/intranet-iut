@@ -7,6 +7,7 @@ import { fakerFR as faker } from '@faker-js/faker';
 import { createClient } from '../src/index';
 import type { Prisma } from '../src/index';
 import { semerPortail } from './seed-portail';
+import { semerRendus } from './seed-rendus';
 
 try {
   process.loadEnvFile('.env');
@@ -973,6 +974,7 @@ async function main() {
   });
 
   await semerPortail(prisma, orgId);
+  await semerRendus(prisma, orgId);
 
   console.log('Comptes de démonstration (ssoSubject, courriel) :');
   for (const [u, slug, role] of demoAccounts) console.log(`  ${role.padEnd(22)} demo-${slug.padEnd(22)} ${u.email}`);

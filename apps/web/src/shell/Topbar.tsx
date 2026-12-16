@@ -1,6 +1,7 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
+import { setSidebarState, useSidebarState } from "@/lib/session";
 import { Suspense, useCallback, useState } from "react";
 import { Button } from "react-aria-components";
 import { IconButton } from "@/ui/IconButton";
@@ -15,6 +16,7 @@ export function Topbar() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const toggle = useCallback(() => setPaletteOpen((o) => !o), []);
   useCommandPaletteShortcut(toggle);
+  const collapsed = useSidebarState() === "collapsed";
 
   return (
     <header className="on-band fixed inset-x-0 top-0 z-40 flex h-[var(--topbar-height)] items-center gap-2 px-3 md:gap-4 md:px-5">
@@ -22,7 +24,14 @@ export function Topbar() {
       <Suspense fallback={<span aria-hidden className="size-11 shrink-0 lg:hidden" />}>
         <MobileMenu />
       </Suspense>
-      <div className="min-w-0 lg:w-[calc(var(--sidebar-width)-1.25rem)] lg:shrink-0">
+      <span className="hidden lg:block">
+        <IconButton
+          label={collapsed ? "Déplier le menu" : "Replier le menu"}
+          icon={collapsed ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
+          onPress={() => setSidebarState(collapsed ? "open" : "collapsed")}
+        />
+      </span>
+      <div className="min-w-0 lg:w-[calc(var(--sidebar-width)-4rem)] lg:shrink-0">
         <BandBrand />
       </div>
       <Button

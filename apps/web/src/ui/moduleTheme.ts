@@ -12,7 +12,8 @@ export interface ModuleTheme {
 
 const themes: Record<string, ModuleTheme> = {
   accueil: { solid: "bg-[#5132e0]", tint: "bg-tint-violet", tintFg: "text-tint-violet-fg" },
-  actualites: { solid: "bg-[#d9481f]", tint: "bg-tint-coral", tintFg: "text-tint-coral-fg" },
+  actualites: { solid: "bg-[#e0662a]", tint: "bg-tint-coral", tintFg: "text-tint-coral-fg" },
+  agenda: { solid: "bg-[#a3218f]", tint: "bg-tint-rose", tintFg: "text-tint-rose-fg" },
   "emploi-du-temps": { solid: "bg-[#1f72c9]", tint: "bg-tint-sky", tintFg: "text-tint-sky-fg" },
   cours: { solid: "bg-[#6a4ce8]", tint: "bg-tint-violet", tintFg: "text-tint-violet-fg" },
   materiel: { solid: "bg-[#bf6200]", tint: "bg-tint-sand", tintFg: "text-tint-sand-fg" },

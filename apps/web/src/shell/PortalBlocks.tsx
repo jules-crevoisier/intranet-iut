@@ -28,7 +28,7 @@ function Featured({ a }: { a: AnnouncementLine }) {
     <article className="flex flex-col gap-3 rounded-[var(--radius-lg)] bg-tint-coral p-5 md:p-7">
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold text-tint-coral-fg">
         {a.pinned ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#d9481f] px-2.5 py-0.5 text-white">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#c93d14] px-2.5 py-0.5 text-white">
             <Pin aria-hidden className="size-4" />
             Épinglée
           </span>
