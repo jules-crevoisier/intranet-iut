@@ -1,8 +1,7 @@
-import type { Role as DbRole } from "@nexus/db";
-import { isObj } from "./settings";
+import type { ConstraintStatus, DecisionOutcome, Role as DbRole } from "@nexus/db";
 
-export type CStatus = "BROUILLON" | "SOUMISE" | "ACCEPTEE_DURE" | "ACCEPTEE_PREFERENCE" | "REFUSEE" | "EXPIREE";
-export type Stage = "RESPONSABLE" | "CHEF";
+/** États du circuit : exactement ConstraintStatus en base (TRANSMISE et PARTIELLE sont de vrais états). */
+export type CStatus = ConstraintStatus;
 
 /** Plage demandée ou retenue. */
 export interface Plage {
@@ -11,54 +10,22 @@ export interface Plage {
   endMinute: number | null;
 }
 
-/** Données du circuit conservées dans TeacherConstraint.estimatedImpact.workflow (hors schéma, voir le rapport). */
-export interface Workflow {
-  stage: Stage;
-  transmittedAt?: string;
-  transmittedById?: string;
-  /** Avis du responsable EDT à l'appui d'une transmission. */
-  avis?: string;
-  contestations: number;
-  /** Présent quand la décision retient moins que la demande. */
-  partial?: { initial: Plage; retained: Plage };
-  /** Jeu de contraintes verrouillé : la demande entre « après verrouillage ». */
-  afterLock?: boolean;
-}
-
-export const NEW_WORKFLOW: Workflow = { stage: "RESPONSABLE", contestations: 0 };
-
-export function parseWorkflow(impact: unknown): Workflow {
-  const w = isObj(impact) && isObj(impact.workflow) ? impact.workflow : {};
-  const plage = (p: unknown): Plage | null =>
-    isObj(p) ? { weekdays: Array.isArray(p.weekdays) ? p.weekdays.map(Number).filter(Number.isFinite) : [], startMinute: numOrNull(p.startMinute), endMinute: numOrNull(p.endMinute) } : null;
-  const partial = isObj(w.partial) ? { initial: plage(w.partial.initial), retained: plage(w.partial.retained) } : null;
-  return {
-    stage: w.stage === "CHEF" ? "CHEF" : "RESPONSABLE",
-    transmittedAt: typeof w.transmittedAt === "string" ? w.transmittedAt : undefined,
-    transmittedById: typeof w.transmittedById === "string" ? w.transmittedById : undefined,
-    avis: typeof w.avis === "string" ? w.avis : undefined,
-    contestations: Number.isFinite(Number(w.contestations)) ? Number(w.contestations) : 0,
-    partial: partial?.initial && partial.retained ? { initial: partial.initial, retained: partial.retained } : undefined,
-    afterLock: w.afterLock === true ? true : undefined,
-  };
-}
-
-function numOrNull(v: unknown): number | null {
-  return v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
-}
-
 /** Libellé complet de l'état affiché à l'enseignant : jamais un code, jamais une couleur seule. */
-export function statusLabel(status: CStatus, wf: Workflow): string {
+export function statusLabel(status: CStatus, opts: { contestationCount?: number; hardness?: "DURE" | "PREFERENCE" } = {}): string {
+  const contested = (opts.contestationCount ?? 0) > 0;
   switch (status) {
     case "BROUILLON":
       return "Brouillon";
     case "SOUMISE":
-      if (wf.contestations > 0 && wf.stage === "RESPONSABLE") return "Contestée, en attente d’instruction";
-      return wf.stage === "CHEF" ? "Transmise au chef de département" : "Soumise, en attente d’instruction";
+      return contested ? "Contestée, en attente d’instruction" : "Soumise, en attente d’instruction";
+    case "TRANSMISE":
+      return contested ? "Contestée, transmise au chef de département" : "Transmise au chef de département";
     case "ACCEPTEE_DURE":
-      return wf.partial ? "Acceptée en partie, comme contrainte dure" : "Acceptée comme contrainte dure";
+      return "Acceptée comme contrainte dure";
     case "ACCEPTEE_PREFERENCE":
-      return wf.partial ? "Acceptée en partie, comme préférence pondérée" : "Acceptée comme préférence pondérée";
+      return "Acceptée comme préférence pondérée";
+    case "PARTIELLE":
+      return opts.hardness === "PREFERENCE" ? "Acceptée en partie, comme préférence pondérée" : "Acceptée en partie, comme contrainte dure";
     case "REFUSEE":
       return "Refusée";
     case "EXPIREE":
@@ -73,13 +40,21 @@ export function statusTone(status: CStatus): "neutral" | "warning" | "info" | "s
       return "neutral";
     case "SOUMISE":
       return "warning";
+    case "TRANSMISE":
+      return "info";
     case "ACCEPTEE_DURE":
     case "ACCEPTEE_PREFERENCE":
+    case "PARTIELLE":
       return "success";
     case "REFUSEE":
       return "danger";
   }
 }
+
+/** États dans lesquels la contrainte compte pour la génération (décision motivée prise). */
+export const ACCEPTED_STATUSES: CStatus[] = ["ACCEPTEE_DURE", "ACCEPTEE_PREFERENCE", "PARTIELLE"];
+/** États en attente d'une décision. */
+export const PENDING_STATUSES: CStatus[] = ["SOUMISE", "TRANSMISE"];
 
 export type CAction =
   | "SUBMIT"
@@ -89,7 +64,8 @@ export type CAction =
   | "ACCEPT_PARTIAL"
   | "REFUSE"
   | "TRANSMIT"
-  | "CONTEST";
+  | "CONTEST"
+  | "EXPIRE";
 
 export const ACTION_LABEL: Record<CAction, string> = {
   SUBMIT: "Soumettre",
@@ -100,20 +76,24 @@ export const ACTION_LABEL: Record<CAction, string> = {
   REFUSE: "Refuser",
   TRANSMIT: "Transmettre au chef de département",
   CONTEST: "Contester la décision",
+  EXPIRE: "Clore comme expirée",
 };
 
-const EDT_ROLES: DbRole[] = ["RESPONSABLE_EDT", "ADMIN"];
-const CHEF_ROLES: DbRole[] = ["CHEF_DEPARTEMENT", "ADMIN"];
+const EDT_ROLES: DbRole[] = ["RESPONSABLE_EDT"];
+const CHEF_ROLES: DbRole[] = ["CHEF_DEPARTEMENT"];
 export const MAX_CONTESTATIONS = 3;
-/** Une contestation à partir de ce rang part directement chez le chef. */
-export const CONTEST_ESCALATION_RANK = 2;
 
 export interface TransitionContext {
   status: CStatus;
-  workflow: Workflow;
+  /** Nombre de contestations déjà déposées (TeacherConstraint.contestationCount). */
+  contestationCount: number;
+  /** La demande a déjà été transmise au chef (TeacherConstraint.transmittedAt renseigné). */
+  transmitted: boolean;
   /** Calculé à l'estimation d'impact. */
   overThreshold: boolean;
   twoLevels: boolean;
+  /** Échéance d'instruction dépassée. */
+  overdue: boolean;
   actorRole: DbRole;
   actorId: string;
   teacherId: string;
@@ -121,31 +101,29 @@ export interface TransitionContext {
 
 /** Actions possibles pour l'acteur dans l'état courant. Source unique pour l'interface et les Server Actions. */
 export function availableActions(ctx: TransitionContext): CAction[] {
-  const { status, workflow, overThreshold, twoLevels, actorRole, actorId, teacherId } = ctx;
+  const { status, contestationCount, overThreshold, twoLevels, actorRole, actorId, teacherId } = ctx;
   const isOwner = actorId === teacherId;
   const out: CAction[] = [];
 
   if (isOwner) {
     if (status === "BROUILLON") out.push("SUBMIT");
-    if (status === "SOUMISE" && workflow.stage === "RESPONSABLE" && !workflow.transmittedAt) out.push("WITHDRAW");
-    const contestable = status === "REFUSEE" || ((status === "ACCEPTEE_DURE" || status === "ACCEPTEE_PREFERENCE") && !!workflow.partial);
-    if (contestable && workflow.contestations < MAX_CONTESTATIONS) out.push("CONTEST");
+    if (status === "SOUMISE") out.push("WITHDRAW");
+    if ((status === "REFUSEE" || status === "PARTIELLE") && contestationCount < MAX_CONTESTATIONS) out.push("CONTEST");
   }
 
-  if (status === "SOUMISE") {
-    const isChef = CHEF_ROLES.includes(actorRole);
-    const isEdt = EDT_ROLES.includes(actorRole);
-    // Personne ne décide sa propre demande : celle d'un responsable EDT est instruite par le chef.
-    if (!isOwner) {
-      const decisions: CAction[] = ["ACCEPT_DURE", "ACCEPT_PREFERENCE", "ACCEPT_PARTIAL", "REFUSE"];
-      if (isChef) {
-        out.push(...decisions);
-      } else if (isEdt && workflow.stage === "RESPONSABLE") {
-        // CON-CA-03 : au-delà du seuil, accepter et refuser sont remplacés par la transmission.
-        if (!(twoLevels && overThreshold)) out.push(...decisions);
-        if (twoLevels) out.push("TRANSMIT");
-      }
+  const isChef = CHEF_ROLES.includes(actorRole);
+  const isEdt = EDT_ROLES.includes(actorRole);
+  // Personne ne décide sa propre demande : celle d'un responsable EDT est instruite par le chef.
+  if (!isOwner && (status === "SOUMISE" || status === "TRANSMISE")) {
+    const decisions: CAction[] = ["ACCEPT_DURE", "ACCEPT_PREFERENCE", "ACCEPT_PARTIAL", "REFUSE"];
+    if (isChef) {
+      out.push(...decisions);
+    } else if (isEdt && status === "SOUMISE") {
+      // CON-CA-03 : au-delà du seuil, accepter et refuser sont remplacés par la transmission.
+      if (!(twoLevels && overThreshold)) out.push(...decisions);
+      if (twoLevels) out.push("TRANSMIT");
     }
+    if (ctx.overdue && (isChef || (isEdt && status === "SOUMISE"))) out.push("EXPIRE");
   }
   return out;
 }
@@ -161,19 +139,21 @@ export interface TransitionInput {
   partialHardness?: "DURE" | "PREFERENCE";
   retained?: Plage;
   initial?: Plage;
-  escalateToChef?: boolean;
 }
 
 export type TransitionResult =
   | {
       ok: true;
       status: CStatus;
-      workflow: Workflow;
-      /** Décision à écrire dans ConstraintDecision (aucune pour une soumission ou une transmission). */
-      decision?: { outcome: "ACCEPTEE_DURE" | "ACCEPTEE_PREFERENCE" | "REFUSEE"; reason: string };
+      /** Décision à écrire dans ConstraintDecision (aucune pour une soumission, un retrait ou une contestation). */
+      decision?: { outcome: DecisionOutcome; reason: string };
       hardness?: "DURE" | "PREFERENCE";
       weight?: number;
-      retained?: Plage;
+      /** Plage retenue à écrire (PARTIELLE) ; null pour l'effacer. */
+      retained?: Plage | null;
+      /** La demande part chez le chef : transmittedAt est renseigné. */
+      transmit?: { note: string };
+      contest?: boolean;
       auditAction: string;
     }
   | { ok: false; error: string; field?: "reason" | "weight" | "retained" };
@@ -203,41 +183,40 @@ export function applyTransition(ctx: TransitionContext, action: CAction, input: 
     return { ok: false, field: "reason", error: `Le motif est obligatoire (au moins ${MIN_REASON} caractères).` };
   }
   if (reason.length > MAX_REASON) return { ok: false, field: "reason", error: `Le motif ne peut pas dépasser ${MAX_REASON} caractères.` };
-  const wf = ctx.workflow;
 
   switch (action) {
     case "SUBMIT":
-      return { ok: true, status: "SOUMISE", workflow: { ...wf, stage: input.escalateToChef ? "CHEF" : "RESPONSABLE" }, auditAction: "constraint.submit" };
+      return { ok: true, status: "SOUMISE", auditAction: "constraint.submit" };
     case "WITHDRAW":
-      return { ok: true, status: "BROUILLON", workflow: { ...wf, stage: "RESPONSABLE" }, auditAction: "constraint.withdraw" };
+      return { ok: true, status: "BROUILLON", auditAction: "constraint.withdraw" };
     case "TRANSMIT":
       return {
         ok: true,
-        status: "SOUMISE",
-        workflow: { ...wf, stage: "CHEF", avis: reason, transmittedAt: new Date().toISOString() },
+        status: "TRANSMISE",
+        transmit: { note: reason },
+        decision: { outcome: "TRANSMISE", reason },
         auditAction: "constraint.transmit",
       };
-    case "CONTEST": {
-      const rank = wf.contestations + 1;
+    case "CONTEST":
+      // Une décision prise par le chef se conteste auprès du chef ; sinon la demande repart chez le responsable.
       return {
         ok: true,
-        status: "SOUMISE",
-        workflow: { stage: rank >= CONTEST_ESCALATION_RANK ? "CHEF" : "RESPONSABLE", contestations: rank, afterLock: wf.afterLock },
+        status: ctx.transmitted ? "TRANSMISE" : "SOUMISE",
+        contest: true,
+        retained: null,
+        ...(ctx.transmitted ? { transmit: { note: "" } } : {}),
         auditAction: "constraint.contest",
       };
-    }
     case "ACCEPT_DURE":
       return {
-        ok: true, status: "ACCEPTEE_DURE", hardness: "DURE", auditAction: "constraint.decide",
-        workflow: { ...wf, stage: "RESPONSABLE", partial: undefined },
+        ok: true, status: "ACCEPTEE_DURE", hardness: "DURE", retained: null, auditAction: "constraint.decide",
         decision: { outcome: "ACCEPTEE_DURE", reason: reason || "Acceptée sans modification." },
       };
     case "ACCEPT_PREFERENCE": {
       const w = Number(input.weight);
       if (!Number.isInteger(w) || w < 1 || w > 10) return { ok: false, field: "weight", error: "Choisissez un poids entre 1 (faible) et 10 (fort)." };
       return {
-        ok: true, status: "ACCEPTEE_PREFERENCE", hardness: "PREFERENCE", weight: w, auditAction: "constraint.decide",
-        workflow: { ...wf, partial: undefined },
+        ok: true, status: "ACCEPTEE_PREFERENCE", hardness: "PREFERENCE", weight: w, retained: null, auditAction: "constraint.decide",
         decision: { outcome: "ACCEPTEE_PREFERENCE", reason },
       };
     }
@@ -253,19 +232,38 @@ export function applyTransition(ctx: TransitionContext, action: CAction, input: 
         return { ok: false, field: "weight", error: "Choisissez un poids entre 1 (faible) et 10 (fort)." };
       }
       return {
-        ok: true, status: hardness === "DURE" ? "ACCEPTEE_DURE" : "ACCEPTEE_PREFERENCE", hardness, weight: hardness === "PREFERENCE" ? w : undefined, retained,
-        auditAction: "constraint.decide",
-        workflow: { ...wf, partial: { initial, retained } },
-        decision: { outcome: hardness === "DURE" ? "ACCEPTEE_DURE" : "ACCEPTEE_PREFERENCE", reason },
+        ok: true, status: "PARTIELLE", hardness, weight: hardness === "PREFERENCE" ? w : undefined, retained, auditAction: "constraint.decide",
+        decision: { outcome: "PARTIELLE", reason },
       };
     }
     case "REFUSE":
-      return {
-        ok: true, status: "REFUSEE", auditAction: "constraint.decide",
-        workflow: { ...wf, partial: undefined },
-        decision: { outcome: "REFUSEE", reason },
-      };
+      return { ok: true, status: "REFUSEE", retained: null, auditAction: "constraint.decide", decision: { outcome: "REFUSEE", reason } };
+    case "EXPIRE":
+      return { ok: true, status: "EXPIREE", retained: null, auditAction: "constraint.expire", decision: { outcome: "EXPIREE", reason } };
   }
+}
+
+/** Date limite d'instruction : TeacherConstraint.expiresAt, sinon calculée à partir de la soumission ou de la transmission. */
+export function deadlineOf(
+  c: { expiresAt: Date | null; status: CStatus; submittedAt: Date | null; transmittedAt: Date | null },
+  delays: { responsableJours: number; chefJours: number },
+): Date | null {
+  if (c.expiresAt) return c.expiresAt;
+  if (c.status === "TRANSMISE" && c.transmittedAt) return addBusinessDays(c.transmittedAt, delays.chefJours);
+  if (c.status === "SOUMISE" && c.submittedAt) return addBusinessDays(c.submittedAt, delays.responsableJours);
+  return null;
+}
+
+/** Ajoute des jours ouvrés (lundi à vendredi). */
+export function addBusinessDays(from: Date, days: number): Date {
+  const d = new Date(from.getTime());
+  let left = days;
+  while (left > 0) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    const w = d.getUTCDay();
+    if (w !== 0 && w !== 6) left--;
+  }
+  return d;
 }
 
 /** Jours ouvrés (lundi à vendredi) entre deux instants, a exclu, b inclus. */
@@ -282,9 +280,9 @@ export function businessDaysBetween(a: Date, b: Date): number {
   return n;
 }
 
-/** Retard en jours ouvrés sur le délai de réponse ; 0 si dans les temps. */
-export function latenessDays(since: Date, now: Date, delaiJours: number): number {
-  return Math.max(0, businessDaysBetween(since, now) - delaiJours);
+/** Retard en jours ouvrés sur la date limite d'instruction ; 0 si dans les temps. */
+export function latenessDays(deadline: Date | null, now: Date): number {
+  return deadline ? businessDaysBetween(deadline, now) : 0;
 }
 
 export function latenessLabel(days: number): string {
@@ -301,6 +299,11 @@ export interface ConstraintDraftInput {
   startsOn: string | null;
   endsOn: string | null;
   reason: string;
+  /** Portée : toutes les matières (défaut), une matière, un type de séance ou un groupe. */
+  scope?: string;
+  courseId?: string | null;
+  sessionKind?: string | null;
+  groupId?: string | null;
 }
 
 const NEEDS_VALUE = ["MAX_HEURES_JOUR", "MAX_JOURS_SEMAINE", "REGROUPEMENT_JOURS"];
@@ -336,6 +339,9 @@ export function validateConstraintDraft(i: ConstraintDraftInput, period?: { star
     if (i.startsOn && i.startsOn < period.startsOn) e.startsOn = "La date de début est antérieure à la période concernée.";
     if (i.endsOn && i.endsOn > period.endsOn) e.endsOn = "La date de fin est postérieure à la période concernée.";
   }
+  if (i.scope === "MATIERE" && !i.courseId) e.courseId = "Choisissez la matière concernée.";
+  if (i.scope === "TYPE_SEANCE" && !i.sessionKind) e.sessionKind = "Choisissez le type de séance concerné.";
+  if (i.scope === "GROUPE" && !i.groupId) e.groupId = "Choisissez le groupe concerné.";
   const reason = i.reason.trim();
   if (reason.length < MIN_REASON) e.reason = `Le motif est obligatoire (au moins ${MIN_REASON} caractères).`;
   else if (reason.length > MAX_REASON) e.reason = `Le motif ne peut pas dépasser ${MAX_REASON} caractères.`;

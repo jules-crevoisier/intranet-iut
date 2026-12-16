@@ -2,7 +2,7 @@ import { totalHours, type Hours } from "./hetd";
 import { courseLabel, fmtHours, TEACHING_TYPES } from "./labels";
 import { durationGap, fmtDuration } from "./progression";
 
-export type Tab = "informations" | "equipe" | "progression" | "besoins";
+export type Tab = "informations" | "equipe" | "progression" | "evaluations" | "besoins";
 
 export interface QualityCourse {
   id: string;

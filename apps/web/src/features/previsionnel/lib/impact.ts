@@ -55,6 +55,8 @@ export interface CourseLoad {
   title: string;
   /** Séances à placer pour cet enseignant sur la période. */
   sessions: number;
+  /** Détail par type de séance, pour une contrainte restreinte à un type de séance. */
+  byKind?: Partial<Record<"CM" | "TD" | "TP" | "PTUT", number>>;
 }
 
 export interface Thresholds {

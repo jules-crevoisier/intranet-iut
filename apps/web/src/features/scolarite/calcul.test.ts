@@ -48,6 +48,12 @@ describe("moyenneMatiere", () => {
     expect(moyenneMatiere("m", [ev("a", "m", 8), disp]).provisoire).toBe(false);
     expect(moyenneMatiere("m", [ev("a", "m", 8), def]).defaillant).toBe(true);
   });
+  it("une absence justifiée laisse la moyenne provisoire jusqu'au rattrapage", () => {
+    const abj = { ...ev("b", "m", null), note: { statut: "ABSENT_JUSTIFIE", valeur: null } } as EvaluationCalcul;
+    const m = moyenneMatiere("m", [ev("a", "m", 8), abj]);
+    expect(m.provisoire).toBe(true);
+    expect(m.moyenne).toBe(8);
+  });
   it("renvoie null sans aucune note", () => {
     expect(moyenneMatiere("m", []).moyenne).toBeNull();
   });

@@ -1,18 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { buildIcs, icsEscape, icsFold } from "./ics";
-import { decodeProject, describeProject, encodeProject, validateProject } from "./project";
-import { CANCEL_NOTE, isCancelled, isOperable, itemName, loanState } from "./states";
+import { describeProject, validateProject } from "./project";
+import { isOperable, itemName, loanState } from "./states";
 
 describe("projet", () => {
-  it("encode et décode le type de projet", () => {
-    const raw = encodeProject("SAE", " Tournage du court-métrage ");
-    expect(raw).toBe("SAE|Tournage du court-métrage");
-    expect(decodeProject(raw)).toEqual({ kind: "SAE", motif: "Tournage du court-métrage" });
-    expect(describeProject(raw)).toBe("SAÉ : Tournage du court-métrage");
-  });
-  it("lit un ancien motif libre", () => {
-    expect(decodeProject("Portrait en studio")).toEqual({ kind: null, motif: "Portrait en studio" });
-    expect(describeProject("Portrait en studio")).toBe("Portrait en studio");
+  it("décrit le type de projet et le motif", () => {
+    expect(describeProject("SAE", "Tournage du court-métrage")).toBe("SAÉ : Tournage du court-métrage");
+    expect(describeProject("COURS", "")).toBe("Cours");
+    expect(describeProject(null, "Portrait en studio")).toBe("Portrait en studio");
   });
   it("exige un motif pour une association", () => {
     expect(validateProject("ASSO", "")).not.toBeNull();
@@ -25,9 +20,7 @@ describe("projet", () => {
 
 describe("états", () => {
   it("distingue annulé et refusé", () => {
-    expect(isCancelled("REFUSE", `${CANCEL_NOTE}.`)).toBe(true);
-    expect(isCancelled("REFUSE", "Matériel indisponible")).toBe(false);
-    expect(loanState("REFUSE", { cancelled: true }).label).toBe("Annulé");
+    expect(loanState("ANNULE").label).toBe("Annulé");
     expect(loanState("REFUSE").label).toBe("Refusé");
     expect(loanState("RENDU", { withReserves: true }).label).toBe("Rendu avec réserves");
   });

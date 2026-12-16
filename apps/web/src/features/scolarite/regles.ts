@@ -25,7 +25,20 @@ export interface CodeJury {
 
 export type ModeSource = "autonome" | "connecte";
 
+/** Catégories de motif de justificatif (enum JustificationCategory de la base). */
+export const CATEGORIES_JUSTIFICATIF = ["SANTE", "FAMILIAL", "TRANSPORT", "CONVOCATION", "PROFESSIONNEL", "AUTRE"] as const;
+export type CategorieJustificatif = (typeof CATEGORIES_JUSTIFICATIF)[number];
+
+export interface MotifJustificatif {
+  /** Code stocké dans Justification.reasonCode. */
+  id: string;
+  label: string;
+  category: CategorieJustificatif;
+  pieceRequise: boolean;
+}
+
 export interface ReglesScolarite {
+  /** Version courante : OrganizationSetting.version (chaque changement ajoute une SettingRevision). */
   version: number;
   /** Moyenne minimale pour qu'une UE soit validée (0 à 20). */
   seuilUE: number;
@@ -48,7 +61,7 @@ export interface ReglesScolarite {
     /** Un dépôt tardif est accepté avec motif. */
     depotTardifAccepte: boolean;
   };
-  motifsJustificatif: { id: string; label: string; pieceRequise: boolean }[];
+  motifsJustificatif: MotifJustificatif[];
   codesJury: CodeJury[];
   modes: { absences: ModeSource; notes: ModeSource; validation: ModeSource };
 }
@@ -64,14 +77,13 @@ export const CODES_JURY_DEFAUT: CodeJury[] = [
   { code: "EXC", label: "Exclu", outcome: "EXCLU", motifRequis: true },
 ];
 
-export const MOTIFS_JUSTIFICATIF_DEFAUT = [
-  { id: "maladie", label: "Maladie", pieceRequise: true },
-  { id: "hospitalisation", label: "Hospitalisation", pieceRequise: true },
-  { id: "deces", label: "Décès d’un proche", pieceRequise: true },
-  { id: "convocation", label: "Convocation officielle", pieceRequise: true },
-  { id: "transport", label: "Transport", pieceRequise: false },
-  { id: "entreprise", label: "Entreprise", pieceRequise: false },
-  { id: "autre", label: "Autre", pieceRequise: false },
+export const MOTIFS_JUSTIFICATIF_DEFAUT: MotifJustificatif[] = [
+  { id: "sante", label: "Raison de santé", category: "SANTE", pieceRequise: true },
+  { id: "famille", label: "Raison familiale grave", category: "FAMILIAL", pieceRequise: true },
+  { id: "convocation", label: "Convocation officielle", category: "CONVOCATION", pieceRequise: true },
+  { id: "transport", label: "Panne de transport", category: "TRANSPORT", pieceRequise: false },
+  { id: "entreprise", label: "Obligation en entreprise", category: "PROFESSIONNEL", pieceRequise: false },
+  { id: "autre", label: "Autre motif", category: "AUTRE", pieceRequise: false },
 ];
 
 export const REGLES_DEFAUT: ReglesScolarite = {
@@ -118,7 +130,7 @@ function mode(v: unknown, def: ModeSource): ModeSource {
 }
 
 /** Complète et assainit un JSON lu en base : une valeur invalide retombe sur le défaut. */
-export function normaliserRegles(raw: unknown): ReglesScolarite {
+export function normaliserRegles(raw: unknown, version: number = REGLES_DEFAUT.version): ReglesScolarite {
   const r = rec(raw);
   const d = REGLES_DEFAUT;
   const comp = rec(r.compensation);
@@ -138,11 +150,12 @@ export function normaliserRegles(raw: unknown): ReglesScolarite {
         const o = rec(m);
         const id = typeof o.id === "string" ? o.id.trim() : "";
         const label = typeof o.label === "string" ? o.label.trim() : "";
-        return id && label ? [{ id, label, pieceRequise: bool(o.pieceRequise, true) }] : [];
+        const category = CATEGORIES_JUSTIFICATIF.includes(o.category as CategorieJustificatif) ? (o.category as CategorieJustificatif) : "AUTRE";
+        return id && label ? [{ id, label, category, pieceRequise: bool(o.pieceRequise, true) }] : [];
       })
     : [];
   return {
-    version: Math.max(1, Math.trunc(num(r.version, d.version, 1, 100000))),
+    version: Math.max(1, Math.trunc(version)),
     seuilUE: num(r.seuilUE, d.seuilUE, 0, 20),
     seuilSemestre: num(r.seuilSemestre, d.seuilSemestre, 0, 20),
     compensation: { active: bool(comp.active, d.compensation.active), planchUE: num(comp.planchUE, d.compensation.planchUE, 0, 20) },
@@ -191,4 +204,32 @@ export function texteVersCodesJury(texte: string): { codes: CodeJury[]; erreurs:
     });
   if (!codes.length && !erreurs.length) erreurs.push("Au moins un code de décision est nécessaire.");
   return { codes, erreurs };
+}
+
+/** Texte « id | libellé | CATÉGORIE | pièce ou sans pièce », une ligne par motif, pour le formulaire de paramétrage. */
+export function motifsVersTexte(motifs: MotifJustificatif[]): string {
+  return motifs.map((m) => `${m.id} | ${m.label} | ${m.category} | ${m.pieceRequise ? "pièce" : "sans pièce"}`).join("\n");
+}
+
+export function texteVersMotifs(texte: string): { motifs: MotifJustificatif[]; erreurs: string[] } {
+  const motifs: MotifJustificatif[] = [];
+  const erreurs: string[] = [];
+  const vus = new Set<string>();
+  texte
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .forEach((ligne, i) => {
+      const [id = "", label = "", categorie = "", piece = ""] = ligne.split("|").map((p) => p.trim());
+      const cat = categorie.toUpperCase();
+      if (!/^[a-z0-9-]{1,30}$/.test(id)) return void erreurs.push(`Ligne ${i + 1} : identifiant invalide (minuscules, chiffres, tirets).`);
+      if (!label) return void erreurs.push(`Ligne ${i + 1} : libellé manquant.`);
+      if (!CATEGORIES_JUSTIFICATIF.includes(cat as CategorieJustificatif))
+        return void erreurs.push(`Ligne ${i + 1} : catégorie inconnue « ${categorie} » (valeurs : ${CATEGORIES_JUSTIFICATIF.join(", ")}).`);
+      if (vus.has(id)) return void erreurs.push(`Ligne ${i + 1} : identifiant ${id} en double.`);
+      vus.add(id);
+      motifs.push({ id, label, category: cat as CategorieJustificatif, pieceRequise: !piece.toLowerCase().startsWith("sans") });
+    });
+  if (!motifs.length && !erreurs.length) erreurs.push("Au moins un motif est nécessaire.");
+  return { motifs, erreurs };
 }

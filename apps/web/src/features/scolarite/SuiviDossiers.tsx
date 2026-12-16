@@ -11,6 +11,7 @@ interface Dossier {
   suivi: string;
   depot: string;
   etat: "EN_ATTENTE" | "COMPLEMENT" | "DECIDE";
+  decision: "ACCEPTEE" | "REFUSEE" | null;
   aPiece: boolean;
   pieceNom: string;
   complement: string;
@@ -24,7 +25,7 @@ function Complement({ dossier }: { dossier: Dossier }) {
   const champ = useRef<HTMLInputElement>(null);
   return (
     <form action={action} className="flex flex-col gap-2">
-      <input type="hidden" name="dossierId" value={dossier.id} />
+      <input type="hidden" name="justificationId" value={dossier.id} />
       <input type="hidden" name="pieceNom" value={piece?.nom ?? ""} />
       <input type="hidden" name="pieceTaille" value={piece?.taille ?? ""} />
       <input type="hidden" name="pieceType" value={piece?.type ?? ""} />
@@ -92,7 +93,7 @@ export function SuiviDossiers({ dossiers }: { dossiers: Dossier[] }) {
             <div className="flex flex-wrap items-center gap-3">
               <span className="font-medium">Dossier {d.suivi}</span>
               <span className="text-fg-muted">déposé le {d.depot}</span>
-              {d.etat === "DECIDE" ? <StatusBadge tone="neutral">Décision rendue</StatusBadge> : d.etat === "COMPLEMENT" ? <StatusBadge tone="warning">Pièce complémentaire demandée</StatusBadge> : <StatusBadge tone="info">En cours de traitement</StatusBadge>}
+              {d.etat === "DECIDE" ? <StatusBadge tone={d.decision === "ACCEPTEE" ? "success" : "danger"}>{d.decision === "ACCEPTEE" ? "Justificatif accepté" : "Justificatif refusé"}</StatusBadge> : d.etat === "COMPLEMENT" ? <StatusBadge tone="warning">Pièce complémentaire demandée</StatusBadge> : <StatusBadge tone="info">En cours de traitement</StatusBadge>}
             </div>
             {d.etat === "COMPLEMENT" ? <Complement dossier={d} /> : null}
             {d.aPiece ? <Suppression dossier={d} /> : <p className="text-fg-muted">Aucune pièce conservée pour ce dossier.</p>}

@@ -3,11 +3,11 @@ import { FileX2 } from "lucide-react";
 import { Suspense } from "react";
 import { assertModuleEnabled } from "@/modules/guard";
 import { getContext, inTenant } from "@/server/context";
-import { Card, EmptyState, LinkButton, PageHeader, StatusBadge, type DataColumn } from "@/ui";
+import { Card, EmptyState, Link, LinkButton, PageHeader, StatusBadge, type DataColumn } from "@/ui";
 import { lireRegles } from "@/features/scolarite/data";
 import { formaterNombre } from "@/features/scolarite/libelles";
 import * as droits from "@/features/scolarite/permissions";
-import { absencesEtudiant, absencesGroupe, mesDossiers, type LigneAbsence, type LigneGroupe } from "@/features/scolarite/queries";
+import { absencesEtudiant, absencesGroupe, mesJustificatifs, type LigneAbsence, type LigneGroupe } from "@/features/scolarite/queries";
 import { Tableau } from "@/features/scolarite/Tableau";
 import { AccesRefuse, BadgeAbsence, ChargementPage, Chiffre, Glossaire, PageShell, SousNav, fil } from "@/features/scolarite/ui-parts";
 import { SuiviDossiers } from "@/features/scolarite/SuiviDossiers";
@@ -82,11 +82,11 @@ async function MesAbsences() {
   const ctx = await getContext();
   const { regles, a, dossiers } = await inTenant(ctx, async (tx) => {
     const regles = await lireRegles(tx, ctx.organizationId);
-    return { regles, a: await absencesEtudiant(tx, ctx, ctx.userId, regles), dossiers: await mesDossiers(tx, ctx) };
+    return { regles, a: await absencesEtudiant(tx, ctx, ctx.userId, regles), dossiers: await mesJustificatifs(tx, ctx) };
   });
   const colonnes: DataColumn<LigneAbsence>[] = [
     { id: "date", header: "Date", isRowHeader: true, cell: (l) => <><span className="font-medium">{l.date}</span><span className="block text-sm text-fg-subtle">{l.horaire}</span></> },
-    { id: "matiere", header: "Matière", cell: (l) => l.matiere },
+    { id: "matiere", header: "Matière", cell: (l) => (l.seanceId ? <Link href={`/cours/seance/${l.seanceId}`}>{l.matiere}<span className="sr-only"> : ouvrir la séance du {l.date}</span></Link> : l.matiere) },
     { id: "duree", header: "Durée", align: "end", cell: (l) => (l.type === "RETARD" ? `Retard de ${l.minutes} min` : `${formaterNombre(l.heures, 1)} h`) },
     { id: "statut", header: "Statut", cell: (l) => <div className="flex flex-col items-start gap-1"><BadgeAbsence statut={l.statut} />{l.complement ? <span className="text-sm text-fg-muted">Attendu : {l.complement}</span> : null}</div> },
     { id: "motif", header: "Décision", cell: (l) => l.motif || "—" },

@@ -3,7 +3,7 @@ import { CalendarX2 } from "lucide-react";
 import { Suspense } from "react";
 import { assertModuleEnabled } from "@/modules/guard";
 import { getContext, inTenant } from "@/server/context";
-import { EmptyState, PageHeader, StatusBadge, type DataColumn } from "@/ui";
+import { EmptyState, Link, PageHeader, StatusBadge, type DataColumn } from "@/ui";
 import * as droits from "@/features/scolarite/permissions";
 import { calendrierExamens, type EpreuveAffichee } from "@/features/scolarite/queries";
 import { Tableau } from "@/features/scolarite/Tableau";
@@ -27,19 +27,36 @@ async function Contenu() {
   const { lignes, conflits } = await inTenant(ctx, (tx) => calendrierExamens(tx, ctx, voirNoms));
   const colonnes: DataColumn<EpreuveAffichee>[] = [
     { id: "q", header: "Date", isRowHeader: true, cell: (e) => <span className="font-medium">{e.quand}</span> },
-    { id: "t", header: "Épreuve", cell: (e) => <>{e.titre}<span className="block text-sm text-fg-subtle">{e.matiere}</span></> },
+    {
+      id: "t",
+      header: "Épreuve",
+      cell: (e) => (
+        <>
+          {e.seanceId ? <Link href={`/cours/seance/${e.seanceId}`}>{e.titre}</Link> : e.titre}
+          <span className="block text-sm text-fg-subtle">
+            <Link href={`/previsionnel/matieres/${e.matiereId}`}>{e.matiere}</Link>
+          </span>
+        </>
+      ),
+    },
     { id: "g", header: "Groupes", cell: (e) => e.groupes },
-    { id: "s", header: "Salle", cell: (e) => e.salle },
+    { id: "s", header: "Salle", cell: (e) => (e.salleId ? <Link href={`/salles/${e.salleId}`}>{e.salle}</Link> : e.salle) },
     { id: "d", header: "Durée", cell: (e) => e.duree },
     {
       id: "tt",
-      header: "Tiers-temps",
+      header: "Aménagements",
       cell: (e) =>
-        e.tiersTemps ? (
-          <span className="flex flex-col items-start gap-1">
-            <StatusBadge tone="info">{e.tiersTemps} étudiant{e.tiersTemps > 1 ? "s" : ""} en tiers-temps</StatusBadge>
-            {e.tiersTempsNoms.length ? <span className="text-sm text-fg-muted">{e.tiersTempsNoms.join(", ")}</span> : null}
-          </span>
+        e.amenagements.length ? (
+          <ul className="flex flex-col gap-1.5">
+            {e.amenagements.map((a) => (
+              <li key={a.kind} className="flex flex-col items-start gap-0.5">
+                <StatusBadge tone="info">
+                  {a.libelle} : {a.nombre} étudiant{a.nombre > 1 ? "s" : ""}
+                </StatusBadge>
+                {a.noms.length ? <span className="text-sm text-fg-muted">{a.noms.join(", ")}</span> : null}
+              </li>
+            ))}
+          </ul>
         ) : (
           "Aucun"
         ),
@@ -64,7 +81,7 @@ async function Contenu() {
         <p className="text-fg-muted">Aucun conflit détecté entre les épreuves listées.</p>
       )}
       <Tableau label="Épreuves" columns={colonnes} rows={lignes} emptyState={<EmptyState icon={CalendarX2} title="Aucune épreuve planifiée" description="Les évaluations datées et les séances d’évaluation apparaîtront ici." headingLevel={2} />} />
-      <p className="text-fg-muted">La planification des salles et des surveillants se fait dans l’emploi du temps et le module Salles ; la durée d’un tiers-temps est majorée d’un tiers.</p>
+      <p className="text-fg-muted">La planification des salles et des surveillants se fait dans l’emploi du temps et le module Salles ; la durée d’un tiers-temps est majorée selon le ratio de l’aménagement (un tiers par défaut).</p>
       <Glossaire />
     </PageShell>
   );

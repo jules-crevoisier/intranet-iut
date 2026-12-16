@@ -33,7 +33,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
         return (
           <>
             <PrevHeader title={`Service de ${service.name}`} description={`${service.statusLabel}, trigramme ${service.code}.`} crumbs={[{ label: "Services", href: "/previsionnel/services" }, { label: service.name, href: `/previsionnel/services/${id}` }]} />
-            <ServiceView service={service} coefficients={settings.hetd.coefficients} />
+            <ServiceView service={service} coefficients={settings.hetd.coefficients} canAdjust={can.adjustReductions(ctx.dbRole)} />
           </>
         );
       }, "Service d’un enseignant")}

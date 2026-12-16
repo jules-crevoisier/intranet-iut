@@ -9,6 +9,8 @@ import { buildTree, descendantIds, flattenTree, moveToParent, moveWithinParent, 
 
 interface Item extends TreePage {
   published: boolean;
+  /** Publiée mais pas encore visible (publication programmée). */
+  scheduled?: boolean;
 }
 
 const ROOT = "__racine__";
@@ -117,7 +119,7 @@ export function TocOrganizer({ spaceId, pages }: { spaceId: string; pages: Item[
               <li key={n.id} className="flex items-center justify-between gap-2 py-1.5 pr-2" style={{ paddingLeft: `${0.75 + n.depth * 1.25}rem` }}>
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2">
                   <span className="break-words">{n.title}</span>
-                  {!n.published ? <StatusBadge tone="neutral">Brouillon</StatusBadge> : null}
+                  {!n.published ? <StatusBadge tone="neutral">Brouillon</StatusBadge> : n.scheduled ? <StatusBadge tone="info">Programmée</StatusBadge> : null}
                 </span>
                 <span className="flex shrink-0">
                   <IconButton id={`mv-${n.id}-up`} label={`Monter « ${n.title} »`} icon={<ArrowUp aria-hidden />} onPress={() => step(n.id, "up")} />

@@ -1,5 +1,6 @@
 "use client";
 
+import NextLink from "next/link";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button, ConfirmDialog, Select, TextArea, TextField } from "@/ui";
@@ -27,6 +28,7 @@ export function NeedsEditor({ course }: { course: CourseDetail }) {
       {!editable ? <p className="text-fg-muted">{course.perms.reason ?? "Vous ne pouvez pas modifier les besoins et souhaits de cette matière."}</p> : null}
       <Requirements course={course} editable={editable} />
       <Wishes course={course} editable={editable} />
+      <UpcomingSessions course={course} />
     </div>
   );
 }
@@ -140,6 +142,40 @@ function Wishes({ course, editable }: { course: CourseDetail; editable: boolean 
         </form>
       ) : null}
       <ConfirmDialog isOpen={!!del} onOpenChange={(o) => !o && setDel(null)} title="Supprimer ce souhait ?" description="Il ne sera plus pris en compte pour le placement." confirmLabel="Supprimer" onConfirm={() => del && run(() => deletePlacementWish(course.id, del))} />
+    </section>
+  );
+}
+
+/** Prochaines séances publiées : liens vers la séance, sa salle et le matériel à emprunter (liens harmonisés entre modules). */
+function UpcomingSessions({ course }: { course: CourseDetail }) {
+  const fmt = (iso: string) => new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).format(new Date(iso));
+  return (
+    <section aria-labelledby="seances" className="flex flex-col gap-3">
+      <h3 id="seances" className="text-lg font-semibold">Prochaines séances</h3>
+      {course.upcomingSessions.length === 0 ? (
+        <p className="text-fg-muted">Aucune séance publiée à venir pour cette matière.</p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {course.upcomingSessions.map((x) => (
+            <li key={x.id} className="flex flex-col gap-1 rounded-lg border border-border bg-surface p-3">
+              <span className="flex flex-wrap items-center gap-x-3">
+                <NextLink href={`/cours/seance/${x.id}`} className="font-medium text-accent underline underline-offset-[3px]">{SESSION_KIND_LABEL[x.kind] ?? x.kind}, {fmt(x.startsAt)}</NextLink>
+                {x.room ? <NextLink href={`/salles/${x.room.id}`} className="text-accent underline underline-offset-[3px]">Salle {x.room.label}</NextLink> : <span className="text-fg-muted">Salle non attribuée</span>}
+              </span>
+              {x.needs.length ? (
+                <ul className="flex flex-wrap gap-x-4 text-sm">
+                  {x.needs.map((n) => (
+                    <li key={n.id}>
+                      <NextLink href={`/materiel/emprunter?besoin=${n.id}`} className="text-accent underline underline-offset-[3px]">Emprunter : {n.category}</NextLink>
+                      <span className="text-fg-muted"> (à réserver avant le {new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeZone: "Europe/Paris" }).format(new Date(n.deadline))})</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

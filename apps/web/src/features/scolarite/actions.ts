@@ -11,24 +11,15 @@ import {
   auditer,
   calculerPourEtudiant,
   chargerSemestre,
-  cleAppel,
-  cleDossier,
-  cleJury,
-  cleRattrapage,
-  CLE_REGLES,
-  ecrireReglage,
+  ecrireRegles,
   etudiantsEvaluation,
-  lireDossiers,
   lireRegles,
-  lireReglage,
+  lireVerrouJury,
   peutGererMatiere,
-  supprimerReglage,
-  type DossierJustificatif,
 } from "./data";
-import { rattrapageRecevable } from "./examens";
-import { formaterDate } from "./libelles";
+import { dateParis, rattrapageRecevable } from "./examens";
 import * as droits from "./permissions";
-import { normaliserRegles, texteVersCodesJury, type ReglesScolarite } from "./regles";
+import { normaliserRegles, texteVersCodesJury, texteVersMotifs, type ReglesScolarite } from "./regles";
 
 export interface ResultatAction {
   ok: boolean;
@@ -65,7 +56,7 @@ async function notifier(
   });
 }
 
-/* ================================================================== Justificatifs */
+/* ================================================================== Justificatifs (modèle Justification) */
 
 const MOTIFS_DECISION = [
   "Justificatif recevable",
@@ -104,10 +95,7 @@ export async function deposerJustificatif(_prev: ResultatAction | null, fd: Form
       const e = erreurPiece(nom, taille, type);
       if (e) return ko(e, { piece: e });
     }
-    const absences = await tx.absence.findMany({
-      where: { organizationId: ctx.organizationId, studentId, id: { in: absenceIds } },
-      include: { justification: { select: { id: true, status: true } } },
-    });
+    const absences = await tx.absence.findMany({ where: { organizationId: ctx.organizationId, studentId, id: { in: absenceIds } } });
     if (absences.length !== absenceIds.length) return ko("Une absence sélectionnée n’existe pas ou n’est pas la vôtre.");
     const deja = absences.filter((a) => a.status === "JUSTIFIEE" || a.status === "EN_ATTENTE");
     if (deja.length) return ko("Une absence sélectionnée est déjà justifiée ou en cours de traitement.", { absenceIds: "Retirez les absences déjà traitées." });
@@ -117,64 +105,63 @@ export async function deposerJustificatif(_prev: ResultatAction | null, fd: Form
       return ko(`Le délai de dépôt de ${regles.absences.delaiDepotJours} jours est dépassé.`, { absenceIds: "Délai dépassé pour au moins une absence." });
     if (tardif && !commentaire) return ko("Dépôt tardif : expliquez le retard dans le commentaire.", { commentaire: "Obligatoire pour un dépôt tardif." });
 
-    const dossierId = randomUUID();
-    const dossier: DossierJustificatif = {
-      dossierId,
-      studentId,
-      absenceIds,
-      motifId,
-      motifLabel: motif.label,
-      commentaire,
-      piece: nom ? { cle: cleStockage(ctx.organizationId, dossierId, nom), nom, taille, type } : null,
-      depotLe: maintenant.toISOString(),
-      tardif,
-      etat: "EN_ATTENTE",
-      supprimerLe: null,
-    };
-    for (const a of absences) {
-      await tx.justification.upsert({
-        where: { absenceId: a.id },
-        create: { organizationId: ctx.organizationId, absenceId: a.id, studentId, status: "EN_ATTENTE", documentReceived: !!nom },
-        update: { status: "EN_ATTENTE", documentReceived: !!nom, decidedById: null, decidedAt: null, decisionNote: null },
-      });
-      await tx.absence.update({ where: { id: a.id }, data: { status: "EN_ATTENTE" } });
-    }
-    await ecrireReglage(tx, ctx.organizationId, cleDossier(dossierId), dossier);
+    const id = randomUUID();
+    await tx.justification.create({
+      data: {
+        id,
+        organizationId: ctx.organizationId,
+        studentId,
+        status: "EN_ATTENTE",
+        reasonCode: motif.id,
+        reasonLabel: motif.label,
+        category: motif.category,
+        comment: commentaire || null,
+        late: tardif,
+        ...(nom ? { documentKey: cleStockage(ctx.organizationId, id, nom), documentName: nom, documentMime: type, documentSize: taille } : {}),
+      },
+    });
+    // Un justificatif peut couvrir plusieurs absences : le lien est porté par chaque absence.
+    await tx.absence.updateMany({ where: { organizationId: ctx.organizationId, id: { in: absenceIds } }, data: { status: "EN_ATTENTE", justificationId: id } });
     // Le motif n'est pas écrit au journal : il peut révéler une donnée de santé.
-    await auditer(tx, ctx, "justificatif.deposer", "Justificatif", dossierId, { absences: absences.length, pieceJointe: !!nom, tardif });
+    await auditer(tx, ctx, "justificatif.deposer", "Justification", id, { absences: absences.length, pieceJointe: !!nom, tardif });
     revalidatePath("/scolarite/absences");
     revalidatePath("/scolarite/justificatifs");
-    return ok(`Justificatif envoyé. Numéro de suivi : ${dossierId.slice(0, 8).toUpperCase()}.`);
+    return ok(`Justificatif envoyé. Numéro de suivi : ${id.slice(0, 8).toUpperCase()}.`);
   });
 }
 
 export async function completerJustificatif(_prev: ResultatAction | null, fd: FormData): Promise<ResultatAction> {
   const ctx = await getContext();
   if (!droits.estEtudiant(ctx.dbRole)) return refus();
-  const dossierId = texte(fd, "dossierId");
+  const justificationId = texte(fd, "justificationId");
   const nom = texte(fd, "pieceNom");
   const taille = Number(texte(fd, "pieceTaille") || 0);
   const type = texte(fd, "pieceType");
   const e = nom ? erreurPiece(nom, taille, type) : "Joignez la pièce complémentaire.";
   if (e) return ko(e, { piece: e });
   return inTenant(ctx, async (tx) => {
-    const d = (await lireReglage(tx, ctx.organizationId, cleDossier(dossierId))) as DossierJustificatif | null;
-    if (!d || d.studentId !== ctx.userId || d.etat !== "COMPLEMENT") return ko("Aucune pièce complémentaire n’est attendue pour ce dossier.");
-    const maj: DossierJustificatif = {
-      ...d,
-      etat: "EN_ATTENTE",
-      complementDemande: undefined,
-      piece: { cle: cleStockage(ctx.organizationId, d.dossierId, nom), nom, taille, type },
-    };
-    await ecrireReglage(tx, ctx.organizationId, cleDossier(dossierId), maj);
-    await auditer(tx, ctx, "justificatif.completer", "Justificatif", dossierId);
+    const j = await tx.justification.findFirst({ where: { id: justificationId, organizationId: ctx.organizationId, studentId: ctx.userId, status: "COMPLEMENT_DEMANDE" } });
+    if (!j) return ko("Aucune pièce complémentaire n’est attendue pour ce justificatif.");
+    await tx.justification.update({
+      where: { id: j.id },
+      data: {
+        status: "EN_ATTENTE",
+        complementRequest: null,
+        documentKey: cleStockage(ctx.organizationId, j.id, nom),
+        documentName: nom,
+        documentMime: type,
+        documentSize: taille,
+        documentDeletedAt: null,
+      },
+    });
+    await auditer(tx, ctx, "justificatif.completer", "Justification", j.id);
     revalidatePath("/scolarite/absences");
     revalidatePath("/scolarite/justificatifs");
     return ok("Pièce complémentaire envoyée.");
   });
 }
 
-/** Décision sur un ou plusieurs dossiers (la décision en série est réservée aux dossiers sans pièce). */
+/** Décision sur un ou plusieurs justificatifs (la décision en série est réservée à ceux sans pièce). */
 export async function instruireJustificatif(_prev: ResultatAction | null, fd: FormData): Promise<ResultatAction> {
   const ctx = await getContext();
   if (!droits.peutInstruireJustificatif(ctx.dbRole)) return refus();
@@ -182,7 +169,7 @@ export async function instruireJustificatif(_prev: ResultatAction | null, fd: Fo
   const decision = texte(fd, "decision");
   const motifGenerique = texte(fd, "motifGenerique");
   const complement = texte(fd, "complement");
-  if (!ids.length) return ko("Sélectionnez au moins un dossier.");
+  if (!ids.length) return ko("Sélectionnez au moins un justificatif.");
   if (!["ACCEPTEE", "REFUSEE", "COMPLEMENT"].includes(decision)) return ko("Décision inconnue.");
   if (decision === "REFUSEE" && !MOTIFS_DECISION.includes(motifGenerique))
     return ko("Choisissez le motif de refus.", { motifGenerique: "Obligatoire pour un refus." });
@@ -193,29 +180,49 @@ export async function instruireJustificatif(_prev: ResultatAction | null, fd: Fo
     const regles = await lireRegles(tx, ctx.organizationId);
     const maintenant = new Date();
     let traites = 0;
+    let notesMajorees = 0;
     for (const id of ids) {
-      const d = (await lireReglage(tx, ctx.organizationId, cleDossier(id))) as DossierJustificatif | null;
-      if (!d || d.etat === "DECIDE") continue;
-      if (ids.length > 1 && d.piece) continue; // décision en série : jamais sur un dossier avec pièce
-      const note = decision === "ACCEPTEE" ? "Justificatif recevable" : motifGenerique;
+      const j = await tx.justification.findFirst({
+        where: { id, organizationId: ctx.organizationId, status: { in: ["EN_ATTENTE", "COMPLEMENT_DEMANDE"] } },
+        include: { absences: { select: { id: true, startsAt: true, endsAt: true } } },
+      });
+      if (!j) continue;
+      if (ids.length > 1 && j.documentKey) continue; // décision en série : jamais sur un justificatif avec pièce
       if (decision === "COMPLEMENT") {
-        await ecrireReglage(tx, ctx.organizationId, cleDossier(id), { ...d, etat: "COMPLEMENT", complementDemande: complement } satisfies DossierJustificatif);
+        await tx.justification.update({ where: { id }, data: { status: "COMPLEMENT_DEMANDE", complementRequest: complement } });
       } else {
-        const supprimerLe = new Date(maintenant.getTime() + regles.absences.conservationPieceJours * 86_400_000).toISOString();
-        await ecrireReglage(tx, ctx.organizationId, cleDossier(id), { ...d, etat: "DECIDE", supprimerLe } satisfies DossierJustificatif);
-        await tx.justification.updateMany({
-          where: { organizationId: ctx.organizationId, absenceId: { in: d.absenceIds } },
-          data: { status: decision === "ACCEPTEE" ? "ACCEPTEE" : "REFUSEE", decidedById: ctx.userId, decidedAt: maintenant, decisionNote: note },
+        const acceptee = decision === "ACCEPTEE";
+        await tx.justification.update({
+          where: { id },
+          data: {
+            status: acceptee ? "ACCEPTEE" : "REFUSEE",
+            decidedById: ctx.userId,
+            decidedAt: maintenant,
+            decisionNote: acceptee ? "Justificatif recevable" : motifGenerique,
+            complementRequest: null,
+            // La pièce est supprimée à l'échéance de conservation (tâche planifiée ou bouton de purge).
+            documentDeleteAt: j.documentKey ? new Date(maintenant.getTime() + regles.absences.conservationPieceJours * 86_400_000) : null,
+          },
         });
         await tx.absence.updateMany({
-          where: { organizationId: ctx.organizationId, id: { in: d.absenceIds } },
-          data: { status: decision === "ACCEPTEE" ? "JUSTIFIEE" : "NON_JUSTIFIEE" },
+          where: { organizationId: ctx.organizationId, justificationId: id },
+          data: { status: acceptee ? "JUSTIFIEE" : "NON_JUSTIFIEE" },
         });
+        if (acceptee) {
+          // Une évaluation manquée un jour d'absence justifiée passe de « Absent » à « Absence justifiée ».
+          for (const jour of new Set(j.absences.map((a) => a.startsAt.toISOString().slice(0, 10)))) {
+            const r = await tx.grade.updateMany({
+              where: { organizationId: ctx.organizationId, studentId: j.studentId, status: "ABSENT", evaluation: { date: new Date(`${jour}T00:00:00Z`) } },
+              data: { status: "ABSENT_JUSTIFIE" },
+            });
+            notesMajorees += r.count;
+          }
+        }
       }
       await notifier(
         tx,
         ctx,
-        [d.studentId],
+        [j.studentId],
         "ABSENCE",
         decision === "COMPLEMENT" ? "Pièce complémentaire demandée" : "Justificatif traité",
         decision === "ACCEPTEE"
@@ -225,16 +232,18 @@ export async function instruireJustificatif(_prev: ResultatAction | null, fd: Fo
             : "Le secrétariat attend une pièce complémentaire.",
         "/scolarite/absences",
       );
-      await auditer(tx, ctx, `justificatif.${decision.toLowerCase()}`, "Justificatif", id, {
+      await auditer(tx, ctx, `justificatif.${decision.toLowerCase()}`, "Justification", id, {
         motif: decision === "REFUSEE" ? motifGenerique : undefined,
+        absences: j.absences.length,
       });
       traites++;
     }
     revalidatePath("/scolarite/justificatifs");
     revalidatePath("/scolarite/absences");
+    if (notesMajorees) revalidatePath("/scolarite/notes");
     return traites
-      ? ok(`${traites} dossier${traites > 1 ? "s" : ""} traité${traites > 1 ? "s" : ""}.`)
-      : ko("Aucun dossier à traiter (déjà décidés, ou avec pièce dans une décision en série).");
+      ? ok(`${traites} justificatif${traites > 1 ? "s" : ""} traité${traites > 1 ? "s" : ""}.${notesMajorees ? ` ${notesMajorees} note${notesMajorees > 1 ? "s" : ""} « Absent » passée${notesMajorees > 1 ? "s" : ""} en « Absence justifiée ».` : ""}`)
+      : ko("Aucun justificatif à traiter (déjà décidés, ou avec pièce dans une décision en série).");
   });
 }
 
@@ -247,46 +256,64 @@ export interface PieceConsultee {
 }
 
 /** Ouverture de la pièce dans la visionneuse : journalisée, réservée au secrétariat et à l'étudiant concerné. */
-export async function consulterPiece(dossierId: string): Promise<PieceConsultee> {
+export async function consulterPiece(justificationId: string): Promise<PieceConsultee> {
   const ctx = await getContext();
   return inTenant(ctx, async (tx) => {
-    const d = (await lireReglage(tx, ctx.organizationId, cleDossier(String(dossierId)))) as DossierJustificatif | null;
-    if (!d) return { ok: false, message: "Pièce supprimée ; la décision est conservée." };
-    const autorise = droits.peutVoirPiece(ctx.dbRole) || (droits.estEtudiant(ctx.dbRole) && d.studentId === ctx.userId);
+    const j = await tx.justification.findFirst({ where: { id: String(justificationId), organizationId: ctx.organizationId } });
+    if (!j) return { ok: false, message: "Justificatif introuvable." };
+    const autorise = droits.peutVoirPiece(ctx.dbRole) || (droits.estEtudiant(ctx.dbRole) && j.studentId === ctx.userId);
     if (!autorise) return { ok: false, message: "Accès refusé : seuls l’étudiant concerné et le secrétariat voient la pièce." };
-    if (!d.piece) return { ok: false, message: "Aucune pièce n’a été jointe à ce dossier." };
-    await auditer(tx, ctx, "justificatif.piece.consulter", "Justificatif", d.dossierId);
-    return { ok: true, message: "Pièce ouverte.", piece: d.piece, motif: d.motifLabel, commentaire: d.commentaire };
+    if (j.documentDeletedAt) return { ok: false, message: "Pièce supprimée ; la décision est conservée." };
+    if (!j.documentKey) return { ok: false, message: "Aucune pièce n’a été jointe à ce justificatif." };
+    await auditer(tx, ctx, "justificatif.piece.consulter", "Justification", j.id);
+    return {
+      ok: true,
+      message: "Pièce ouverte.",
+      piece: { nom: j.documentName ?? "Pièce", taille: j.documentSize ?? 0, type: j.documentMime ?? "", cle: j.documentKey },
+      motif: j.reasonLabel ?? "",
+      commentaire: j.comment ?? "",
+    };
   });
 }
 
-export async function supprimerPiece(dossierId: string): Promise<ResultatAction> {
+export async function supprimerPiece(justificationId: string): Promise<ResultatAction> {
   const ctx = await getContext();
   return inTenant(ctx, async (tx) => {
-    const d = (await lireReglage(tx, ctx.organizationId, cleDossier(String(dossierId)))) as DossierJustificatif | null;
-    if (!d) return ko("Cette pièce est déjà supprimée.");
-    const autorise = droits.peutVoirPiece(ctx.dbRole) || (droits.estEtudiant(ctx.dbRole) && d.studentId === ctx.userId);
+    const j = await tx.justification.findFirst({ where: { id: String(justificationId), organizationId: ctx.organizationId } });
+    if (!j || !j.documentKey) return ko("Cette pièce est déjà supprimée.");
+    const autorise = droits.peutVoirPiece(ctx.dbRole) || (droits.estEtudiant(ctx.dbRole) && j.studentId === ctx.userId);
     if (!autorise) return refus();
-    await retirerDossier(tx, ctx, d, "demande");
+    await retirerPiece(tx, ctx, j.id, "demande");
     revalidatePath("/scolarite/justificatifs");
     revalidatePath("/scolarite/absences");
     return ok("Pièce supprimée. La décision est conservée.");
   });
 }
 
-async function retirerDossier(tx: TenantTx, ctx: ServerContext, d: DossierJustificatif, cause: "demande" | "echeance") {
-  await supprimerReglage(tx, ctx.organizationId, cleDossier(d.dossierId));
-  const just = await tx.justification.findMany({
-    where: { organizationId: ctx.organizationId, absenceId: { in: d.absenceIds } },
-    select: { id: true, decisionNote: true },
+/**
+ * Supprime la pièce (stockage simulé), le motif déclaré et le commentaire : il ne reste que la décision
+ * et son motif administratif générique.
+ */
+async function retirerPiece(tx: TenantTx, ctx: ServerContext, justificationId: string, cause: "demande" | "echeance") {
+  const j = await tx.justification.findFirstOrThrow({ where: { id: justificationId, organizationId: ctx.organizationId }, select: { decisionNote: true } });
+  const date = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "Europe/Paris" }).format(new Date());
+  await tx.justification.update({
+    where: { id: justificationId },
+    data: {
+      documentKey: null,
+      documentName: null,
+      documentMime: null,
+      documentSize: null,
+      documentDeleteAt: null,
+      documentDeletedAt: new Date(),
+      comment: null,
+      reasonCode: null,
+      reasonLabel: null,
+      category: "AUTRE",
+      decisionNote: `${j.decisionNote ? `${j.decisionNote}. ` : ""}Pièce supprimée le ${date}.`,
+    },
   });
-  const date = formaterDate(new Date());
-  for (const j of just)
-    await tx.justification.update({
-      where: { id: j.id },
-      data: { decisionNote: `${j.decisionNote ? `${j.decisionNote}. ` : ""}Pièce supprimée le ${date}.` },
-    });
-  await auditer(tx, ctx, "justificatif.piece.supprimer", "Justificatif", d.dossierId, { cause });
+  await auditer(tx, ctx, "justificatif.piece.supprimer", "Justification", justificationId, { cause });
 }
 
 /** Supprime les pièces dont la durée de conservation est échue (à lancer aussi par une tâche planifiée). */
@@ -294,10 +321,16 @@ export async function purgerPiecesEchues(): Promise<ResultatAction> {
   const ctx = await getContext();
   if (!droits.peutVoirPiece(ctx.dbRole)) return refus();
   return inTenant(ctx, async (tx) => {
-    const maintenant = Date.now();
-    const dossiers = await lireDossiers(tx, ctx.organizationId);
-    const echus = dossiers.filter((d) => d.etat === "DECIDE" && d.supprimerLe && new Date(d.supprimerLe).getTime() <= maintenant);
-    for (const d of echus) await retirerDossier(tx, ctx, d, "echeance");
+    const echus = await tx.justification.findMany({
+      where: {
+        organizationId: ctx.organizationId,
+        status: { in: ["ACCEPTEE", "REFUSEE"] },
+        documentKey: { not: null },
+        documentDeleteAt: { lte: new Date() },
+      },
+      select: { id: true },
+    });
+    for (const j of echus) await retirerPiece(tx, ctx, j.id, "echeance");
     revalidatePath("/scolarite/justificatifs");
     return ok(
       echus.length
@@ -307,7 +340,7 @@ export async function purgerPiecesEchues(): Promise<ResultatAction> {
   });
 }
 
-/* ================================================================== Appel */
+/* ================================================================== Appel (Absence.kind, SessionAttendance) */
 
 export interface LigneAppel {
   studentId: string;
@@ -332,8 +365,8 @@ export async function enregistrerAppel(args: { sessionId: string; lignes: LigneA
     const secretariat = droits.peutCorrigerAppelClos(ctx.dbRole);
     if (!secretariat && !seance.teachers.some((t) => t.teacherId === ctx.userId))
       return ko("Vous n’êtes pas affecté à cette séance : l’appel est refusé (sauf remplaçant déclaré).");
-    const marqueur = (await lireReglage(tx, ctx.organizationId, cleAppel(sessionId))) as { closLe: string } | null;
-    if (!appelModifiable(marqueur ? new Date(marqueur.closLe) : null, new Date(), secretariat))
+    const cloture = await tx.sessionAttendance.findFirst({ where: { organizationId: ctx.organizationId, sessionId } });
+    if (!appelModifiable(cloture?.closedAt ?? null, new Date(), secretariat))
       return ko("L’appel est clos depuis plus de 48 h : seul le secrétariat peut le corriger.");
 
     const dureeSeance = Math.round((seance.endsAt.getTime() - seance.startsAt.getTime()) / 60000);
@@ -357,24 +390,29 @@ export async function enregistrerAppel(args: { sessionId: string; lignes: LigneA
         continue;
       }
       let fin = seance.endsAt;
+      let kind: "ABSENCE" | "RETARD" = "ABSENCE";
+      let lateMinutes: number | null = null;
       if (l.statut === "RETARD") {
         const e = erreurRetard(Number(l.minutes), dureeSeance);
         if (e) return ko(e);
-        fin = new Date(seance.startsAt.getTime() + Number(l.minutes) * 60000);
+        lateMinutes = Number(l.minutes);
+        fin = new Date(seance.startsAt.getTime() + lateMinutes * 60000);
+        kind = "RETARD";
         retards++;
       } else absents++;
-      if (ex) await tx.absence.update({ where: { id: ex.id }, data: { startsAt: seance.startsAt, endsAt: fin } });
+      if (ex) await tx.absence.update({ where: { id: ex.id }, data: { startsAt: seance.startsAt, endsAt: fin, kind, lateMinutes } });
       else {
         await tx.absence.create({
-          data: { organizationId: ctx.organizationId, studentId: l.studentId, sessionId, startsAt: seance.startsAt, endsAt: fin },
+          data: { organizationId: ctx.organizationId, studentId: l.studentId, sessionId, startsAt: seance.startsAt, endsAt: fin, kind, lateMinutes },
         });
         nouvelles.push(l.studentId);
       }
     }
     if (cloturer) {
-      await ecrireReglage(tx, ctx.organizationId, cleAppel(sessionId), { closLe: marqueur?.closLe ?? new Date().toISOString(), parId: ctx.userId });
+      // La première clôture date l'appel ; une correction ultérieure (secrétariat) ne la déplace pas.
+      if (!cloture) await tx.sessionAttendance.create({ data: { organizationId: ctx.organizationId, sessionId, closedAt: new Date(), closedById: ctx.userId } });
       await notifier(tx, ctx, nouvelles, "ABSENCE", "Absence enregistrée", "Une absence a été enregistrée. Vous pouvez déposer un justificatif.", "/scolarite/absences");
-      await auditer(tx, ctx, marqueur ? "appel.corriger" : "appel.cloturer", "Session", sessionId, { absents, retards, lignes: lignes.length });
+      await auditer(tx, ctx, cloture ? "appel.corriger" : "appel.cloturer", "Session", sessionId, { absents, retards, lignes: lignes.length });
     } else await auditer(tx, ctx, "appel.enregistrer", "Session", sessionId, { absents, retards });
     revalidatePath("/scolarite/appel");
     revalidatePath(`/scolarite/appel/${sessionId}`);
@@ -432,9 +470,11 @@ export async function creerEvaluation(_prev: ResultatAction | null, fd: FormData
   });
 }
 
+const STATUTS_NOTE = ["NOTE", "ABSENT", "ABSENT_JUSTIFIE", "DISPENSE", "DEFAILLANT", "ATTENTE"] as const;
+
 export interface LigneNote {
   studentId: string;
-  statut: "NOTE" | "ABSENT" | "DISPENSE" | "DEFAILLANT" | "ATTENTE";
+  statut: (typeof STATUTS_NOTE)[number];
   valeur: string;
   commentaire: string;
 }
@@ -461,6 +501,7 @@ export async function enregistrerNotes(args: { evaluationId: string; lignes: Lig
     for (const l of lignes) {
       const e = etudiants.get(l.studentId);
       if (!e) return ko("Une ligne désigne un étudiant qui n’est pas concerné par cette évaluation.");
+      if (!STATUTS_NOTE.includes(l.statut)) return ko(`${e.nom} : statut inconnu.`);
       const err = erreurNote(l.statut, String(l.valeur ?? ""), ev.maxScore);
       if (err) return ko(`${e.nom} : ${err}`);
       const valeur = l.statut === "NOTE" ? lireNombre(String(l.valeur)) : null;
@@ -557,17 +598,7 @@ async function changerPublication(ctx: ServerContext, evaluationId: string, publ
   });
 }
 
-/* ================================================================== Rattrapages */
-
-export interface Rattrapage {
-  evaluationId: string;
-  studentId: string;
-  etat: "DEMANDE" | "ACCEPTE" | "REFUSE";
-  motif: string;
-  reponse?: string;
-  automatique?: boolean;
-  creeLe: string;
-}
+/* ================================================================== Rattrapages (MakeUpRequest) */
 
 export async function demanderRattrapage(_prev: ResultatAction | null, fd: FormData): Promise<ResultatAction> {
   const ctx = await getContext();
@@ -579,7 +610,8 @@ export async function demanderRattrapage(_prev: ResultatAction | null, fd: FormD
   return inTenant(ctx, async (tx) => {
     const ev = await tx.evaluation.findFirst({ where: { id: evaluationId, organizationId: ctx.organizationId } });
     if (!ev) return ko("Évaluation introuvable.");
-    if (await lireReglage(tx, ctx.organizationId, cleRattrapage(evaluationId, ctx.userId))) return ko("Une demande existe déjà pour cette évaluation.");
+    const existante = await tx.makeUpRequest.findFirst({ where: { organizationId: ctx.organizationId, evaluationId, studentId: ctx.userId }, select: { id: true } });
+    if (existante) return ko("Une demande existe déjà pour cette évaluation.");
     const note = await tx.grade.findUnique({ where: { evaluationId_studentId: { evaluationId, studentId: ctx.userId } } });
     let justifiee = false;
     if (ev.date) {
@@ -591,15 +623,17 @@ export async function demanderRattrapage(_prev: ResultatAction | null, fd: FormD
       }));
     }
     const r = rattrapageRecevable({ statutNote: note?.status ?? null, absenceJustifiee: justifiee });
-    const base: Rattrapage = { evaluationId, studentId: ctx.userId, etat: "DEMANDE", motif, creeLe: new Date().toISOString() };
+    const raison = motif || "Demande de rattrapage";
     if (r.refusAutomatique) {
-      await ecrireReglage(tx, ctx.organizationId, cleRattrapage(evaluationId, ctx.userId), { ...base, etat: "REFUSE", automatique: true, reponse: r.message } satisfies Rattrapage);
+      await tx.makeUpRequest.create({
+        data: { organizationId: ctx.organizationId, evaluationId, studentId: ctx.userId, status: "REFUSE", reason: raison, response: r.message, automatic: true, decidedAt: new Date() },
+      });
       await auditer(tx, ctx, "rattrapage.refus_auto", "Evaluation", evaluationId);
       revalidatePath("/scolarite/rattrapages");
       return ko(r.message);
     }
     if (!r.recevable) return ko(r.message);
-    await ecrireReglage(tx, ctx.organizationId, cleRattrapage(evaluationId, ctx.userId), base);
+    await tx.makeUpRequest.create({ data: { organizationId: ctx.organizationId, evaluationId, studentId: ctx.userId, status: "DEMANDE", reason: raison } });
     const staff = await tx.courseStaff.findMany({ where: { organizationId: ctx.organizationId, courseId: ev.courseId }, select: { teacherId: true } });
     await notifier(tx, ctx, staff.map((s) => s.teacherId), "NOTE", "Demande de rattrapage", `Une demande de rattrapage concerne « ${ev.title} ».`, "/scolarite/rattrapages");
     await auditer(tx, ctx, "rattrapage.demander", "Evaluation", evaluationId);
@@ -622,35 +656,48 @@ export async function repondreRattrapage(_prev: ResultatAction | null, fd: FormD
     if (!ev) return ko("Évaluation introuvable.");
     const g = await peutGererMatiere(tx, ctx, ev.courseId, { gestion: droits.peutGererToutesMatieres(ctx.dbRole) });
     if (!g.ok) return refus();
-    const r = (await lireReglage(tx, ctx.organizationId, cleRattrapage(evaluationId, studentId))) as Rattrapage | null;
-    if (!r || r.etat !== "DEMANDE") return ko("Aucune demande en attente.");
-    await ecrireReglage(tx, ctx.organizationId, cleRattrapage(evaluationId, studentId), { ...r, etat: decision, reponse });
+    const r = await tx.makeUpRequest.findFirst({ where: { organizationId: ctx.organizationId, evaluationId, studentId } });
+    if (!r || r.status !== "DEMANDE") return ko("Aucune demande en attente.");
+    await tx.makeUpRequest.update({ where: { id: r.id }, data: { status: decision, response: reponse || null, decidedById: ctx.userId, decidedAt: new Date() } });
     await notifier(tx, ctx, [studentId], "NOTE", "Réponse à votre demande de rattrapage", decision === "ACCEPTE" ? "Votre demande est acceptée." : "Votre demande est refusée.", "/scolarite/rattrapages");
     await auditer(tx, ctx, `rattrapage.${decision.toLowerCase()}`, "Evaluation", evaluationId, { etudiant: studentId });
     revalidatePath("/scolarite/rattrapages");
-    return ok(decision === "ACCEPTE" ? "Demande acceptée. Planifiez la date avec le secrétariat." : "Demande refusée.");
+    return ok(decision === "ACCEPTE" ? "Demande acceptée. Le secrétariat fixe maintenant la date de passation." : "Demande refusée.");
   });
 }
 
-/* ================================================================== Règles */
+/** Le secrétariat fixe la date de passation d'un rattrapage accepté (champ « quand » : AAAA-MM-JJTHH:MM, heure de Paris). */
+export async function planifierRattrapage(_prev: ResultatAction | null, fd: FormData): Promise<ResultatAction> {
+  const ctx = await getContext();
+  if (!droits.peutPlanifierRattrapage(ctx.dbRole)) return refus();
+  const makeUpId = texte(fd, "makeUpId");
+  const quand = dateParis(texte(fd, "quand"));
+  if (!quand) return ko("Choisissez la date et l’heure de passation.", { quand: "Obligatoire." });
+  return inTenant(ctx, async (tx) => {
+    const r = await tx.makeUpRequest.findFirst({ where: { id: makeUpId, organizationId: ctx.organizationId }, include: { evaluation: { select: { title: true } } } });
+    if (!r) return ko("Demande introuvable.");
+    if (r.status !== "ACCEPTE") return ko("Seul un rattrapage accepté peut être planifié.");
+    await tx.makeUpRequest.update({ where: { id: r.id }, data: { scheduledAt: quand } });
+    await notifier(tx, ctx, [r.studentId], "NOTE", "Date de rattrapage fixée", `La date de passation du rattrapage de « ${r.evaluation.title} » est fixée. Consultez Rattrapages.`, "/scolarite/rattrapages");
+    await auditer(tx, ctx, "rattrapage.planifier", "MakeUpRequest", r.id, { quand: quand.toISOString() });
+    revalidatePath("/scolarite/rattrapages");
+    return ok("Date de passation enregistrée. L’étudiant est prévenu.");
+  });
+}
+
+/* ================================================================== Règles (versionnées : OrganizationSetting + SettingRevision) */
 
 export async function enregistrerRegles(_prev: ResultatAction | null, fd: FormData): Promise<ResultatAction> {
   const ctx = await getContext();
   if (!droits.peutParametrer(ctx.dbRole)) return refus();
   const n = (k: string) => texte(fd, k).replace(",", ".");
   const { codes, erreurs: errCodes } = texteVersCodesJury(texte(fd, "codesJury"));
-  const motifs = texte(fd, "motifs")
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .map((l) => {
-      const [id = "", label = "", piece = ""] = l.split("|").map((p) => p.trim());
-      return { id, label, pieceRequise: !piece.toLowerCase().startsWith("sans") };
-    });
+  const { motifs, erreurs: errMotifs } = texteVersMotifs(texte(fd, "motifs"));
+  const note = texte(fd, "note");
   const erreurs: Record<string, string> = {};
   if (errCodes.length) erreurs.codesJury = errCodes.join(" ");
-  if (!motifs.length || motifs.some((m) => !/^[a-z0-9-]{1,30}$/.test(m.id) || !m.label))
-    erreurs.motifs = "Une ligne par motif : identifiant (minuscules, chiffres, tirets) | libellé | pièce ou sans pièce.";
+  if (errMotifs.length) erreurs.motifs = errMotifs.join(" ");
+  if (note.length > 300) erreurs.note = "300 caractères au plus.";
   for (const k of ["seuilUE", "seuilSemestre", "planchUE", "bonificationPlafond"]) {
     const v = Number(n(k));
     if (n(k) === "" || !Number.isFinite(v) || v < 0 || v > 20) erreurs[k] = "Valeur entre 0 et 20.";
@@ -664,34 +711,35 @@ export async function enregistrerRegles(_prev: ResultatAction | null, fd: FormDa
 
   return inTenant(ctx, async (tx) => {
     const actuelle = await lireRegles(tx, ctx.organizationId);
-    const prochaine: ReglesScolarite = normaliserRegles({
-      version: actuelle.version + 1,
-      seuilUE: Number(n("seuilUE")),
-      seuilSemestre: Number(n("seuilSemestre")),
-      compensation: { active: texte(fd, "compensation") === "on", planchUE: Number(n("planchUE")) },
-      absenceEvaluation: texte(fd, "absenceEvaluation") === "ignorer" ? "ignorer" : "zero",
-      bonificationPlafond: Number(n("bonificationPlafond")),
-      absences: {
-        seuilHeures: Number(n("seuilHeures")),
-        delaiDepotJours: Number(n("delaiDepotJours")),
-        retardEquivalentAbsenceMin: Number(n("retardEquivalentAbsenceMin")),
-        conservationPieceJours: Number(n("conservationPieceJours")),
-        depotTardifAccepte: texte(fd, "depotTardifAccepte") === "on",
+    const prochaine: ReglesScolarite = normaliserRegles(
+      {
+        seuilUE: Number(n("seuilUE")),
+        seuilSemestre: Number(n("seuilSemestre")),
+        compensation: { active: texte(fd, "compensation") === "on", planchUE: Number(n("planchUE")) },
+        absenceEvaluation: texte(fd, "absenceEvaluation") === "ignorer" ? "ignorer" : "zero",
+        bonificationPlafond: Number(n("bonificationPlafond")),
+        absences: {
+          seuilHeures: Number(n("seuilHeures")),
+          delaiDepotJours: Number(n("delaiDepotJours")),
+          retardEquivalentAbsenceMin: Number(n("retardEquivalentAbsenceMin")),
+          conservationPieceJours: Number(n("conservationPieceJours")),
+          depotTardifAccepte: texte(fd, "depotTardifAccepte") === "on",
+        },
+        motifsJustificatif: motifs,
+        codesJury: codes,
+        modes: { absences: mode("modeAbsences"), notes: mode("modeNotes"), validation: mode("modeValidation") },
       },
-      motifsJustificatif: motifs,
-      codesJury: codes,
-      modes: { absences: mode("modeAbsences"), notes: mode("modeNotes"), validation: mode("modeValidation") },
-    });
-    // Les résultats déjà calculés restent rattachés à l'ancienne version, conservée à part.
-    await ecrireReglage(tx, ctx.organizationId, `${CLE_REGLES}:v${actuelle.version}`, actuelle);
-    await ecrireReglage(tx, ctx.organizationId, CLE_REGLES, prochaine);
-    await auditer(tx, ctx, "regles.modifier", "Regles", CLE_REGLES, { versionPrecedente: actuelle.version, version: prochaine.version });
+      actuelle.version,
+    );
+    // Les résultats déjà calculés restent rattachés à leur version : SettingRevision conserve chaque état des règles.
+    const version = await ecrireRegles(tx, ctx, prochaine, note || null);
+    await auditer(tx, ctx, "regles.modifier", "OrganizationSetting", "scolarite:regles", { versionPrecedente: actuelle.version, version });
     revalidatePath("/scolarite/regles");
-    return ok(`Règles enregistrées : version ${prochaine.version}.`);
+    return ok(`Règles enregistrées : version ${version}.`);
   });
 }
 
-/* ================================================================== Validation et jury */
+/* ================================================================== Validation et jury (JuryDecision, JuryLock) */
 
 async function calculer(tx: TenantTx, ctx: ServerContext, periodId: string, programId: string, etudiantIds?: string[]) {
   const regles = await lireRegles(tx, ctx.organizationId);
@@ -731,12 +779,6 @@ export async function recalculerSemestre(periodId: string, programId: string): P
   });
 }
 
-export interface VerrouJury {
-  verrouilleLe: string;
-  parId: string;
-  publieLe?: string;
-}
-
 export async function enregistrerDecisionJury(_prev: ResultatAction | null, fd: FormData): Promise<ResultatAction> {
   const ctx = await getContext();
   if (!droits.peutSaisirDecisionJury(ctx.dbRole)) return refus();
@@ -753,7 +795,7 @@ export async function enregistrerDecisionJury(_prev: ResultatAction | null, fd: 
     if (!donnees.etudiants.length) return ko("Cet étudiant n’est pas inscrit à ce semestre.");
     const def = regles.codesJury.find((c) => c.code === code);
     if (!def) return ko("Ce code de décision n’existe pas dans les règles.", { code: "Code inconnu." });
-    const verrou = (await lireReglage(tx, ctx.organizationId, cleJury(periodId, programId))) as VerrouJury | null;
+    const verrou = await lireVerrouJury(tx, ctx.organizationId, periodId, programId);
     if (verrou && !droits.estPresidentJury(ctx.dbRole))
       return ko("Le procès-verbal est verrouillé : seul le président du jury peut corriger une décision.");
     const r = calculerPourEtudiant(donnees, studentId, regles);
@@ -776,8 +818,10 @@ export async function enregistrerDecisionJury(_prev: ResultatAction | null, fd: 
         organizationId: ctx.organizationId,
         semesterResultId: sr.id,
         outcome: def.outcome,
+        code: def.code,
         juryDate: new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`),
-        comment: `[${def.code}]${motif ? ` ${motif}` : ""}`,
+        comment: motif || null,
+        decidedById: ctx.userId,
       },
     });
     await auditer(tx, ctx, verrou ? "jury.corriger" : "jury.decider", "JuryDecision", d.id, {
@@ -796,32 +840,51 @@ export async function enregistrerDecisionJury(_prev: ResultatAction | null, fd: 
 export async function verrouillerJury(periodId: string, programId: string): Promise<ResultatAction> {
   const ctx = await getContext();
   if (!droits.peutSaisirDecisionJury(ctx.dbRole)) return refus();
+  periodId = String(periodId);
+  programId = String(programId);
   return inTenant(ctx, async (tx) => {
-    const k = cleJury(String(periodId), String(programId));
-    if (await lireReglage(tx, ctx.organizationId, k)) return ok("Déjà verrouillé.");
-    await ecrireReglage(tx, ctx.organizationId, k, { verrouilleLe: new Date().toISOString(), parId: ctx.userId } satisfies VerrouJury);
-    await auditer(tx, ctx, "jury.verrouiller", "Period", String(periodId), { parcours: String(programId) });
+    if (await lireVerrouJury(tx, ctx.organizationId, periodId, programId)) return ok("Déjà verrouillé.");
+    const periode = await tx.period.findFirst({ where: { id: periodId, organizationId: ctx.organizationId }, select: { id: true } });
+    const parcours = await tx.program.findFirst({ where: { id: programId, organizationId: ctx.organizationId }, select: { id: true } });
+    if (!periode || !parcours) return ko("Semestre ou parcours introuvable.");
+    await tx.juryLock.create({ data: { organizationId: ctx.organizationId, periodId, programId, lockedAt: new Date(), lockedById: ctx.userId } });
+    await auditer(tx, ctx, "jury.verrouiller", "Period", periodId, { parcours: programId });
     revalidatePath("/scolarite/jury");
     return ok("Procès-verbal verrouillé. Seul le président peut maintenant corriger une décision, avec un motif.");
   });
 }
 
-export async function publierJury(periodId: string, programId: string): Promise<ResultatAction> {
+/**
+ * Publie les décisions aux étudiants : tout de suite, ou à la date du champ « quand » (AAAA-MM-JJTHH:MM, heure de Paris).
+ * Une publication programmée rend les décisions visibles à cette date ; la notification part à la publication immédiate.
+ */
+export async function publierJury(_prev: ResultatAction | null, fd: FormData): Promise<ResultatAction> {
   const ctx = await getContext();
   if (!droits.peutSaisirDecisionJury(ctx.dbRole)) return refus();
-  periodId = String(periodId);
+  const periodId = texte(fd, "periodId");
+  const programId = texte(fd, "programId");
+  const brut = texte(fd, "quand");
+  const quand = brut ? dateParis(brut) : null;
+  if (brut && !quand) return ko("Date de publication illisible.", { quand: "Date invalide." });
+  const programmee = !!quand && quand.getTime() > Date.now() + 60_000;
   return inTenant(ctx, async (tx) => {
-    const k = cleJury(periodId, String(programId));
-    const v = (await lireReglage(tx, ctx.organizationId, k)) as VerrouJury | null;
-    if (!v) return ko("Verrouillez d’abord le procès-verbal.");
-    if (v.publieLe) return ok("Résultats déjà publiés.");
-    await ecrireReglage(tx, ctx.organizationId, k, { ...v, publieLe: new Date().toISOString() });
+    const verrou = await tx.juryLock.findFirst({ where: { organizationId: ctx.organizationId, periodId, programId } });
+    if (!verrou) return ko("Verrouillez d’abord le procès-verbal.");
+    if (verrou.publishedAt) return ok("Résultats déjà publiés.");
     const concernes = await tx.semesterResult.findMany({
       where: { organizationId: ctx.organizationId, periodId, decisions: { some: {} } },
       select: { studentId: true },
     });
+    if (programmee) {
+      await tx.juryLock.update({ where: { id: verrou.id }, data: { publishAt: quand } });
+      await auditer(tx, ctx, "jury.programmer", "Period", periodId, { parcours: programId, publication: quand!.toISOString(), etudiants: concernes.length });
+      revalidatePath("/scolarite/jury");
+      revalidatePath("/scolarite/semestre");
+      return ok(`Publication programmée : les ${concernes.length} étudiants verront leur décision à partir de la date choisie.`);
+    }
+    await tx.juryLock.update({ where: { id: verrou.id }, data: { publishAt: new Date(), publishedAt: new Date() } });
     await notifier(tx, ctx, concernes.map((s) => s.studentId), "SYSTEME", "Résultats de jury publiés", "Les résultats du semestre sont disponibles dans Mon semestre.", "/scolarite/semestre");
-    await auditer(tx, ctx, "jury.publier", "Period", periodId, { parcours: String(programId), etudiants: concernes.length });
+    await auditer(tx, ctx, "jury.publier", "Period", periodId, { parcours: programId, etudiants: concernes.length });
     revalidatePath("/scolarite/jury");
     revalidatePath("/scolarite/semestre");
     return ok(`Résultats publiés pour ${concernes.length} étudiants.`);

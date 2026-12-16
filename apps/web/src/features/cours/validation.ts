@@ -1,11 +1,12 @@
 import type { PageVisibility } from "./access";
 import type { DuplicationMode } from "./duplication";
+import { parisLocalToDate } from "./format";
 
 export const TITLE_MIN = 3;
 export const TITLE_MAX = 150;
 export const CONTENT_MAX = 200_000;
 
-const visibilities: PageVisibility[] = ["ENSEIGNANTS", "INSCRITS", "ORGANISATION"];
+const visibilities: PageVisibility[] = ["ENSEIGNANTS", "INSCRITS", "ORGANISATION", "DEPARTEMENTS", "GROUPES"];
 const modes: DuplicationMode[] = ["tout", "structure", "sans-corriges"];
 
 export function isVisibility(v: unknown): v is PageVisibility {
@@ -39,4 +40,21 @@ export function sameTitle(a: string, b: string): boolean {
       .toLowerCase()
       .trim();
   return n(a) === n(b);
+}
+
+/** Visibilités dont le public est une liste de départements ou de groupes (CoursePageAudience). */
+export function needsAudience(v: PageVisibility): boolean {
+  return v === "DEPARTEMENTS" || v === "GROUPES";
+}
+
+const TWO_YEARS = 2 * 365 * 24 * 3600 * 1000;
+
+/** Date de publication programmée : « AAAA-MM-JJThh:mm » (heure de Paris) ou absente ; au plus deux ans devant. */
+export function parsePublishAt(raw: unknown, now: Date = new Date()): { ok: true; value: Date | null } | { ok: false; error: string } {
+  if (raw === null || raw === undefined || raw === "") return { ok: true, value: null };
+  if (typeof raw !== "string") return { ok: false, error: "Date de publication invalide." };
+  const d = parisLocalToDate(raw);
+  if (!d) return { ok: false, error: "Date de publication invalide." };
+  if (d.getTime() - now.getTime() > TWO_YEARS) return { ok: false, error: "La publication ne peut pas être programmée à plus de deux ans." };
+  return { ok: true, value: d };
 }

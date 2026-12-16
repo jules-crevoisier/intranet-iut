@@ -3,9 +3,10 @@
 import { Bold, Code, FileCode, Heading2, Heading3, ImagePlus, Italic, Link2, List, ListOrdered, Package, CalendarClock, Table2 } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Toolbar } from "react-aria-components";
-import { Button, LinkButton, RadioGroup, Select, TextArea, TextField } from "@/ui";
+import { Button, Checkbox, LinkButton, RadioGroup, Select, TextArea, TextField } from "@/ui";
 import { savePage } from "./actions";
 import { visibilityLabels, type PageVisibility } from "./access";
+import type { AudienceOptions } from "./queries";
 import { MarkdownView } from "./MarkdownView";
 import { checkPublishable } from "./markdown";
 
@@ -13,7 +14,18 @@ export interface EditorProps {
   spaceId: string;
   pageId: string;
   readHref: string;
-  initial: { title: string; contentMd: string; published: boolean; visibility: PageVisibility; version: number };
+  initial: {
+    title: string;
+    contentMd: string;
+    published: boolean;
+    visibility: PageVisibility;
+    version: number;
+    /** « AAAA-MM-JJThh:mm » à l'heure de Paris, ou chaîne vide. */
+    publishAt: string;
+    audienceDepartmentIds: string[];
+    audienceGroupIds: string[];
+  };
+  audienceOptions: AudienceOptions;
 }
 
 type Edit = { value: string; from: number; to: number };
@@ -51,13 +63,28 @@ const calloutOptions = [
   { id: "exemple", label: "Exemple" },
 ];
 
-export function Editor({ spaceId, pageId, readHref, initial }: EditorProps) {
+export function Editor({ spaceId, pageId, readHref, initial, audienceOptions }: EditorProps) {
   const [title, setTitle] = useState(initial.title);
   const [content, setContent] = useState(initial.contentMd);
   const [published, setPublished] = useState(initial.published);
   const [visibility, setVisibility] = useState<PageVisibility>(initial.visibility);
   const [version, setVersion] = useState(initial.version);
-  const [saved, setSaved] = useState({ title: initial.title, content: initial.contentMd, published: initial.published, visibility: initial.visibility });
+  const [publishAt, setPublishAt] = useState(initial.publishAt);
+  const [depIds, setDepIds] = useState<string[]>(initial.audienceDepartmentIds);
+  const [grpIds, setGrpIds] = useState<string[]>(initial.audienceGroupIds);
+  const snapshot = (over: Partial<{ title: string; content: string; published: boolean; visibility: PageVisibility; publishAt: string; dep: string; grp: string }> = {}) =>
+    JSON.stringify({ title, content, published, visibility, publishAt, dep: [...depIds].sort().join(), grp: [...grpIds].sort().join(), ...over });
+  const [saved, setSaved] = useState(() =>
+    JSON.stringify({
+      title: initial.title,
+      content: initial.contentMd,
+      published: initial.published,
+      visibility: initial.visibility,
+      publishAt: initial.publishAt,
+      dep: [...initial.audienceDepartmentIds].sort().join(),
+      grp: [...initial.audienceGroupIds].sort().join(),
+    }),
+  );
   const [status, setStatus] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [issues, setIssues] = useState<string[]>([]);
@@ -69,7 +96,7 @@ export function Editor({ spaceId, pageId, readHref, initial }: EditorProps) {
   const deferred = useDeferredValue(content);
   const problems = useMemo(() => checkPublishable(deferred), [deferred]);
 
-  const dirty = title !== saved.title || content !== saved.content || published !== saved.published || visibility !== saved.visibility;
+  const dirty = snapshot() !== saved;
 
   useEffect(() => {
     if (!dirty) return;
@@ -102,9 +129,20 @@ export function Editor({ spaceId, pageId, readHref, initial }: EditorProps) {
     setError(null);
     setIssues([]);
     start(async () => {
-      const res = await savePage({ spaceId, pageId, title, contentMd: content, published, visibility, expectedVersion: version });
+      const res = await savePage({
+        spaceId,
+        pageId,
+        title,
+        contentMd: content,
+        published,
+        visibility,
+        publishAt: published && publishAt ? publishAt : null,
+        audienceDepartmentIds: visibility === "DEPARTEMENTS" ? depIds : [],
+        audienceGroupIds: visibility === "GROUPES" ? grpIds : [],
+        expectedVersion: version,
+      });
       if (res.ok) {
-        setSaved({ title, content, published, visibility });
+        setSaved(snapshot());
         setVersion(res.version);
         setStatus(`Enregistré à ${new Date(res.savedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} (version ${res.version}).`);
       } else {
@@ -128,7 +166,7 @@ export function Editor({ spaceId, pageId, readHref, initial }: EditorProps) {
     { label: "Liste numérotée", icon: <ListOrdered aria-hidden />, edit: (v, a, b) => prefixLines(v, a, b, (i) => `${i + 1}. `, "élément"), message: "Liste numérotée insérée." },
     { label: "Tableau", icon: <Table2 aria-hidden />, edit: (v, a, b) => insertBlock(v, a, b, "| Colonne 1 | Colonne 2 |\n| --- | --- |\n| Valeur | Valeur |\n", 2, 9), message: "Tableau inséré." },
     { label: "Matériel à emprunter", icon: <Package aria-hidden />, edit: (v, a, b) => insertBlock(v, a, b, ":::materiel Caméra de reportage | Caméras\n", 12, 19), message: "Bloc matériel inséré : indiquez le libellé, puis la famille après la barre verticale." },
-    { label: "Lier à une séance", icon: <CalendarClock aria-hidden />, edit: (v, a, b) => insertBlock(v, a, b, ":::seance 1\n", 10, 1), message: "Lien de séance inséré : remplacez le numéro par le rang de la séance dans la progression." },
+    { label: "Repère de séance (proposition de lien)", icon: <CalendarClock aria-hidden />, edit: (v, a, b) => insertBlock(v, a, b, ":::seance 1\n", 10, 1), message: "Repère de séance inséré : il sert de proposition ; le lien se confirme sur l’écran Cours du jour de la séance." },
   ];
 
   return (
@@ -156,6 +194,38 @@ export function Editor({ spaceId, pageId, readHref, initial }: EditorProps) {
           ]}
         />
       </div>
+
+      {published ? (
+        <div className="max-w-sm">
+          <TextField
+            label="Publier à partir du (facultatif)"
+            description="Date et heure de Paris. Vide : visible dès l’enregistrement. Avant cette date, seule l’équipe voit la page."
+            type="datetime-local"
+            value={publishAt}
+            onChange={setPublishAt}
+          />
+        </div>
+      ) : null}
+
+      {visibility === "DEPARTEMENTS" || visibility === "GROUPES" ? (
+        <fieldset className="flex max-w-xl flex-col gap-2">
+          <legend className="mb-1 font-medium">{visibility === "DEPARTEMENTS" ? "Départements destinataires" : "Groupes destinataires"}</legend>
+          {(visibility === "DEPARTEMENTS" ? audienceOptions.departments : audienceOptions.groups).length === 0 ? (
+            <p className="text-fg-muted">Aucun choix disponible pour cette matière.</p>
+          ) : (
+            (visibility === "DEPARTEMENTS" ? audienceOptions.departments : audienceOptions.groups).map((o) => {
+              const ids = visibility === "DEPARTEMENTS" ? depIds : grpIds;
+              const set = visibility === "DEPARTEMENTS" ? setDepIds : setGrpIds;
+              return (
+                <Checkbox key={o.id} isSelected={ids.includes(o.id)} onChange={(on) => set(on ? [...ids, o.id] : ids.filter((i) => i !== o.id))}>
+                  {o.name}
+                </Checkbox>
+              );
+            })
+          )}
+          <p className="text-sm text-fg-muted">L’équipe de la matière voit toujours la page, quel que soit le public choisi.</p>
+        </fieldset>
+      ) : null}
 
       <div className="flex flex-col gap-2">
         <Toolbar aria-label="Mise en forme du texte" className="flex flex-wrap gap-1 rounded-lg border border-border bg-surface p-1">

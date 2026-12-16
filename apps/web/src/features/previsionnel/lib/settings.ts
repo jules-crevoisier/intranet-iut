@@ -3,7 +3,6 @@ import { DEFAULT_HETD_COEFFICIENTS, type HetdCoefficients } from "./hetd";
 /** Clés de OrganizationSetting utilisées par le module. */
 export const SETTING_HETD = "previsionnel.hetd";
 export const SETTING_CIRCUIT = "contraintes.circuit";
-export const SETTING_WORKFLOW = "previsionnel.workflow";
 
 export interface HetdSettings {
   coefficients: HetdCoefficients;
@@ -75,29 +74,6 @@ export function validateCircuitSettings(s: CircuitSettings): string[] {
   if (s.delaiResponsableJours < 1) errors.push("Le délai de réponse du responsable est d’au moins 1 jour ouvré.");
   if (s.circuit === "RESPONSABLE_PUIS_CHEF" && s.delaiChefJours < 1) errors.push("Le délai de réponse du chef est d’au moins 1 jour ouvré.");
   return errors;
-}
-
-/** Niveaux de validation d'une fiche stockés hors schéma : { [courseId]: entrée }. */
-export type WorkflowLevel = "A_VALIDER" | "VALIDEE" | "VERROUILLEE";
-
-export interface WorkflowEntry {
-  level: WorkflowLevel;
-  by?: string;
-  at?: string;
-  comment?: string;
-}
-
-export type WorkflowMap = Record<string, WorkflowEntry>;
-
-export function parseWorkflowMap(raw: unknown): WorkflowMap {
-  if (!isObj(raw)) return {};
-  const out: WorkflowMap = {};
-  for (const [k, v] of Object.entries(raw)) {
-    if (isObj(v) && (v.level === "A_VALIDER" || v.level === "VALIDEE" || v.level === "VERROUILLEE")) {
-      out[k] = { level: v.level, by: typeof v.by === "string" ? v.by : undefined, at: typeof v.at === "string" ? v.at : undefined, comment: typeof v.comment === "string" ? v.comment : undefined };
-    }
-  }
-  return out;
 }
 
 export function isObj(v: unknown): v is Record<string, unknown> {

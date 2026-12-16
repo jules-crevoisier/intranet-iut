@@ -1,48 +1,122 @@
-import { Card, StatusBadge } from "@/ui";
+import { inTenant, type ServerContext } from "@/server/context";
+import { Card, Checkbox, StatusBadge, TextArea, TextField } from "@/ui";
+import { creerConnecteur, enregistrerConnecteur, supprimerConnecteur } from "../actions";
+import { ActionConfirmee } from "../commun/ActionConfirmee";
+import { FormAction } from "../commun/FormAction";
 import { Tableau } from "../commun/Tableau";
-import { connecteurs, type Champ } from "../integrations";
+import { configVersTexte, connecteurs, libellesStatutIntegration, libellesTypeIntegration } from "../integrations";
+import { formatInstant } from "./commun";
 
-const libellesType: Record<Champ["type"], string> = { texte: "Texte", url: "Adresse", secret: "Secret chiffré", choix: "Choix", fichier: "Fichier" };
+const tonStatut = { INACTIF: "neutral", ACTIF: "success", EN_ERREUR: "danger" } as const;
 
-export async function ContenuIntegrations() {
+export async function ContenuIntegrations(ctx: ServerContext) {
+  const existants = await inTenant(ctx, (tx) =>
+    tx.integrationConnector.findMany({ where: { organizationId: ctx.organizationId }, orderBy: [{ kind: "asc" }, { name: "asc" }] }),
+  );
+  const modeleDe = (c: (typeof existants)[number]) => connecteurs.find((m) => m.nom === c.name && m.type === c.kind);
+  const disponibles = connecteurs.filter((m) => !existants.some((c) => c.name === m.nom && c.kind === m.type));
   return (
     <div className="flex flex-col gap-8">
       <div className="max-w-3xl rounded-md bg-surface-muted px-4 py-3 text-fg-muted">
-        Les connecteurs ci-dessous sont prévus mais aucun n’est encore branché : leur configuration sera enregistrée ici, avec des identifiants chiffrés et jamais réaffichés.
+        La configuration est enregistrée ici, mais aucun connecteur n’appelle encore de service externe. Aucun secret n’est stocké : indiquez seulement la référence du secret (nom de
+        variable d’environnement ou identifiant de coffre), qui n’est jamais réaffichée dans le journal.
       </div>
+
       <section aria-labelledby="synthese" className="flex flex-col gap-3">
         <h2 id="synthese" className="text-lg font-semibold">
-          Connecteurs prévus
+          Connecteurs de l’établissement
         </h2>
         <Tableau
-          legende="Connecteurs prévus et état"
-          lignes={connecteurs}
+          legende="Connecteurs enregistrés et état"
+          lignes={existants}
+          vide={<p className="p-6 text-center text-fg-subtle">Aucun connecteur enregistré. Ajoutez-en un depuis la liste des connecteurs disponibles.</p>}
           colonnes={[
-            { id: "n", titre: "Connecteur", entete: true, cellule: (c) => c.nom },
-            { id: "f", titre: "Famille", cellule: (c) => c.famille },
-            { id: "d", titre: "Direction", cellule: (c) => c.direction },
-            { id: "e", titre: "État", cellule: () => <StatusBadge tone="neutral">Non configuré</StatusBadge> },
+            { id: "n", titre: "Connecteur", entete: true, cellule: (c) => c.name },
+            { id: "t", titre: "Type", cellule: (c) => libellesTypeIntegration[c.kind] ?? c.kind },
+            { id: "e", titre: "État", cellule: (c) => <StatusBadge tone={tonStatut[c.status]}>{libellesStatutIntegration[c.status] ?? c.status}</StatusBadge> },
+            { id: "a", titre: "Activé", cellule: (c) => (c.enabled ? "Oui" : "Non") },
+            { id: "v", titre: "Dernière vérification", cellule: (c) => (c.lastCheckedAt ? formatInstant(c.lastCheckedAt) : "Jamais") },
+            { id: "r", titre: "Dernière erreur", cellule: (c) => c.lastError ?? "Aucune" },
           ]}
         />
       </section>
-      <section aria-labelledby="champs" className="flex flex-col gap-4">
-        <h2 id="champs" className="text-lg font-semibold">
-          Champs de configuration par connecteur
-        </h2>
-        {connecteurs.map((c) => (
-          <Card key={c.id} title={c.nom} headingLevel={3}>
-            <p className="text-fg-muted">{c.description}</p>
-            <Tableau
-              legende={`Champs de configuration de ${c.nom}`}
-              lignes={c.champs.map((champ, i) => ({ ...champ, id: `${c.id}-${i}` }))}
-              colonnes={[
-                { id: "l", titre: "Champ", entete: true, cellule: (x) => x.libelle },
-                { id: "t", titre: "Type", cellule: (x) => libellesType[x.type] },
-                { id: "a", titre: "Précisions", cellule: (x) => x.aide ?? "Aucune" },
-              ]}
-            />
+
+      {existants.map((c) => {
+        const modele = modeleDe(c);
+        return (
+          <Card key={c.id} title={c.name} headingLevel={2} actions={<StatusBadge tone={tonStatut[c.status]}>{libellesStatutIntegration[c.status] ?? c.status}</StatusBadge>}>
+            {modele ? <p className="text-fg-muted">{modele.description}</p> : null}
+            <FormAction action={enregistrerConnecteur} submitLabel="Enregistrer le connecteur">
+              <input type="hidden" name="id" value={c.id} />
+              <TextArea
+                label="Paramètres non sensibles"
+                name="config"
+                rows={5}
+                defaultValue={configVersTexte(c.config)}
+                description={
+                  modele
+                    ? `Une ligne par paramètre, « clé = valeur ». Paramètres usuels : ${modele.champs.map((x) => x.libelle.toLowerCase()).join(" ; ")}.`
+                    : "Une ligne par paramètre, « clé = valeur » (adresse, mode, correspondances). Aucun mot de passe ni jeton ici."
+                }
+              />
+              <TextField
+                label={modele?.secret ? `Référence du secret : ${modele.secret.toLowerCase()}` : "Référence du secret (facultative)"}
+                name="secretRef"
+                defaultValue={c.secretRef ?? ""}
+                autoComplete="off"
+                description="Nom de variable d’environnement en majuscules (CAS_CLIENT_SECRET) ou identifiant de coffre (vault:nexus/cas). Jamais le secret lui-même."
+              />
+              <Checkbox name="enabled" defaultSelected={c.enabled}>
+                Connecteur activé
+              </Checkbox>
+              <p className="text-fg-muted">
+                {c.lastCheckedAt ? `Dernière vérification : ${formatInstant(c.lastCheckedAt)}.` : "Jamais vérifié."} {c.lastError ? `Dernière erreur : ${c.lastError}.` : ""}
+              </p>
+            </FormAction>
+            <div>
+              <ActionConfirmee
+                label="Supprimer le connecteur"
+                ariaLabel={`Supprimer le connecteur ${c.name}`}
+                title={`Supprimer le connecteur « ${c.name} » ?`}
+                description="Sa configuration et sa référence de secret sont effacées. Le secret lui-même n’est pas touché."
+                confirmLabel="Supprimer"
+                action={supprimerConnecteur.bind(null, c.id)}
+              />
+            </div>
           </Card>
-        ))}
+        );
+      })}
+
+      <section aria-labelledby="disponibles" className="flex flex-col gap-3">
+        <h2 id="disponibles" className="text-lg font-semibold">
+          Connecteurs disponibles
+        </h2>
+        <Tableau
+          legende="Connecteurs prévus et non encore ajoutés"
+          lignes={disponibles}
+          vide={<p className="p-6 text-center text-fg-subtle">Tous les connecteurs prévus sont déjà ajoutés.</p>}
+          colonnes={[
+            { id: "n", titre: "Connecteur", entete: true, cellule: (m) => m.nom },
+            { id: "f", titre: "Famille", cellule: (m) => m.famille },
+            { id: "d", titre: "Direction", cellule: (m) => m.direction },
+            { id: "p", titre: "Description", cellule: (m) => m.description },
+            {
+              id: "a",
+              titre: "Action",
+              cellule: (m) => (
+                <ActionConfirmee
+                  label="Ajouter"
+                  ariaLabel={`Ajouter le connecteur ${m.nom}`}
+                  title={`Ajouter le connecteur « ${m.nom} » ?`}
+                  description="Il est créé inactif et vide : vous renseignez ensuite sa configuration."
+                  confirmLabel="Ajouter"
+                  destructive={false}
+                  action={creerConnecteur.bind(null, m.id)}
+                />
+              ),
+            },
+          ]}
+        />
       </section>
     </div>
   );

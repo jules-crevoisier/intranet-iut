@@ -1,21 +1,23 @@
 import "server-only";
-import type { TenantTx } from "@nexus/db";
+import type { Prisma, TenantTx } from "@nexus/db";
 import { inTenant, type ServerContext } from "@/server/context";
-import { isManager } from "./access";
+import { isManager, sessionScope } from "./access";
 import { dayAvailability, type BusySpan, type DayAvailability } from "./availability";
-import { NEED_PREFIX, needKey, parseNeed, parseNeedId, type Need } from "./needs";
+import { toNeed, type Need } from "./needs";
+import { placeOf, ROOM_SELECT, type Place } from "./place";
 import {
   ACTIVE_STATUSES,
   busyInterval,
   effectiveStatus,
   firstPossibleStart,
   isFree,
+  itemType,
   parseWindows,
   suggestAroundSession,
   type CategoryRule,
   type Closure,
 } from "./rules";
-import { isCancelled, isOperable } from "./states";
+import { isOperable } from "./states";
 import { DEFAULT_TZ, addDaysKey, dateKeyToUtc, formatDateTime, zonedParts } from "./tz";
 
 export const TZ = DEFAULT_TZ;
@@ -38,6 +40,8 @@ export interface CategoryInfo {
   name: string;
   description: string | null;
   departmentId: string | null;
+  /** Lieu de retrait de la famille (salle et/ou précision). */
+  place: Place;
   rule: CategoryRule | null;
   items: ItemInfo[];
 }
@@ -45,18 +49,6 @@ export interface CategoryInfo {
 export interface Span extends BusySpan {
   loanId: string;
   status: string;
-}
-
-/** Lieu de retrait : réglage d'établissement, à défaut libellé générique (le schéma ne porte pas de salle par famille). */
-export async function loadPickupPlace(tx: TenantTx, ctx: ServerContext): Promise<string> {
-  const row = await tx.organizationSetting.findFirst({
-    where: { organizationId: ctx.organizationId, key: "materiel.lieuRetrait" },
-    select: { value: true },
-  });
-  const v = row?.value;
-  if (typeof v === "string" && v.trim()) return v.trim();
-  if (v && typeof v === "object" && "lieu" in v && typeof (v as { lieu: unknown }).lieu === "string") return (v as { lieu: string }).lieu;
-  return "Salle de retrait du matériel (précisée par le gestionnaire)";
 }
 
 export async function loadBlockedItemIds(tx: TenantTx, organizationId: string): Promise<Set<string>> {
@@ -75,7 +67,7 @@ export async function loadCatalog(tx: TenantTx, ctx: ServerContext): Promise<Cat
       organizationId: ctx.organizationId,
       ...(isManager(ctx) ? {} : { OR: [{ departmentId: null }, { departmentId: ctx.scopeId }] }),
     },
-    include: { loanRule: true, items: { orderBy: { inventoryNumber: "asc" } } },
+    include: { loanRule: true, pickupRoom: ROOM_SELECT, items: { orderBy: { inventoryNumber: "asc" } } },
     orderBy: { name: "asc" },
   });
   return cats.map((c) => ({
@@ -83,6 +75,7 @@ export async function loadCatalog(tx: TenantTx, ctx: ServerContext): Promise<Cat
     name: c.name,
     description: c.description,
     departmentId: c.departmentId,
+    place: placeOf(c),
     rule: c.loanRule
       ? {
           categoryId: c.id,
@@ -91,6 +84,8 @@ export async function loadCatalog(tx: TenantTx, ctx: ServerContext): Promise<Cat
           minNoticeHours: c.loanRule.minNoticeHours,
           windows: parseWindows(c.loanRule.allowedWindows),
           maxItemsPerLoan: c.loanRule.maxItemsPerLoan,
+          maxItemsPerType: c.loanRule.maxItemsPerType,
+          bookingUnit: c.loanRule.bookingUnit,
           requiresValidation: c.loanRule.requiresValidation,
         }
       : null,
@@ -254,8 +249,7 @@ export async function getFamily(ctx: ServerContext, id: string) {
       where: { organizationId: ctx.organizationId, itemId: { in: cat.items.map((i) => i.id) }, status: { in: ["OUVERT", "EN_REPARATION"] } },
       select: { itemId: true, kind: true },
     });
-    const pickupPlace = await loadPickupPlace(tx, ctx);
-    return { cat, days, incidents, pickupPlace, todayKey };
+    return { cat, days, incidents, place: cat.place, todayKey };
   });
 }
 
@@ -276,6 +270,7 @@ export interface WizardCategory {
   name: string;
   description: string | null;
   rule: CategoryRule;
+  place: Place;
   items: WizardItem[];
 }
 
@@ -283,7 +278,6 @@ export interface WizardData {
   nowIso: string;
   categories: WizardCategory[];
   closures: Closure[];
-  pickupPlace: string;
   overdueLoanId: string | null;
   need: { id: string; sessionId: string; label: string; quantity: number; deadline: string; sessionStart: string; instruction: string } | null;
   preselectedItemIds: string[];
@@ -298,7 +292,6 @@ export async function getWizardData(ctx: ServerContext, opts: { needId?: string;
     const catalog = (await loadCatalog(tx, ctx)).filter((c) => c.rule && c.items.some((i) => i.operable));
     const busy = await loadBusy(tx, ctx.organizationId, now, now, horizon);
     const closures = await loadClosures(tx, ctx, todayKey, addDaysKey(todayKey, 100));
-    const pickupPlace = await loadPickupPlace(tx, ctx);
 
     const late = await tx.loan.findFirst({
       where: {
@@ -314,6 +307,7 @@ export async function getWizardData(ctx: ServerContext, opts: { needId?: string;
       name: c.name,
       description: c.description,
       rule: c.rule as CategoryRule,
+      place: c.place,
       items: c.items
         .filter((i) => i.operable)
         .map((i) => ({
@@ -330,21 +324,33 @@ export async function getWizardData(ctx: ServerContext, opts: { needId?: string;
     let need: WizardData["need"] = null;
     let preset: WizardData["preset"] = null;
     let preselected: string[] = [];
-    const ids = opts.needId ? parseNeedId(opts.needId) : null;
-    if (ids) {
-      const setting = await tx.organizationSetting.findFirst({
-        where: { organizationId: ctx.organizationId, key: needKey(ids.sessionId, ids.categoryId) },
-        select: { value: true },
-      });
-      const n = setting ? parseNeed(setting.value) : null;
-      const cat = categories.find((c) => c.id === ids.categoryId);
-      const session = await tx.session.findFirst({
-        where: { id: ids.sessionId, organizationId: ctx.organizationId, status: { not: "ANNULEE" } },
-        select: { id: true, startsAt: true, endsAt: true, course: { select: { title: true } } },
-      });
-      if (n && cat && session) {
+    const myGroups = opts.needId
+      ? await tx.enrollmentGroup.findMany({
+          where: { organizationId: ctx.organizationId, enrollment: { studentId: ctx.userId, status: "INSCRIT" } },
+          select: { groupId: true },
+        })
+      : [];
+    const needRow = opts.needId
+      ? await tx.courseEquipmentNeed.findFirst({
+          where: {
+            id: opts.needId,
+            organizationId: ctx.organizationId,
+            // Un étudiant ne voit que les besoins des séances de ses groupes.
+            session: {
+              status: { not: "ANNULEE" },
+              groups: { some: { groupId: { in: myGroups.map((g) => g.groupId) } } },
+            },
+          },
+          include: { session: { select: { id: true, startsAt: true, endsAt: true, course: { select: { title: true } } } } },
+        })
+      : null;
+    if (needRow) {
+      const n = toNeed(needRow);
+      const cat = categories.find((c) => c.id === n.categoryId);
+      const session = needRow.session;
+      if (cat) {
         need = {
-          id: `${ids.sessionId}.${ids.categoryId}`,
+          id: n.id,
           sessionId: session.id,
           label: `${cat.name} pour « ${session.course.title} »`,
           quantity: n.quantity,
@@ -353,12 +359,21 @@ export async function getWizardData(ctx: ServerContext, opts: { needId?: string;
           instruction: n.instruction,
         };
         const slot = suggestAroundSession({ sessionStart: session.startsAt, sessionEnd: session.endsAt, now, rules: [cat.rule], closures, tz: TZ });
+        const pickFrom = (free: typeof cat.items) => {
+          const perType = new Map<string, number>();
+          const out: string[] = [];
+          for (const it of free) {
+            if (out.length >= Math.min(n.quantity, cat.rule.maxItemsPerLoan)) break;
+            const t = itemType(it.label);
+            if (cat.rule.maxItemsPerType !== null && (perType.get(t) ?? 0) >= cat.rule.maxItemsPerType) continue;
+            perType.set(t, (perType.get(t) ?? 0) + 1);
+            out.push(it.id);
+          }
+          return out;
+        };
         if (slot) {
           preset = { start: slot.start.toISOString(), end: slot.end.toISOString() };
-          preselected = cat.items
-            .filter((it) => isFree(it.busy.map((b) => ({ start: new Date(b.start), end: new Date(b.end) })), slot))
-            .slice(0, Math.min(n.quantity, cat.rule.maxItemsPerLoan))
-            .map((it) => it.id);
+          preselected = pickFrom(cat.items.filter((it) => isFree(it.busy.map((b) => ({ start: new Date(b.start), end: new Date(b.end) })), slot)));
         } else {
           const first = firstPossibleStart(now, [cat.rule], closures, TZ);
           if (first) preset = { start: first.toISOString(), end: new Date(first.getTime() + 3_600_000).toISOString() };
@@ -372,7 +387,7 @@ export async function getWizardData(ctx: ServerContext, opts: { needId?: string;
       }
     }
 
-    return { nowIso: now.toISOString(), categories, closures, pickupPlace, overdueLoanId: late?.id ?? null, need, preselectedItemIds: preselected, preset };
+    return { nowIso: now.toISOString(), categories, closures, overdueLoanId: late?.id ?? null, need, preselectedItemIds: preselected, preset };
   });
 }
 
@@ -382,6 +397,7 @@ const loanInclude = {
   items: { include: { item: { select: { id: true, label: true, inventoryNumber: true, accessories: true, category: { select: { id: true, name: true } } } } } },
   borrower: { select: { firstName: true, lastName: true } },
   session: { select: { id: true, startsAt: true, endsAt: true, course: { select: { title: true } } } },
+  pickupRoom: ROOM_SELECT,
 } as const;
 
 export async function getMyLoans(ctx: ServerContext) {
@@ -392,10 +408,10 @@ export async function getMyLoans(ctx: ServerContext) {
       include: loanInclude,
       orderBy: { plannedStart: "desc" },
     });
-    const rows = loans.map((l) => ({ ...l, effective: effectiveStatus(l.status, l.plannedEnd, now), cancelled: isCancelled(l.status, l.decisionNote) }));
+    const rows = loans.map((l) => ({ ...l, effective: effectiveStatus(l.status, l.plannedEnd, now), place: placeOf(l) }));
     const enCours = rows.filter((l) => l.effective === "SORTI" || l.effective === "EN_RETARD");
     const aVenir = rows.filter((l) => l.effective === "DEMANDE" || l.effective === "VALIDE").reverse();
-    const historique = rows.filter((l) => l.effective === "RENDU" || l.effective === "REFUSE");
+    const historique = rows.filter((l) => l.effective === "RENDU" || l.effective === "REFUSE" || l.effective === "ANNULE");
     return { enCours, aVenir, historique, open: enCours.length + aVenir.length, now };
   });
 }
@@ -420,13 +436,11 @@ export async function getLoan(ctx: ServerContext, id: string) {
       include: { actor: { select: { firstName: true, lastName: true } } },
       orderBy: { createdAt: "asc" },
     });
-    const pickupPlace = await loadPickupPlace(tx, ctx);
     return {
       loan,
       history,
-      pickupPlace,
+      place: placeOf(loan),
       effective: effectiveStatus(loan.status, loan.plannedEnd, now),
-      cancelled: isCancelled(loan.status, loan.decisionNote),
       withReserves: loan.items.some((i) => i.returnCondition === "DEGRADE" || i.returnCondition === "HORS_SERVICE"),
       now,
     };
@@ -442,31 +456,22 @@ export interface NeedRow extends Need {
   sessionCancelled: boolean;
 }
 
-async function loadNeeds(tx: TenantTx, ctx: ServerContext, filter: (n: Need) => boolean): Promise<NeedRow[]> {
-  const rows = await tx.organizationSetting.findMany({
-    where: { organizationId: ctx.organizationId, key: { startsWith: NEED_PREFIX } },
-    select: { value: true },
+async function loadNeeds(tx: TenantTx, ctx: ServerContext, where: Prisma.CourseEquipmentNeedWhereInput): Promise<NeedRow[]> {
+  const rows = await tx.courseEquipmentNeed.findMany({
+    where: { organizationId: ctx.organizationId, ...where },
+    include: {
+      category: { select: { name: true } },
+      session: { select: { startsAt: true, status: true, course: { select: { title: true } } } },
+    },
+    orderBy: { deadline: "asc" },
   });
-  const needs = rows.map((r) => parseNeed(r.value)).filter((n): n is Need => n !== null && filter(n));
-  if (needs.length === 0) return [];
-  const sessions = await tx.session.findMany({
-    where: { organizationId: ctx.organizationId, id: { in: [...new Set(needs.map((n) => n.sessionId))] } },
-    select: { id: true, startsAt: true, status: true, course: { select: { title: true } } },
-  });
-  const cats = await tx.equipmentCategory.findMany({
-    where: { organizationId: ctx.organizationId, id: { in: [...new Set(needs.map((n) => n.categoryId))] } },
-    select: { id: true, name: true },
-  });
-  return needs.map((n) => {
-    const s = sessions.find((x) => x.id === n.sessionId);
-    return {
-      ...n,
-      categoryName: cats.find((c) => c.id === n.categoryId)?.name ?? "Famille supprimée",
-      sessionTitle: s?.course.title ?? "Séance supprimée",
-      sessionStart: s?.startsAt ?? null,
-      sessionCancelled: !s || s.status === "ANNULEE",
-    };
-  });
+  return rows.map((r) => ({
+    ...toNeed(r),
+    categoryName: r.category.name,
+    sessionTitle: r.session.course.title,
+    sessionStart: r.session.startsAt,
+    sessionCancelled: r.session.status === "ANNULEE",
+  }));
 }
 
 /** Besoins des séances à venir des groupes de l'étudiant. */
@@ -477,25 +482,15 @@ export async function getStudentNeeds(ctx: ServerContext) {
       where: { organizationId: ctx.organizationId, enrollment: { studentId: ctx.userId, status: "INSCRIT" } },
       select: { groupId: true },
     });
-    const sessions = await tx.sessionGroup.findMany({
-      where: {
-        organizationId: ctx.organizationId,
-        groupId: { in: groups.map((g) => g.groupId) },
-        session: { status: "PUBLIEE", startsAt: { gte: now } },
-      },
-      select: { sessionId: true },
+    const needs = await loadNeeds(tx, ctx, {
+      session: { status: "PUBLIEE", startsAt: { gte: now }, groups: { some: { groupId: { in: groups.map((g) => g.groupId) } } } },
     });
-    const ids = new Set(sessions.map((s) => s.sessionId));
-    const needs = await loadNeeds(tx, ctx, (n) => ids.has(n.sessionId));
     const mine = await tx.loan.findMany({
-      where: { organizationId: ctx.organizationId, borrowerId: ctx.userId, sessionId: { in: [...ids] }, NOT: { status: "REFUSE" } },
-      select: { sessionId: true },
+      where: { organizationId: ctx.organizationId, borrowerId: ctx.userId, needId: { in: needs.map((n) => n.id) }, status: { notIn: ["REFUSE", "ANNULE"] } },
+      select: { needId: true },
     });
-    const done = new Set(mine.map((m) => m.sessionId));
-    return needs
-      .filter((n) => !n.sessionCancelled)
-      .map((n) => ({ ...n, alreadyBorrowed: done.has(n.sessionId) }))
-      .sort((a, b) => (a.sessionStart?.getTime() ?? 0) - (b.sessionStart?.getTime() ?? 0));
+    const done = new Set(mine.map((m) => m.needId));
+    return needs.map((n) => ({ ...n, alreadyBorrowed: done.has(n.id) })).sort((a, b) => (a.sessionStart?.getTime() ?? 0) - (b.sessionStart?.getTime() ?? 0));
   });
 }
 
@@ -503,12 +498,7 @@ export async function getTeacherSessions(ctx: ServerContext) {
   return inTenant(ctx, async (tx) => {
     const now = new Date();
     const sessions = await tx.session.findMany({
-      where: {
-        organizationId: ctx.organizationId,
-        status: "PUBLIEE",
-        startsAt: { gte: now },
-        ...(isManager(ctx) ? {} : { teachers: { some: { teacherId: ctx.userId } } }),
-      },
+      where: { organizationId: ctx.organizationId, status: "PUBLIEE", startsAt: { gte: now }, ...sessionScope(ctx) },
       select: {
         id: true,
         startsAt: true,
@@ -521,7 +511,7 @@ export async function getTeacherSessions(ctx: ServerContext) {
       orderBy: { startsAt: "asc" },
       take: 40,
     });
-    const needs = await loadNeeds(tx, ctx, (n) => n.declaredById === ctx.userId || isManager(ctx));
+    const needs = await loadNeeds(tx, ctx, { session: sessionScope(ctx) });
     const orphans = needs.filter((n) => n.sessionCancelled && n.declaredById === ctx.userId);
     return { sessions, needs, orphans };
   });
@@ -534,13 +524,14 @@ export async function getSessionForNeed(ctx: ServerContext, sessionId: string) {
       where: {
         id: sessionId,
         organizationId: ctx.organizationId,
-        ...(isManager(ctx) ? {} : { teachers: { some: { teacherId: ctx.userId } } }),
+        ...sessionScope(ctx),
       },
       select: {
         id: true,
         startsAt: true,
         endsAt: true,
         status: true,
+        roomId: true,
         course: { select: { title: true, code: true } },
         room: { select: { name: true } },
         groups: { select: { groupId: true, group: { select: { name: true } } } },
@@ -555,11 +546,11 @@ export async function getSessionForNeed(ctx: ServerContext, sessionId: string) {
     const students = [...new Map(members.map((m) => [m.enrollment.student.id, m.enrollment.student])).values()].sort((a, b) =>
       `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`, "fr"),
     );
-    const needs = await loadNeeds(tx, ctx, (n) => n.sessionId === sessionId);
+    const needs = await loadNeeds(tx, ctx, { sessionId });
     const catalog = await loadCatalog(tx, ctx);
     const loans = await tx.loan.findMany({
       where: { organizationId: ctx.organizationId, sessionId, borrowerId: { in: students.map((s) => s.id) } },
-      select: { id: true, borrowerId: true, status: true, plannedEnd: true, decisionNote: true, items: { select: { item: { select: { categoryId: true } } } } },
+      select: { id: true, borrowerId: true, needId: true, status: true, plannedEnd: true, items: { select: { item: { select: { categoryId: true } } } } },
     });
     return { session, students, needs, catalog, loans, now, isFuture: session.startsAt > now };
   });
@@ -611,7 +602,7 @@ export async function getQueue(ctx: ServerContext) {
     const conflicts = new Map<string, string[]>();
     for (const a of toValidate) {
       for (const b of rows) {
-        if (a.id === b.id || b.status === "REFUSE") continue;
+        if (a.id === b.id) continue;
         const shared = a.items.some((ai) => b.items.some((bi) => bi.itemId === ai.itemId));
         if (shared && a.plannedStart < b.plannedEnd && b.plannedStart < a.plannedEnd) {
           conflicts.set(a.id, [...(conflicts.get(a.id) ?? []), b.id]);

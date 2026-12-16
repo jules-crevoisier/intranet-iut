@@ -38,3 +38,16 @@ export const tonsStatutReservation: Record<string, "warning" | "success" | "dang
   REFUSEE: "danger",
   ANNULEE: "neutral",
 };
+
+export const libellesBlocage: Record<string, string> = {
+  TRAVAUX: "Travaux",
+  MAINTENANCE: "Maintenance",
+  EVENEMENT: "Événement de l’établissement",
+  AUTRE: "Autre indisponibilité",
+};
+
+export const libellesModeReservation: Record<string, string> = {
+  AUTOMATIQUE: "Validation automatique",
+  MANUELLE: "Validation par un responsable",
+  INTERDITE: "Réservation interdite",
+};

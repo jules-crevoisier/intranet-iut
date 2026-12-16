@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { getContext } from "@/server/context";
 import { LinkButton, Skeleton } from "@/ui";
-import { isManager } from "./queries";
+import { canReadDrafts } from "./queries";
 
 export type EdtSection = "semaine" | "brouillons" | "journal" | "diffusion";
 
@@ -9,7 +9,7 @@ async function Links({ current }: { current: EdtSection }) {
   const ctx = await getContext();
   const items: { id: EdtSection; label: string; href: string }[] = [
     { id: "semaine", label: ctx.role === "etudiant" || ctx.role === "enseignant" ? "Ma semaine" : "Semaine", href: "/emploi-du-temps" },
-    ...(isManager(ctx) ? [{ id: "brouillons" as const, label: "Brouillons et génération", href: "/emploi-du-temps/brouillons" }] : []),
+    ...(canReadDrafts(ctx) ? [{ id: "brouillons" as const, label: "Brouillons et génération", href: "/emploi-du-temps/brouillons" }] : []),
     { id: "journal", label: "Journal des changements", href: "/emploi-du-temps/journal" },
     { id: "diffusion", label: "Abonnement au calendrier (ICS)", href: "/emploi-du-temps/diffusion" },
   ];

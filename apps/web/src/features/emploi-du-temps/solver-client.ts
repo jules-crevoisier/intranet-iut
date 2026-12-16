@@ -34,12 +34,27 @@ export interface Seance {
 export interface Plage { semaines?: number[] | null; jours?: number[] | null; creneaux?: number[] | null; dates?: string[] | null }
 export interface Cible { genre: "enseignant" | "groupe" | "salle"; ids?: string[] | null }
 
-/** Sous-ensemble des contraintes du service que l'interface sait produire ; les autres types passent tels quels. */
+export interface Selecteur { seances?: string[] | null; matieres?: string[] | null; types?: string[] | null; groupes?: string[] | null }
+interface ContrainteBase { id: string; libelle?: string | null; severite?: "dure" | "souple"; poids?: number; palier?: number; actif?: boolean }
+
+/** Les 17 types de contraintes du service (union discriminée par `type`, `extra="forbid"` côté Pydantic). */
 export type Contrainte =
-  | { type: "non_chevauchement"; id: string; libelle?: string; severite?: "dure" | "souple"; poids?: number; palier?: number; actif?: boolean; ressources?: ("enseignant" | "groupe" | "salle")[] }
-  | { type: "indisponibilite"; id: string; libelle?: string; severite: "dure" | "souple"; poids?: number; palier?: number; actif?: boolean; cible: Cible; plages: Plage[] }
-  | { type: "plafond_journalier"; id: string; libelle?: string; severite: "dure" | "souple"; poids?: number; actif?: boolean; cible: Cible; max_creneaux: number }
-  | { type: string; id: string; [cle: string]: unknown };
+  | (ContrainteBase & { type: "indisponibilite" | "liste_blanche"; cible: Cible; plages: Plage[] })
+  | (ContrainteBase & { type: "plafond_hebdo"; cible: Cible; max_creneaux: number; semaines?: number[] | null })
+  | (ContrainteBase & { type: "plafond_journalier"; cible: Cible; max_creneaux: number })
+  | (ContrainteBase & { type: "non_chevauchement"; ressources?: ("enseignant" | "groupe" | "salle")[] })
+  | (ContrainteBase & { type: "evaluation_apres_contenu"; types_evaluation?: string[]; matieres?: string[] | null })
+  | (ContrainteBase & { type: "fenetre_dates"; selecteur: Selecteur; du?: string | null; au?: string | null })
+  | (ContrainteBase & { type: "evenement_fixe"; seance: string; position: Position })
+  | (ContrainteBase & { type: "jour_reserve"; plage: Plage; groupes?: string[] | null; autorise?: string[] })
+  | (ContrainteBase & { type: "alternance"; groupes: string[]; semaines_presence?: number[] | null; periode?: number | null; decalage?: number; nb_semaines_ecole?: number })
+  | (ContrainteBase & { type: "trous"; cible?: Cible; max_creneaux_vides?: number })
+  | (ContrainteBase & { type: "journee_longue"; cible?: Cible; seuil_creneaux: number })
+  | (ContrainteBase & { type: "creneaux_defavorables"; creneaux?: number[] | null; premier?: boolean; dernier?: boolean; jours?: number[] | null; selecteur?: Selecteur | null })
+  | (ContrainteBase & { type: "td_avant_tp"; types_avant?: string[]; types_apres?: string[] })
+  | (ContrainteBase & { type: "synchronisation"; cles?: string[] | null })
+  | (ContrainteBase & { type: "etalement"; selecteur?: Selecteur | null })
+  | (ContrainteBase & { type: "equite_defavorables"; ressource?: "enseignant" | "groupe"; creneaux?: number[] | null; premier?: boolean; dernier?: boolean; jours?: number[] | null });
 
 export interface Options {
   mode: "pondere" | "lexicographique";
@@ -50,6 +65,7 @@ export interface Options {
   seuil_decomposition?: number;
   salles?: "dans_le_modele" | "seconde_passe" | "auto";
   penaliser_surdimensionnement?: boolean;
+  parametres_cpsat?: Record<string, number | boolean>;
 }
 
 export interface Instance {
@@ -75,7 +91,7 @@ export interface ResultatCalcul {
   statut: StatutCalcul;
   solution: Solution | null;
   criteres: CritereSouple[];
-  stats: { statut: StatutCalcul; temps_s: number; objectif?: number | null; borne?: number | null; graine: number; workers: number; decomposition: string; salles: string };
+  stats: { statut: StatutCalcul; temps_s: number; objectif?: number | null; borne?: number | null; graine: number; workers: number; decomposition: string; salles: string; paliers?: Record<string, unknown>[] };
   explication: ExplicationInfaisabilite | null;
   message: string | null;
 }
@@ -106,6 +122,7 @@ export interface ModificationsReplanification {
   ajouter_contraintes?: Contrainte[];
   desactiver_contraintes?: string[];
   imposer?: Placement[];
+  /** Date AAAA-MM-JJ : les séances avant cette date ne bougent pas. */
   figer_avant?: string | null;
 }
 export interface ResultatReplanification {

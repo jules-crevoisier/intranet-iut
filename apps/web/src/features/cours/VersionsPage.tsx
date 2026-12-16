@@ -1,9 +1,10 @@
 import { getContext } from "@/server/context";
-import { versionLabels } from "./access";
+import { seesDrafts, versionLabels } from "./access";
 import { Card, Link, PageHeader, StatusBadge } from "@/ui";
 import { Denied, Missing } from "./Denied";
 import { DuplicateForm } from "./DuplicateForm";
 import { getSpace } from "./queries";
+import { SpaceStatusActions } from "./SpaceStatusActions";
 
 export async function VersionsPage({ params }: { params: Promise<{ spaceId: string }> }) {
   const { spaceId } = await params;
@@ -12,7 +13,7 @@ export async function VersionsPage({ params }: { params: Promise<{ spaceId: stri
   if (res.kind === "denied") return <Denied />;
   if (res.kind === "missing") return <Missing what="Cet espace de cours" />;
   const d = res.data;
-  const isTeam = d.relation === "equipe";
+  const isTeam = seesDrafts(d.relation);
   const all = [
     { spaceId: d.space.id, yearLabel: d.course.yearLabel, status: d.status, here: true },
     ...d.archives.map((a) => ({ ...a, here: false })),
@@ -38,22 +39,25 @@ export async function VersionsPage({ params }: { params: Promise<{ spaceId: stri
                   Année {v.yearLabel}
                 </Link>
                 {v.here ? " (page courante)" : ""}
+                {d.copies.some((c) => c.spaceId === v.spaceId) ? " : dupliquée depuis cette version" : ""}
+                {d.source?.spaceId === v.spaceId ? " : version dont celle-ci est issue" : ""}
               </span>
               <StatusBadge tone={v.status === "ACTIVE" ? "success" : v.status === "ARCHIVEE" ? "neutral" : "info"}>{versionLabels[v.status]}</StatusBadge>
             </li>
           ))}
         </ul>
         <p className="text-sm text-fg-muted">
-          L’année active est celle que l’établissement a déclarée courante : les années passées passent en archives et restent lisibles par leurs auteurs et par les étudiants de l’époque.
+          Le statut de chaque version (active, archivée, à venir) est enregistré sur son espace de cours : les versions archivées restent lisibles par leurs auteurs et par les étudiants de l’époque.
         </p>
       </Card>
+      {d.canManage && d.status !== "ARCHIVEE" ? (
+        <Card title={d.status === "A_VENIR" ? "Passer à cette année" : "Archiver cette version"}>
+          <SpaceStatusActions spaceId={d.space.id} status={d.status} yearLabel={d.course.yearLabel} />
+        </Card>
+      ) : null}
       {isTeam ? (
         <Card title="Dupliquer vers une année plus récente">
-          {d.status === "A_VENIR" ? (
-            <p className="text-fg-muted">Cette version est déjà celle d’une année à venir. Ouvrez la version précédente pour la dupliquer.</p>
-          ) : (
-            <DuplicateForm sourceSpaceId={d.space.id} targets={d.targets} />
-          )}
+          <DuplicateForm sourceSpaceId={d.space.id} targets={d.targets} />
         </Card>
       ) : null}
     </div>

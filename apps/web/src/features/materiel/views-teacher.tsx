@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getContext } from "@/server/context";
 import { Card, EmptyState, LinkButton, StatusBadge } from "@/ui";
-import { isManager, isTeacher } from "./access";
+import { canDeclareNeed, canFollowNeeds } from "./access";
 import { getSessionForNeed, getTeacherSessions, TZ } from "./data";
 import { NeedForm, NeedRowActions } from "./NeedForm";
 import { effectiveStatus } from "./rules";
@@ -12,7 +12,7 @@ import { formatDateTime } from "./tz";
 
 export async function NeedsListView() {
   const ctx = await getContext();
-  if (!isTeacher(ctx) && !isManager(ctx)) {
+  if (!canFollowNeeds(ctx)) {
     return (
       <PageFrame title="Besoins de cours">
         <Restricted message="Les besoins de cours sont déclarés par les enseignants. Les étudiants les retrouvent sur leur séance." />
@@ -23,7 +23,11 @@ export async function NeedsListView() {
   return (
     <PageFrame
       title="Besoins de cours"
-      description="Indiquez le matériel que les étudiants doivent emprunter pour une séance. Vous ne réservez pas vous-même : ce sont les étudiants qui empruntent."
+      description={
+        canDeclareNeed(ctx)
+          ? "Indiquez le matériel que les étudiants doivent emprunter pour une séance. Vous ne réservez pas vous-même : ce sont les étudiants qui empruntent."
+          : "Consultez le matériel demandé pour les séances à venir et le suivi des emprunts. Les besoins sont déclarés par les enseignants et les responsables de formation."
+      }
     >
       {orphans.length > 0 ? (
         <section aria-labelledby="orphelins" className="flex flex-col gap-3 rounded-lg border border-border bg-warning-soft p-4 text-warning-fg">
@@ -33,11 +37,11 @@ export async function NeedsListView() {
           <p>La séance de ces besoins a été annulée ou supprimée : retirez-les ou reportez-les sur une autre séance.</p>
           <ul className="flex flex-col gap-3">
             {orphans.map((n) => (
-              <li key={`${n.sessionId}.${n.categoryId}`} className="flex flex-col gap-2">
+              <li key={n.id} className="flex flex-col gap-2">
                 <span className="font-medium">
                   {n.categoryName} pour « {n.sessionTitle} »
                 </span>
-                <NeedRowActions sessionId={n.sessionId} categoryId={n.categoryId} label={`${n.categoryName} pour ${n.sessionTitle}`} withRemind={false} />
+                {canDeclareNeed(ctx) ? <NeedRowActions needId={n.id} label={`${n.categoryName} pour ${n.sessionTitle}`} withRemind={false} /> : null}
               </li>
             ))}
           </ul>
@@ -71,8 +75,8 @@ export async function NeedsListView() {
                   </div>
                   <div className="flex items-center gap-3">
                     {mine.length > 0 ? <StatusBadge tone="success">Besoin déclaré</StatusBadge> : <StatusBadge tone="neutral">Aucun besoin</StatusBadge>}
-                    <LinkButton href={`/materiel/besoins/${s.id}`} variant="secondary" aria-label={`${mine.length > 0 ? "Gérer le besoin" : "Déclarer un besoin"} : ${label}`}>
-                      {mine.length > 0 ? "Gérer le besoin" : "Déclarer un besoin"}
+                    <LinkButton href={`/materiel/besoins/${s.id}`} variant="secondary" aria-label={`${!canDeclareNeed(ctx) ? "Consulter le suivi" : mine.length > 0 ? "Gérer le besoin" : "Déclarer un besoin"} : ${label}`}>
+                      {!canDeclareNeed(ctx) ? "Consulter le suivi" : mine.length > 0 ? "Gérer le besoin" : "Déclarer un besoin"}
                     </LinkButton>
                   </div>
                 </li>
@@ -87,10 +91,10 @@ export async function NeedsListView() {
 
 export async function NeedSessionView({ sessionId }: { sessionId: string }) {
   const ctx = await getContext();
-  if (!isTeacher(ctx) && !isManager(ctx)) {
+  if (!canFollowNeeds(ctx)) {
     return (
       <PageFrame title="Besoin de cours">
-        <Restricted message="Seuls les enseignants déclarent un besoin de cours." />
+        <Restricted message="Seuls les enseignants, les responsables de formation et les chefs de département consultent les besoins de cours." />
       </PageFrame>
     );
   }
@@ -101,12 +105,17 @@ export async function NeedSessionView({ sessionId }: { sessionId: string }) {
   const categories = catalog
     .filter((c) => c.rule)
     .map((c) => ({ id: c.id, name: c.name, minNoticeHours: c.rule!.minNoticeHours, maxItemsPerLoan: c.rule!.maxItemsPerLoan, operable: c.items.filter((i) => i.operable).length }));
-  const borrowed = students.filter((s) => loans.some((l) => l.borrowerId === s.id && l.status !== "REFUSE")).length;
+  const borrowed = students.filter((s) => loans.some((l) => l.borrowerId === s.id && l.status !== "REFUSE" && l.status !== "ANNULE")).length;
 
   return (
     <PageFrame
       title={`Besoin de matériel : ${title}`}
       description={`Séance du ${formatDateTime(session.startsAt, TZ)}${session.room ? `, ${session.room.name}` : ""}. ${students.length} étudiant${students.length > 1 ? "s" : ""} concerné${students.length > 1 ? "s" : ""}.`}
+      actions={
+        <LinkButton href={`/cours/seance/${session.id}`} variant="secondary">
+          Voir la séance
+        </LinkButton>
+      }
       breadcrumbs={[
         { label: "Ma journée", href: "/" },
         { label: "Matériel", href: "/materiel" },
@@ -127,7 +136,7 @@ export async function NeedSessionView({ sessionId }: { sessionId: string }) {
           </h2>
           <ul className="flex flex-col gap-3">
             {needs.map((n) => (
-              <li key={n.categoryId} className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 md:flex-row md:items-center md:justify-between">
+              <li key={n.id} className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 md:flex-row md:items-center md:justify-between">
                 <div>
                   <p className="font-medium">
                     {n.categoryName}, {n.quantity} par étudiant
@@ -136,14 +145,14 @@ export async function NeedSessionView({ sessionId }: { sessionId: string }) {
                     À emprunter avant le {formatDateTime(new Date(n.deadline), TZ)}.{n.instruction ? ` Consigne : ${n.instruction}` : ""}
                   </p>
                 </div>
-                <NeedRowActions sessionId={session.id} categoryId={n.categoryId} label={`${n.categoryName} pour ${title}`} />
+                {canDeclareNeed(ctx) ? <NeedRowActions needId={n.id} label={`${n.categoryName} pour ${title}`} /> : null}
               </li>
             ))}
           </ul>
         </section>
       ) : null}
 
-      {isFuture && session.status !== "ANNULEE" ? (
+      {canDeclareNeed(ctx) && isFuture && session.status !== "ANNULEE" ? (
         <Card title={needs.length > 0 ? "Modifier ou ajouter un besoin" : "Déclarer un besoin"} headingLevel={2}>
           <NeedForm
             key={needs.map((n) => n.categoryId).join(",")}
@@ -172,7 +181,7 @@ export async function NeedSessionView({ sessionId }: { sessionId: string }) {
               <SimpleTable caption="État d’emprunt des étudiants de la séance" headers={["Étudiant", "État d’emprunt"]}>
                 {students.map((s) => {
                   const mine = loans.filter((l) => l.borrowerId === s.id);
-                  const loan = mine.find((l) => l.status !== "REFUSE");
+                  const loan = mine.find((l) => l.status !== "REFUSE" && l.status !== "ANNULE");
                   const st = loan ? loanState(effectiveStatus(loan.status, loan.plannedEnd, now)) : null;
                   return (
                     <tr key={s.id}>

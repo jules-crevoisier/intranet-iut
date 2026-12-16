@@ -2,63 +2,71 @@ import "server-only";
 import type { TenantTx } from "@nexus/db";
 import type { ServerContext } from "@/server/context";
 import { calculerSemestre, type EvaluationCalcul, type Note, type ResultatSemestre, type UECalcul } from "./calcul";
+import { type Amenagement } from "./examens";
+import { formaterDateHeure } from "./libelles";
 import { normaliserRegles, type ReglesScolarite } from "./regles";
 
-/* ------------------------------------------------------------------ Réglages et coffre (OrganizationSetting) */
+/* ------------------------------------------------------------------ Règles versionnées (OrganizationSetting + SettingRevision) */
 
 export const CLE_REGLES = "scolarite:regles";
-export const prefixeDossier = "scolarite:dossier:";
-export const cleDossier = (id: string) => `${prefixeDossier}${id}`;
-export const cleAppel = (sessionId: string) => `scolarite:appel:${sessionId}`;
-export const cleRattrapage = (evaluationId: string, studentId: string) => `scolarite:rattrapage:${evaluationId}:${studentId}`;
-export const cleJury = (periodId: string, programId: string) => `scolarite:jury:${periodId}:${programId}`;
 
-/** Les réglages de scolarité sont portés par le nœud racine (établissement). */
-export async function lireReglage(tx: TenantTx, organizationId: string, cle: string): Promise<unknown | null> {
-  const s = await tx.organizationSetting.findUnique({ where: { scopeId_key: { scopeId: organizationId, key: cle } } });
-  return s?.value ?? null;
-}
-
-export async function ecrireReglage(tx: TenantTx, organizationId: string, cle: string, valeur: unknown) {
-  const value = valeur as object;
-  await tx.organizationSetting.upsert({
-    where: { scopeId_key: { scopeId: organizationId, key: cle } },
-    create: { organizationId, scopeId: organizationId, key: cle, value },
-    update: { value },
-  });
-}
-
-export async function supprimerReglage(tx: TenantTx, organizationId: string, cle: string) {
-  await tx.organizationSetting.deleteMany({ where: { organizationId, scopeId: organizationId, key: cle } });
-}
-
+/** Les règles de scolarité sont portées par le nœud racine (établissement). */
 export async function lireRegles(tx: TenantTx, organizationId: string): Promise<ReglesScolarite> {
-  return normaliserRegles(await lireReglage(tx, organizationId, CLE_REGLES));
+  const s = await tx.organizationSetting.findFirst({ where: { organizationId, scopeId: organizationId, key: CLE_REGLES } });
+  return normaliserRegles(s?.value ?? null, s?.version ?? 1);
 }
 
-/** Dossier de justificatif : le « coffre » (pièce simulée par une clé de stockage), séparé de la base métier. */
-export interface DossierJustificatif {
-  dossierId: string;
-  studentId: string;
-  absenceIds: string[];
-  motifId: string;
-  motifLabel: string;
-  commentaire: string;
-  piece: { cle: string; nom: string; taille: number; type: string } | null;
-  depotLe: string;
-  tardif: boolean;
-  etat: "EN_ATTENTE" | "COMPLEMENT" | "DECIDE";
-  complementDemande?: string;
-  /** Date de suppression automatique de la pièce (après décision). */
-  supprimerLe: string | null;
+export interface RevisionRegles {
+  id: string;
+  version: number;
+  quand: string;
+  auteur: string;
+  note: string;
 }
 
-export async function lireDossiers(tx: TenantTx, organizationId: string): Promise<DossierJustificatif[]> {
-  const rows = await tx.organizationSetting.findMany({
-    where: { organizationId, scopeId: organizationId, key: { startsWith: prefixeDossier } },
-    orderBy: { createdAt: "asc" },
+/** Historique des versions des règles, de la plus récente à la plus ancienne. */
+export async function lireRevisionsRegles(tx: TenantTx, organizationId: string): Promise<RevisionRegles[]> {
+  const s = await tx.organizationSetting.findFirst({ where: { organizationId, scopeId: organizationId, key: CLE_REGLES }, select: { id: true } });
+  if (!s) return [];
+  const revisions = await tx.settingRevision.findMany({
+    where: { organizationId, settingId: s.id },
+    orderBy: { version: "desc" },
+    take: 50,
   });
-  return rows.map((r) => r.value as unknown as DossierJustificatif);
+  const auteurs = await tx.user.findMany({
+    where: { organizationId, id: { in: revisions.flatMap((r) => (r.authorId ? [r.authorId] : [])) } },
+    select: { id: true, firstName: true, lastName: true },
+  });
+  const noms = new Map(auteurs.map((u) => [u.id, nomComplet(u)]));
+  return revisions.map((r) => ({
+    id: r.id,
+    version: r.version,
+    quand: formaterDateHeure(r.createdAt),
+    auteur: r.authorId ? (noms.get(r.authorId) ?? "Utilisateur supprimé") : "Système",
+    note: r.note ?? "",
+  }));
+}
+
+/**
+ * Enregistre une nouvelle version des règles : la valeur courante et son numéro sont dans OrganizationSetting,
+ * chaque version (la première comprise) est conservée dans SettingRevision. Renvoie la nouvelle version.
+ */
+export async function ecrireRegles(tx: TenantTx, ctx: ServerContext, regles: ReglesScolarite, note: string | null): Promise<number> {
+  const valeur: Partial<ReglesScolarite> = { ...regles };
+  delete valeur.version; // la version vit dans OrganizationSetting.version
+  const json = valeur as unknown as object;
+  const existant = await tx.organizationSetting.findFirst({ where: { organizationId: ctx.organizationId, scopeId: ctx.organizationId, key: CLE_REGLES } });
+  if (!existant) {
+    const cree = await tx.organizationSetting.create({
+      data: { organizationId: ctx.organizationId, scopeId: ctx.organizationId, key: CLE_REGLES, value: json, version: 1, updatedById: ctx.userId },
+    });
+    await tx.settingRevision.create({ data: { organizationId: ctx.organizationId, settingId: cree.id, version: 1, value: json, authorId: ctx.userId, note } });
+    return 1;
+  }
+  const version = existant.version + 1;
+  await tx.organizationSetting.update({ where: { id: existant.id }, data: { value: json, version, updatedById: ctx.userId } });
+  await tx.settingRevision.create({ data: { organizationId: ctx.organizationId, settingId: existant.id, version, value: json, authorId: ctx.userId, note } });
+  return version;
 }
 
 /** Écriture d'une ligne du journal d'audit (jamais de donnée de santé dans le détail). */
@@ -145,7 +153,7 @@ export interface DonneesSemestre {
   notes: Map<string, Map<string, { note: Note; commentaire: string | null }>>;
   /** studentId -> groupes */
   groupes: Map<string, Set<string>>;
-  etudiants: { id: string; nom: string; numero: string; amenagements: string[] }[];
+  etudiants: { id: string; nom: string; numero: string; amenagements: Amenagement[] }[];
 }
 
 /** Charge tout ce qu'il faut pour calculer un semestre, pour les étudiants donnés (ou tous les inscrits). */
@@ -184,6 +192,7 @@ export async function chargerSemestre(
         include: {
           student: { select: { id: true, firstName: true, lastName: true, studentProfile: { select: { studentNumber: true } } } },
           groups: { select: { groupId: true } },
+          accommodations: { select: { kind: true, extraTimeRatio: true, validFrom: true, validUntil: true } },
         },
       })
     : [];
@@ -262,8 +271,32 @@ export function calculerPourEtudiant(d: DonneesSemestre, studentId: string, regl
   });
 }
 
-/** Pour les écrans publics seulement : les notes d'évaluations non publiées ne sont jamais chargées (voir publieesSeulement). */
-export const codeVersOutcome = (regles: ReglesScolarite, code: string) => regles.codesJury.find((c) => c.code === code);
+/** Verrou du procès-verbal d'un jury (modèle JuryLock), tel qu'affiché. */
+export interface VerrouJury {
+  verrouilleLe: string;
+  parId: string;
+  /** Publication effectuée. */
+  publieLe?: string;
+  /** Publication programmée (visible des étudiants à cette date). */
+  publicationPrevue?: string;
+}
+
+export async function lireVerrouJury(tx: TenantTx, organizationId: string, periodId: string, programId: string): Promise<VerrouJury | null> {
+  const v = await tx.juryLock.findFirst({ where: { organizationId, periodId, programId } });
+  if (!v) return null;
+  return {
+    verrouilleLe: v.lockedAt.toISOString(),
+    parId: v.lockedById,
+    ...(v.publishedAt ? { publieLe: v.publishedAt.toISOString() } : {}),
+    ...(v.publishAt ? { publicationPrevue: v.publishAt.toISOString() } : {}),
+  };
+}
+
+/** Les décisions sont visibles des étudiants : publication faite, ou programmée et échue. */
+export function decisionsPubliees(v: VerrouJury | null, maintenant: Date = new Date()): boolean {
+  if (!v) return false;
+  return !!v.publieLe || (!!v.publicationPrevue && new Date(v.publicationPrevue).getTime() <= maintenant.getTime());
+}
 
 /* ------------------------------------------------------------------ Évaluations */
 
@@ -271,7 +304,7 @@ export interface EtudiantEval {
   id: string;
   nom: string;
   numero: string;
-  amenagements: string[];
+  amenagements: Amenagement[];
   demissionnaire: boolean;
 }
 
@@ -291,7 +324,10 @@ export async function etudiantsEvaluation(
       academicYearId: period.academicYearId,
       ...(ev.groupId ? { groups: { some: { groupId: ev.groupId } } } : {}),
     },
-    include: { student: { select: { firstName: true, lastName: true, studentProfile: { select: { studentNumber: true } } } } },
+    include: {
+      student: { select: { firstName: true, lastName: true, studentProfile: { select: { studentNumber: true } } } },
+      accommodations: { select: { kind: true, extraTimeRatio: true, validFrom: true, validUntil: true } },
+    },
   });
   return rows
     .map((e) => ({

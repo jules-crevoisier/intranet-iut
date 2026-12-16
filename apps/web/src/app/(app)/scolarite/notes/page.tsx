@@ -3,7 +3,7 @@ import { ClipboardList } from "lucide-react";
 import { Suspense } from "react";
 import { assertModuleEnabled } from "@/modules/guard";
 import { getContext, inTenant } from "@/server/context";
-import { Card, EmptyState, LinkButton, PageHeader, StatusBadge, type DataColumn } from "@/ui";
+import { Card, EmptyState, Link, LinkButton, PageHeader, StatusBadge, type DataColumn } from "@/ui";
 import { calculerPourEtudiant, chargerSemestre, lireRegles } from "@/features/scolarite/data";
 import { CreerEvaluationForm } from "@/features/scolarite/CreerEvaluationForm";
 import { moyenneCompetence, moyenneMatiere } from "@/features/scolarite/calcul";
@@ -15,16 +15,20 @@ import { AccesRefuse, BadgeEvaluation, BadgeUE, ChargementPage, Glossaire, PageS
 
 export const metadata: Metadata = { title: "Notes – Scolarité" };
 
-export default function Page() {
+type SP = Promise<{ matiere?: string }>;
+
+export default function Page({ searchParams }: { searchParams: SP }) {
   assertModuleEnabled("scolarite");
   return (
     <Suspense fallback={<ChargementPage />}>
-      <Contenu />
+      <Contenu searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Contenu() {
+/** Paramètre d'URL entrant : ?matiere=<courseId> (lien depuis le prévisionnel) limite la liste à une matière. */
+async function Contenu({ searchParams }: { searchParams: SP }) {
+  const { matiere } = await searchParams;
   const ctx = await getContext();
   if (droits.estEtudiant(ctx.dbRole)) return <MesNotes />;
   const fi = fil("Évaluations et notes", "/scolarite/notes");
@@ -36,10 +40,12 @@ async function Contenu() {
       </PageShell>
     );
   const mine = !droits.peutGererToutesMatieres(ctx.dbRole);
-  const { evals, matieres } = await inTenant(ctx, async (tx) => ({ evals: await listeEvaluations(tx, ctx, mine), matieres: await matieresGerables(tx, ctx, mine) }));
+  const { evals: toutes, matieres } = await inTenant(ctx, async (tx) => ({ evals: await listeEvaluations(tx, ctx, mine), matieres: await matieresGerables(tx, ctx, mine) }));
+  const filtre = matiere ? matieres.find((m) => m.id === matiere) : undefined;
+  const evals = filtre ? toutes.filter((e) => e.matiereId === filtre.id) : toutes;
   const colonnes: DataColumn<LigneEvaluation>[] = [
     { id: "titre", header: "Évaluation", isRowHeader: true, sortValue: (e) => e.titre, cell: (e) => <><span className="font-medium">{e.titre}</span><span className="block text-sm text-fg-subtle">{LIBELLE_EVALUATION[e.kind] ?? e.kind}</span></> },
-    { id: "matiere", header: "Matière", sortValue: (e) => e.matiere, cell: (e) => e.matiere },
+    { id: "matiere", header: "Matière", sortValue: (e) => e.matiere, cell: (e) => <Link href={`/previsionnel/matieres/${e.matiereId}`}>{e.matiere}</Link> },
     { id: "date", header: "Date", sortValue: (e) => e.dateTri, cell: (e) => e.date ?? "Sans date" },
     { id: "bareme", header: "Barème", align: "end", cell: (e) => `sur ${e.bareme}` },
     { id: "poids", header: "Coefficient", align: "end", cell: (e) => formaterNombre(e.poids, 1) },
@@ -56,6 +62,14 @@ async function Contenu() {
         actions={<CreerEvaluationForm matieres={matieres} />}
       />
       <SousNav role={ctx.dbRole} courant="/scolarite/notes" />
+      {filtre ? (
+        <p className="flex flex-wrap items-center gap-3 text-fg-muted">
+          Évaluations de {filtre.label} uniquement.
+          <LinkButton href="/scolarite/notes" variant="secondary">
+            Afficher toutes les évaluations
+          </LinkButton>
+        </p>
+      ) : null}
       <Tableau
         label="Évaluations"
         columns={colonnes}
@@ -164,7 +178,7 @@ async function MesNotes() {
                                   const n = d.notes.get(ctx.userId)?.get(e.id);
                                   if (!n) return <StatusBadge tone="neutral">Pas de note</StatusBadge>;
                                   if (n.note.statut === "NOTE") return `${formaterNombre(n.note.valeur)} sur ${e.bareme}`;
-                                  return <StatusBadge tone="warning">{{ ABSENT: "Absent", DISPENSE: "Dispensé", DEFAILLANT: "Défaillant" }[n.note.statut]}</StatusBadge>;
+                                  return <StatusBadge tone="warning">{{ ABSENT: "Absent", ABSENT_JUSTIFIE: "Absence justifiée", DISPENSE: "Dispensé", DEFAILLANT: "Défaillant" }[n.note.statut]}</StatusBadge>;
                                 },
                               },
                               { id: "k", header: "Commentaire", cell: (e) => d.notes.get(ctx.userId)?.get(e.id)?.commentaire ?? "" },

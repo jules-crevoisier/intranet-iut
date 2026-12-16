@@ -11,13 +11,16 @@ export interface DraftActionsProps {
   status: string;
   canPublish: boolean;
   canReplay: boolean;
-  isAdmin: boolean;
+  /** Responsable de l'emploi du temps (ou administrateur) : agit sur le brouillon. */
+  isManager: boolean;
+  /** Chef de département : valide la première publication. */
+  isChief: boolean;
   firstPublication: boolean;
   summary: string;
 }
 
 /** Actions sur un brouillon : vérifier, rejouer, rejeter, publier (avec confirmation et attestation). */
-export function DraftActions({ draftId, status, canPublish, canReplay, isAdmin, firstPublication, summary }: DraftActionsProps) {
+export function DraftActions({ draftId, status, canPublish, canReplay, isManager, isChief, firstPublication, summary }: DraftActionsProps) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<ActionResult | null>(null);
@@ -38,33 +41,33 @@ export function DraftActions({ draftId, status, canPublish, canReplay, isAdmin, 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-2">
-        {editable || status === "PUBLIE" ? (
+        {isManager && (editable || status === "PUBLIE") ? (
           <Button variant="secondary" isDisabled={pending} onPress={() => run(() => verifyDraftAction(draftId))}>
             <RefreshCcw aria-hidden /> Relancer la vérification
           </Button>
         ) : null}
-        {canReplay ? (
+        {isManager && canReplay ? (
           <Button variant="secondary" isDisabled={pending} onPress={() => run(() => replayDraftAction(draftId))}>
             <RotateCcw aria-hidden /> Rejouer à l’identique
           </Button>
         ) : null}
-        {isAdmin && editable && firstPublication ? (
+        {isChief && editable && firstPublication ? (
           <Button variant="secondary" isDisabled={pending} onPress={() => run(() => validateFirstPublicationAction(draftId))}>
             <CircleCheck aria-hidden /> Valider la première publication
           </Button>
         ) : null}
-        {editable ? (
+        {isManager && editable ? (
           <Button isDisabled={pending || !canPublish} onPress={() => setPublishOpen(true)}>
             <Rocket aria-hidden /> Publier
           </Button>
         ) : null}
-        {["CALCULE", "VERIFIE", "ECHEC"].includes(status) ? (
+        {isManager && ["CALCULE", "VERIFIE", "ECHEC"].includes(status) ? (
           <Button variant="ghost" isDisabled={pending} onPress={() => setRejectOpen(true)}>
             <Trash2 aria-hidden /> Rejeter le brouillon
           </Button>
         ) : null}
       </div>
-      {editable && !canPublish ? <p className="text-fg-muted">La publication est bloquée : le rapport montre une règle dure violée, une vérification manquante ou périmée.</p> : null}
+      {isManager && editable && !canPublish ? <p className="text-fg-muted">La publication est bloquée : le rapport montre une règle dure violée, une vérification manquante ou périmée.</p> : null}
       {message ? (
         <p role={message.ok ? "status" : "alert"} className={message.ok ? "" : "font-medium text-danger-fg"}>
           {message.message}

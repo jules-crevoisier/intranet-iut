@@ -1,6 +1,7 @@
 import NextLink from "next/link";
 import { Card, StatusIcon } from "@/ui";
 import { COURSE_LEVEL_LABEL, type CourseLevel } from "../lib/labels";
+import { fmtDay } from "../lib/windows";
 import type { Pilotage } from "../server/pilotage";
 
 function Row({ label, count, href, linkLabel, tone }: { label: string; count: number | null; href: string; linkLabel: string; tone: "danger" | "warning" | "success" }) {
@@ -22,19 +23,25 @@ function Row({ label, count, href, linkLabel, tone }: { label: string; count: nu
 
 /** Tableau de pilotage : indicateurs en texte, chacun mène à la liste à traiter. */
 export function PilotagePanel({ data }: { data: Pilotage }) {
-  const { counts, byLevel, maquette } = data;
+  const { counts, byLevel, maquette, campaign } = data;
   return (
     <Card title="Points d’attention" headingLevel={2}>
       <p className="text-fg-muted">
         Année {maquette.scope.year?.label ?? "non ouverte"}, {counts.activeCourses} matière{counts.activeCourses > 1 ? "s" : ""} en service.{" "}
         {(["BROUILLON", "A_VALIDER", "VALIDEE", "VERROUILLEE"] as CourseLevel[]).map((l) => `${COURSE_LEVEL_LABEL[l]} : ${byLevel[l] ?? 0}`).join(", ")}.
       </p>
+      {campaign ? (
+        <p>
+          Saisie des contraintes ouverte pour le semestre {campaign.periodCode}, fermeture le {fmtDay(campaign.closesOn)}.{" "}
+          <NextLink href="/previsionnel/contraintes/fenetres" className="font-medium text-accent underline underline-offset-[3px]">Suivre la participation</NextLink>
+        </p>
+      ) : null}
       <ul className="flex flex-col divide-y divide-border">
         <Row label="matière(s) sans responsable" count={counts.noLead} href="/previsionnel/qualite#NO_LEAD" linkLabel="Voir les matières concernées" tone="danger" />
         <Row label="matière(s) dont la progression n’est pas définie" count={counts.noProgression} href="/previsionnel/qualite#NO_PROGRESSION" linkLabel="Voir les matières concernées" tone="warning" />
         <Row label="matière(s) aux volumes incohérents" count={counts.volumes} href="/previsionnel/qualite#STAFF_VOLUME" linkLabel="Voir les matières concernées" tone="warning" />
         <Row label="enseignant(s) au-dessus de leur service" count={counts.servicesOver} href="/previsionnel/services" linkLabel="Ouvrir les services" tone="warning" />
-        <Row label="contrainte(s) en attente d’instruction" count={counts.pendingConstraints} href="/previsionnel/contraintes" linkLabel="Ouvrir la file d’instruction" tone="warning" />
+        <Row label="contrainte(s) en attente d’instruction" count={counts.pendingConstraints} href="/previsionnel/contraintes?etat=a-instruire" linkLabel="Ouvrir la file d’instruction" tone="warning" />
       </ul>
     </Card>
   );

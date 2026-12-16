@@ -8,10 +8,10 @@ import { getContext, inTenant, type ServerContext } from "@/server/context";
 import { detectConflicts, type Slot } from "./conflicts";
 import { formatDayLong, formatInstant, formatRange, isValidYmd, parisParts, parisToInstant, parseTime, weekStart } from "./dates";
 import { buildDraftInstance, buildGenerationInstance, fingerprint, loadSlots, placementTimes } from "./instance-builder";
-import { bumpEpoch, canSubscribe } from "./ics-links";
+import { bumpEpoch, canSubscribe, revokeFeed } from "./ics-links";
 import type { IcsKind } from "./ics-token";
 import { generationModes, generationProfiles } from "./labels";
-import { isManager, loadConflictInputs, normalizeReport } from "./queries";
+import { canGenerate, isChief, isManager, loadConflictInputs, loadMoveThreshold, normalizeReport } from "./queries";
 import { solver, SOLVER_UNAVAILABLE_MESSAGE, type Options } from "./solver-client";
 
 export interface ActionResult {
@@ -30,6 +30,13 @@ function fail(message: string, issues?: ActionResult["issues"]): ActionResult {
 async function managerContext(): Promise<{ ctx: ServerContext } | { error: ActionResult }> {
   const ctx = await getContext();
   return isManager(ctx) ? { ctx } : { error: fail(MANAGER_ONLY) };
+}
+
+const GENERATOR_ONLY = "Cette action est réservée au responsable de l’emploi du temps et au chef de département.";
+
+async function generatorContext(): Promise<{ ctx: ServerContext } | { error: ActionResult }> {
+  const ctx = await getContext();
+  return canGenerate(ctx) ? { ctx } : { error: fail(GENERATOR_ONLY) };
 }
 
 async function audit(tx: TenantTx, ctx: ServerContext, action: string, entityType: string, entityId: string | null, details?: Prisma.InputJsonValue) {
@@ -170,6 +177,73 @@ export async function checkMoveAction(input: MoveInput): Promise<ActionResult> {
   };
 }
 
+type MoveSession = NonNullable<Awaited<ReturnType<typeof loadSessionForMove>>>;
+
+/**
+ * Contrôle du seuil : une séance publiée peut être déplacée librement tant que le nombre de séances déjà
+ * déplacées dans ce planning reste sous le seuil. Au-delà, une validation du chef de département portant sur
+ * ce déplacement précis (même horaire, même salle) est exigée ; sinon la demande lui est envoyée.
+ */
+async function checkMoveThreshold(
+  tx: TenantTx,
+  ctx: ServerContext,
+  m: { session: MoveSession; start: Date; end: Date; roomId: string | null; roomName: string | null; reason: string },
+): Promise<{ ok: true; requestId: string | null } | { ok: false; message: string }> {
+  const { session } = m;
+  const org = ctx.organizationId;
+  const threshold = await loadMoveThreshold(tx, org, session.departmentId);
+  const moved = await tx.sessionChange.findMany({
+    where: { organizationId: org, kind: { in: ["DEPLACEMENT", "CHANGEMENT_SALLE"] }, session: { draftId: session.draftId } },
+    select: { sessionId: true },
+    distinct: ["sessionId"],
+  });
+  const alreadyCounted = moved.some((c) => c.sessionId === session.id);
+  if (alreadyCounted || moved.length + 1 <= threshold) return { ok: true, requestId: null };
+
+  const startIso = m.start.toISOString();
+  const approvals = await tx.auditLog.findMany({
+    where: { organizationId: org, action: "session.move.validated", entityId: session.id },
+    orderBy: { createdAt: "desc" },
+    take: 20,
+  });
+  for (const a of approvals) {
+    const d = (a.details ?? {}) as { requestId?: string; startsAt?: string; roomId?: string | null };
+    if (d.startsAt !== startIso || (d.roomId ?? null) !== m.roomId || !d.requestId) continue;
+    const used = await tx.auditLog.count({ where: { organizationId: org, action: "session.move", entityId: session.id, details: { path: ["validatedRequestId"], equals: d.requestId } } });
+    if (!used) return { ok: true, requestId: d.requestId };
+  }
+
+  const open = await tx.auditLog.findMany({ where: { organizationId: org, action: "session.move.validation-requested", entityId: session.id }, orderBy: { createdAt: "desc" }, take: 5 });
+  let pending = null as (typeof open)[number] | null;
+  for (const r of open) {
+    const d = (r.details ?? {}) as { startsAt?: string; roomId?: string | null };
+    if (d.startsAt !== startIso || (d.roomId ?? null) !== m.roomId) continue;
+    const answered = await tx.auditLog.count({ where: { organizationId: org, action: { in: ["session.move.validated", "session.move.refused", "session.move"] }, entityId: session.id, createdAt: { gte: r.createdAt } } });
+    if (!answered) pending = r;
+    break;
+  }
+  const explain = `${moved.length} séance${moved.length > 1 ? "s" : ""} déplacée${moved.length > 1 ? "s" : ""} depuis la publication, pour un seuil de ${threshold}`;
+  if (pending) return { ok: false, message: `Déplacement en attente de la validation du chef de département (${explain}). Il a déjà été prévenu.` };
+
+  const chefs = await tx.membership.findMany({ where: { organizationId: org, role: "CHEF_DEPARTEMENT", scopeId: session.departmentId }, select: { userId: true } });
+  await tx.auditLog.create({
+    data: {
+      organizationId: org,
+      actorId: ctx.userId,
+      action: "session.move.validation-requested",
+      entityType: "Session",
+      entityId: session.id,
+      details: { startsAt: startIso, endsAt: m.end.toISOString(), roomId: m.roomId, roomName: m.roomName, reason: m.reason, moved: moved.length, threshold },
+    },
+  });
+  await notify(tx, org, chefs.map((c) => c.userId), {
+    title: `Validation demandée : déplacement de « ${session.course.title} »`,
+    body: `Le seuil de séances publiées déplacées est atteint (${explain}). Déplacement demandé vers ${formatInstant(m.start)}, salle ${m.roomName ?? "aucune"}. Motif : ${m.reason}.`,
+    link: `/emploi-du-temps?semaine=${weekStart(parisParts(session.startsAt).ymd)}&seance=${session.id}`,
+  });
+  return { ok: false, message: `Déplacement refusé pour l’instant : au-delà du seuil (${explain}), le chef de département doit le valider. La demande lui a été envoyée${chefs.length ? "" : " (aucun chef de département n’est déclaré : contactez l’administrateur)"}. Vous pourrez refaire le même déplacement dès qu’il l’aura validé.` };
+}
+
 export async function moveSessionAction(input: MoveInput): Promise<ActionResult> {
   const m = await managerContext();
   if ("error" in m) return m.error;
@@ -193,10 +267,18 @@ export async function moveSessionAction(input: MoveInput): Promise<ActionResult>
     const reason = (input.reason ?? "").trim();
     if (published && reason.length < 3) return fail("Cette séance est publiée : indiquez le motif du changement (il sera communiqué aux personnes concernées).");
 
-    const newRoom = input.roomId ? await tx.room.findUnique({ where: { id: input.roomId }, select: { name: true } }) : null;
+    const newRoom = input.roomId ? await tx.room.findFirst({ where: { id: input.roomId, organizationId: ctx.organizationId }, select: { name: true } }) : null;
     const timeChanged = start.getTime() !== session.startsAt.getTime();
     const roomChanged = (input.roomId || null) !== session.roomId;
     if (!timeChanged && !roomChanged) return fail("Rien à changer : la séance est déjà à cette date, à cette heure et dans cette salle.");
+
+    // Au-delà du seuil de séances publiées déplacées, le chef de département doit valider le changement.
+    let validatedRequestId: string | null = null;
+    if (published && session.draft) {
+      const gate = await checkMoveThreshold(tx, ctx, { session, start, end, roomId: input.roomId || null, roomName: newRoom?.name ?? null, reason });
+      if (!gate.ok) return fail(gate.message);
+      validatedRequestId = gate.requestId;
+    }
 
     await tx.session.update({
       where: { id: session.id },
@@ -251,6 +333,7 @@ export async function moveSessionAction(input: MoveInput): Promise<ActionResult>
       roomBefore: session.roomId,
       roomAfter: input.roomId || null,
       reason: reason || null,
+      validatedRequestId,
       derogation: derogable.length ? { rules: derogable.map((d) => d.rule), reason: derogation } : null,
       notified,
     });
@@ -296,7 +379,7 @@ async function launchGeneration(ctx: ServerContext, p: LaunchParams): Promise<Ac
   });
   if (!built) return fail("Département ou semestre introuvable.");
   if (!built.instance.seances.length) {
-    return fail("Aucune séance à placer. Vérifiez que les matières du semestre ont le statut « Valide » et que les groupes de TD et de TP existent.");
+    return fail("Aucune séance à placer. Vérifiez que les matières du semestre ont le statut « Validée » et que les groupes de TD et de TP existent.");
   }
 
   const job = await solver.createJob(built.instance);
@@ -335,7 +418,7 @@ async function launchGeneration(ctx: ServerContext, p: LaunchParams): Promise<Ac
 }
 
 export async function launchGenerationAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
-  const m = await managerContext();
+  const m = await generatorContext();
   if ("error" in m) return m.error;
   const [departmentId, periodId] = str(fd, "scope").split("|");
   if (!departmentId || !periodId) return fail("Choisissez le département et le semestre à planifier.");
@@ -363,7 +446,7 @@ export async function launchGenerationAction(_prev: ActionResult | null, fd: For
 
 /** Rejoue un brouillon à l'identique : mêmes paramètres et même graine. */
 export async function replayDraftAction(draftId: string): Promise<ActionResult> {
-  const m = await managerContext();
+  const m = await generatorContext();
   if ("error" in m) return m.error;
   const draft = await inTenant(m.ctx, (tx) => tx.timetableDraft.findFirst({ where: { id: draftId, organizationId: m.ctx.organizationId } }));
   if (!draft) return fail("Brouillon introuvable.");
@@ -375,7 +458,7 @@ export async function replayDraftAction(draftId: string): Promise<ActionResult> 
 }
 
 export async function cancelGenerationAction(draftId: string): Promise<ActionResult> {
-  const m = await managerContext();
+  const m = await generatorContext();
   if ("error" in m) return m.error;
   const { ctx } = m;
   const done = await inTenant(ctx, async (tx) => {
@@ -396,7 +479,7 @@ export async function cancelGenerationAction(draftId: string): Promise<ActionRes
 
 /** Interroge le service de calcul et, si le calcul est terminé, enregistre séances, rapport et indicateurs. */
 export async function refreshDraftAction(draftId: string): Promise<ActionResult & { status?: string }> {
-  const m = await managerContext();
+  const m = await generatorContext();
   if ("error" in m) return m.error;
   const { ctx } = m;
   const draft = await inTenant(ctx, (tx) => tx.timetableDraft.findFirst({ where: { id: draftId, organizationId: ctx.organizationId } }));
@@ -570,18 +653,65 @@ export async function rejectDraftAction(draftId: string): Promise<ActionResult> 
 
 // ================================================================ Publication
 
+/** Le chef de département déclaré sur ce département (rôle réel, pas un contournement). */
+async function isChiefOf(tx: TenantTx, ctx: ServerContext, departmentId: string): Promise<boolean> {
+  if (!isChief(ctx)) return false;
+  const m = await tx.membership.findFirst({ where: { organizationId: ctx.organizationId, userId: ctx.userId, role: "CHEF_DEPARTEMENT", scopeId: departmentId }, select: { id: true } });
+  return m != null;
+}
+
 export async function validateFirstPublicationAction(draftId: string): Promise<ActionResult> {
   const ctx = await getContext();
-  if (ctx.role !== "administrateur") return fail("Seul le chef de département (ou l’administrateur) valide la première publication d’un semestre.");
-  const ok = await inTenant(ctx, async (tx) => {
-    const d = await tx.timetableDraft.findFirst({ where: { id: draftId, organizationId: ctx.organizationId }, select: { id: true } });
-    if (!d) return false;
+  if (!isChief(ctx)) return fail("Seul le chef de département valide la première publication d’un semestre.");
+  const res = await inTenant(ctx, async (tx): Promise<ActionResult> => {
+    const d = await tx.timetableDraft.findFirst({ where: { id: draftId, organizationId: ctx.organizationId }, select: { id: true, departmentId: true, periodId: true, status: true, version: true } });
+    if (!d) return fail("Brouillon introuvable.");
+    if (!(await isChiefOf(tx, ctx, d.departmentId))) return fail("Vous n’êtes pas chef de ce département.");
+    if (!["CALCULE", "VERIFIE"].includes(d.status)) return fail("Seul un brouillon calculé peut être validé avant publication.");
+    const previous = await tx.timetableDraft.count({ where: { organizationId: ctx.organizationId, departmentId: d.departmentId, periodId: d.periodId, publishedAt: { not: null } } });
+    if (previous > 0) return fail("Ce semestre a déjà été publié : cette validation n’est plus nécessaire.");
     await audit(tx, ctx, "timetable.publish.validated", "TimetableDraft", draftId);
-    return true;
+    const edt = await tx.membership.findMany({ where: { organizationId: ctx.organizationId, role: "RESPONSABLE_EDT", scopeId: d.departmentId }, select: { userId: true } });
+    await notify(tx, ctx.organizationId, edt.map((m) => m.userId), {
+      title: "Première publication validée",
+      body: `Le chef de département a validé la première publication du brouillon version ${d.version}. Vous pouvez le publier.`,
+      link: `/emploi-du-temps/brouillons/${draftId}`,
+    });
+    return { ok: true, message: "Première publication validée. Le responsable de l’emploi du temps peut maintenant publier." };
   });
   revalidatePath(`/emploi-du-temps/brouillons/${draftId}`);
-  return ok ? { ok: true, message: "Première publication validée. Le responsable peut maintenant publier." } : fail("Brouillon introuvable.");
+  return res;
 }
+
+/** Décision du chef de département sur un déplacement de séance publiée au-delà du seuil. */
+async function decideMove(sessionId: string, requestId: string, approve: boolean): Promise<ActionResult> {
+  const ctx = await getContext();
+  if (!isChief(ctx)) return fail("Seul le chef de département valide un déplacement au-delà du seuil.");
+  const res = await inTenant(ctx, async (tx): Promise<ActionResult> => {
+    const session = await tx.session.findFirst({ where: { id: sessionId, organizationId: ctx.organizationId }, select: { id: true, departmentId: true, startsAt: true, course: { select: { title: true } } } });
+    if (!session) return fail("Séance introuvable.");
+    if (!(await isChiefOf(tx, ctx, session.departmentId))) return fail("Vous n’êtes pas chef du département de cette séance.");
+    const request = await tx.auditLog.findFirst({ where: { id: requestId, organizationId: ctx.organizationId, action: "session.move.validation-requested", entityId: sessionId } });
+    if (!request) return fail("Demande de validation introuvable.");
+    const answered = await tx.auditLog.count({ where: { organizationId: ctx.organizationId, action: { in: ["session.move.validated", "session.move.refused", "session.move"] }, entityId: sessionId, createdAt: { gte: request.createdAt } } });
+    if (answered) return fail("Cette demande a déjà reçu une réponse.");
+    const d = (request.details ?? {}) as { startsAt?: string; roomId?: string | null; roomName?: string | null };
+    await audit(tx, ctx, approve ? "session.move.validated" : "session.move.refused", "Session", sessionId, { requestId, startsAt: d.startsAt ?? null, roomId: d.roomId ?? null });
+    if (request.actorId) {
+      await notify(tx, ctx.organizationId, [request.actorId], {
+        title: `${approve ? "Déplacement validé" : "Déplacement refusé"} : ${session.course.title}`,
+        body: approve ? "Le chef de département a validé le déplacement : vous pouvez le refaire dans l’éditeur." : "Le chef de département a refusé ce déplacement.",
+        link: `/emploi-du-temps?semaine=${weekStart(parisParts(session.startsAt).ymd)}&seance=${sessionId}`,
+      });
+    }
+    return { ok: true, message: approve ? "Déplacement validé. Le responsable de l’emploi du temps en est informé et peut l’appliquer." : "Déplacement refusé. Le responsable de l’emploi du temps en est informé." };
+  });
+  revalidatePath("/emploi-du-temps", "layout");
+  return res;
+}
+
+export const validateMoveAction = (sessionId: string, requestId: string) => decideMove(sessionId, requestId, true);
+export const refuseMoveAction = (sessionId: string, requestId: string) => decideMove(sessionId, requestId, false);
 
 export async function publishDraftAction(draftId: string, acknowledged: boolean): Promise<ActionResult> {
   const m = await managerContext();
@@ -604,7 +734,7 @@ export async function publishDraftAction(draftId: string, acknowledged: boolean)
 
     // Première publication du semestre : validation du chef de département.
     const previous = await tx.timetableDraft.count({ where: { organizationId: ctx.organizationId, departmentId: draft.departmentId, periodId: draft.periodId, publishedAt: { not: null } } });
-    if (previous === 0 && ctx.role !== "administrateur") {
+    if (previous === 0) {
       const approved = await tx.auditLog.findFirst({ where: { organizationId: ctx.organizationId, action: "timetable.publish.validated", entityId: draftId }, select: { id: true } });
       if (!approved) {
         const chefs = await tx.membership.findMany({ where: { organizationId: ctx.organizationId, role: "CHEF_DEPARTEMENT", scopeId: draft.departmentId }, select: { userId: true } });
@@ -640,16 +770,35 @@ export async function publishDraftAction(draftId: string, acknowledged: boolean)
 
 // ================================================================ Flux ICS
 
+const icsKinds: readonly string[] = ["personne", "groupe", "salle", "departement"];
+
+async function canManageFeed(kind: IcsKind, id: string, tx: TenantTx, ctx: ServerContext): Promise<boolean> {
+  if (!icsKinds.includes(kind) || !id) return false;
+  const own = ctx.role === "etudiant"
+    ? (await tx.enrollmentGroup.findMany({ where: { organizationId: ctx.organizationId, enrollment: { studentId: ctx.userId, academicYear: { current: true } } }, select: { groupId: true } })).map((g) => g.groupId)
+    : [];
+  return canSubscribe(ctx, kind, id, own);
+}
+
 export async function regenerateIcsTokenAction(kind: IcsKind, id: string): Promise<ActionResult> {
   const ctx = await getContext();
   const res = await inTenant(ctx, async (tx) => {
-    const own = ctx.role === "etudiant"
-      ? (await tx.enrollmentGroup.findMany({ where: { organizationId: ctx.organizationId, enrollment: { studentId: ctx.userId, academicYear: { current: true } } }, select: { groupId: true } })).map((g) => g.groupId)
-      : [];
-    if (!canSubscribe(ctx, kind, id, own)) return fail("Vous ne pouvez pas gérer ce flux.");
+    if (!(await canManageFeed(kind, id, tx, ctx))) return fail("Vous ne pouvez pas gérer ce flux.");
     await bumpEpoch(tx, ctx.organizationId, kind, id);
     await audit(tx, ctx, "ics.regenerate", kind, id);
     return { ok: true, message: "Nouveau lien créé. L’ancien lien ne fonctionne plus : mettez à jour votre application de calendrier." } as ActionResult;
+  });
+  revalidatePath("/emploi-du-temps/diffusion");
+  return res;
+}
+
+export async function revokeIcsFeedAction(kind: IcsKind, id: string): Promise<ActionResult> {
+  const ctx = await getContext();
+  const res = await inTenant(ctx, async (tx) => {
+    if (!(await canManageFeed(kind, id, tx, ctx))) return fail("Vous ne pouvez pas gérer ce flux.");
+    await revokeFeed(tx, ctx.organizationId, kind, id, ctx.userId);
+    await audit(tx, ctx, "ics.revoke", kind, id);
+    return { ok: true, message: "Calendrier désactivé : plus aucun lien ne fonctionne. Créez un nouveau lien pour le réactiver." } as ActionResult;
   });
   revalidatePath("/emploi-du-temps/diffusion");
   return res;

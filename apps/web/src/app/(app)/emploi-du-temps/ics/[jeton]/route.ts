@@ -1,6 +1,6 @@
 import { withOrganization } from "@nexus/db";
 import { buildIcs, type IcsEvent } from "@/features/emploi-du-temps/ics";
-import { icsSecret, currentEpoch } from "@/features/emploi-du-temps/ics-links";
+import { findFeed, icsSecret } from "@/features/emploi-du-temps/ics-links";
 import { verifyToken } from "@/features/emploi-du-temps/ics-token";
 import { kindShort } from "@/features/emploi-du-temps/labels";
 
@@ -8,8 +8,8 @@ const text = (status: number, body: string) =>
   new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "X-Robots-Tag": "noindex", "Cache-Control": "no-store" } });
 
 /**
- * Flux ICS d'une personne, d'un groupe ou d'une salle. L'adresse est secrète (jeton signé) et révocable :
- * régénérer le jeton incrémente sa génération, l'ancien lien répond alors 410.
+ * Flux ICS d'une personne, d'un groupe, d'une salle ou d'un département. L'adresse est secrète (jeton signé) et révocable :
+ * régénérer le jeton incrémente sa génération, l'ancien lien répond alors 410 (comme un flux désactivé).
  */
 export async function GET(_request: Request, { params }: { params: Promise<{ jeton: string }> }) {
   const { jeton } = await params;
@@ -18,7 +18,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ jet
 
   const result = await withOrganization(payload.o, async (tx) => {
     const org = payload.o;
-    if ((await currentEpoch(tx, org, payload.k, payload.i)) !== payload.e) return { revoked: true as const };
+    const feed = await findFeed(tx, org, payload.k, payload.i);
+    if (!feed) return { missing: true as const };
+    if (feed.revokedAt || feed.epoch !== payload.e) return { revoked: true as const };
+    await tx.icsFeed.update({ where: { id: feed.id }, data: { lastUsedAt: new Date() } });
 
     let name = "Emploi du temps";
     let where: Record<string, unknown> = {};
@@ -36,6 +39,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ jet
       for (let cur = target.parentId; cur && !ids.has(cur); cur = groups.find((g) => g.id === cur)?.parentId ?? null) ids.add(cur);
       name = `Emploi du temps du groupe ${target.name}`;
       where = { groups: { some: { groupId: { in: [...ids] } } } };
+    } else if (payload.k === "departement") {
+      const dept = await tx.organization.findFirst({ where: { id: payload.i, organizationId: org, kind: "DEPARTEMENT" }, select: { name: true } });
+      if (!dept) return { missing: true as const };
+      name = `Emploi du temps du département ${dept.name}`;
+      where = { departmentId: payload.i };
     } else {
       const room = await tx.room.findFirst({ where: { id: payload.i, organizationId: org }, select: { name: true } });
       if (!room) return { missing: true as const };

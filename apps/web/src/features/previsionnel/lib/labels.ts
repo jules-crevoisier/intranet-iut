@@ -1,3 +1,5 @@
+import type { CourseStatus } from "@nexus/db";
+
 /** Libellés français et formats d'affichage du module Prévisionnel. Aucun code seul : toujours un intitulé. */
 
 export type TeachingType = "CM" | "TD" | "TP" | "PTUT";
@@ -20,8 +22,8 @@ export const SESSION_KIND_LABEL: Record<string, string> = {
   AUTRE: "Autre",
 };
 
-/** Niveau d'avancement de la fiche : combine l'état en base et le circuit de validation. */
-export type CourseLevel = "BROUILLON" | "A_VALIDER" | "VALIDEE" | "VERROUILLEE" | "HORS_SERVICE";
+/** État de la fiche : Course.status tel qu'il est en base. */
+export type CourseLevel = CourseStatus;
 
 export const COURSE_LEVEL_LABEL: Record<CourseLevel, string> = {
   BROUILLON: "Brouillon",
@@ -105,3 +107,39 @@ export function describeRange(weekdays: number[], start: number | null, end: num
   if (start == null || end == null) return `${days}, toute la journée`;
   return `${days}, de ${fmtMinutes(start)} à ${fmtMinutes(end)}`;
 }
+
+export const EVALUATION_KIND_LABEL: Record<string, string> = {
+  DS: "Devoir surveillé",
+  CONTROLE_CONTINU: "Contrôle continu",
+  TP_NOTE: "TP noté",
+  ORAL: "Oral",
+  PROJET: "Projet",
+  SAE: "SAÉ",
+  AUTRE: "Autre",
+};
+
+export const REDUCTION_KIND_LABEL: Record<string, string> = {
+  RESPONSABILITE_PEDAGOGIQUE: "Responsabilité pédagogique",
+  RECHERCHE: "Recherche",
+  MANDAT: "Mandat",
+  PROJET: "Projet",
+  AUTRE: "Autre décharge",
+};
+
+export const CONSTRAINT_SCOPE_LABEL: Record<string, string> = {
+  TOUTES_MATIERES: "Toutes mes matières",
+  MATIERE: "Une matière précise",
+  TYPE_SEANCE: "Un type de séance",
+  GROUPE: "Un groupe",
+};
+
+export const HARDNESS_LABEL: Record<string, string> = { DURE: "Obligatoire", PREFERENCE: "Préférence" };
+
+export const DECISION_OUTCOME_LABEL: Record<string, string> = {
+  TRANSMISE: "Transmise au chef de département",
+  ACCEPTEE_DURE: "Acceptée comme contrainte dure",
+  ACCEPTEE_PREFERENCE: "Acceptée comme préférence pondérée",
+  PARTIELLE: "Acceptée en partie",
+  REFUSEE: "Refusée",
+  EXPIREE: "Expirée",
+};

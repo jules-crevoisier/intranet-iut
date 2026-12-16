@@ -9,7 +9,7 @@ import { DraftActions } from "@/features/emploi-du-temps/DraftActions";
 import { EdtNav } from "@/features/emploi-du-temps/EdtNav";
 import { GenerationProgress } from "@/features/emploi-du-temps/GenerationProgress";
 import { draftStatusLabels, draftStatusTones } from "@/features/emploi-du-temps/labels";
-import { firstWeekOfDraft, isManager, loadDraft, loadDrafts } from "@/features/emploi-du-temps/queries";
+import { canReadDrafts, firstWeekOfDraft, isChief, isManager, loadDraft, loadDrafts } from "@/features/emploi-du-temps/queries";
 import { ReportView } from "@/features/emploi-du-temps/ReportView";
 import { WeekPage, type RawSearchParams } from "@/features/emploi-du-temps/WeekPage";
 
@@ -17,9 +17,10 @@ export const metadata: Metadata = { title: "Brouillon - Emploi du temps" };
 
 async function Content({ id, searchParams }: { id: string; searchParams: Promise<RawSearchParams> }) {
   const ctx = await getContext();
-  if (!isManager(ctx)) {
-    return <EmptyState icon={Lock} title="Réservé au responsable de l’emploi du temps" description="La relecture des brouillons n’est pas accessible avec votre rôle." />;
+  if (!canReadDrafts(ctx)) {
+    return <EmptyState icon={Lock} title="Brouillons non accessibles avec votre rôle" description="La relecture des brouillons n’est pas accessible avec votre rôle." />;
   }
+  const manager = isManager(ctx);
   const [draft, all] = await Promise.all([loadDraft(ctx, id), loadDrafts(ctx)]);
   if (!draft) notFound();
   const sp = await searchParams;
@@ -48,7 +49,8 @@ async function Content({ id, searchParams }: { id: string; searchParams: Promise
             status={draft.status}
             canPublish={canPublish}
             canReplay={Boolean(draft.job?.params)}
-            isAdmin={ctx.role === "administrateur"}
+            isManager={manager}
+            isChief={isChief(ctx)}
             firstPublication={firstPublication}
             summary={`${title} : ${draft.sessionCount} séances, ${r.conforme ? "aucune règle dure violée" : "rapport non conforme"}.`}
           />
@@ -97,10 +99,12 @@ async function Content({ id, searchParams }: { id: string; searchParams: Promise
         <section aria-labelledby="editeur" className="flex flex-col gap-3">
           <h2 id="editeur" className="text-xl font-semibold">Éditeur : séances du brouillon</h2>
           <p className="text-fg-muted">
-            Ouvrez une séance puis « Déplacer vers… » pour choisir un autre jour, une autre heure ou une autre salle. Les règles sont contrôlées à chaque changement : un déplacement qui viole une règle essentielle est refusé avec explication.
+            {manager
+              ? "Ouvrez une séance puis « Déplacer vers… » pour choisir un autre jour, une autre heure ou une autre salle. Les règles sont contrôlées à chaque changement : un déplacement qui viole une règle essentielle est refusé avec explication."
+              : "Ouvrez une séance pour en voir le détail. Seul le responsable de l’emploi du temps modifie les séances."}
             {draft.status === "PUBLIE" ? " Ce planning est publié : tout changement est notifié aux personnes concernées et inscrit au journal." : ""}
           </p>
-          <WeekPage basePath={`/emploi-du-temps/brouillons/${draft.id}`} searchParams={spWithWeek} draftId={draft.id} editorMode />
+          <WeekPage basePath={`/emploi-du-temps/brouillons/${draft.id}`} searchParams={spWithWeek} draftId={draft.id} editorMode={manager} />
         </section>
       ) : null}
     </div>

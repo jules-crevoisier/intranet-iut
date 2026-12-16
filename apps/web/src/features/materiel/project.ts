@@ -1,7 +1,4 @@
-/**
- * Le modèle Loan n'a qu'un champ texte « projectReason » : le type de projet y est encodé en préfixe
- * (« SAE|Tournage du court-métrage »). Voir le rapport : un champ dédié serait préférable.
- */
+/** Type de projet d'un emprunt (champ Loan.projectKind) et motif libre (Loan.projectReason). */
 
 export const PROJECT_KINDS = [
   { id: "COURS", label: "Cours" },
@@ -22,24 +19,11 @@ export function projectLabel(kind: ProjectKind): string {
   return PROJECT_KINDS.find((k) => k.id === kind)?.label ?? kind;
 }
 
-export function encodeProject(kind: ProjectKind, motif: string): string {
-  return `${kind}|${motif.trim()}`;
-}
-
-export function decodeProject(raw: string): { kind: ProjectKind | null; motif: string } {
-  const i = raw.indexOf("|");
-  if (i > 0) {
-    const head = raw.slice(0, i);
-    if (isProjectKind(head)) return { kind: head, motif: raw.slice(i + 1) };
-  }
-  return { kind: null, motif: raw };
-}
-
-/** Texte lisible d'un projet, ancien format compris. */
-export function describeProject(raw: string): string {
-  const { kind, motif } = decodeProject(raw);
-  if (!kind) return motif;
-  return motif ? `${projectLabel(kind)} : ${motif}` : projectLabel(kind);
+/** Texte lisible d'un projet : type et motif. */
+export function describeProject(kind: string | null | undefined, motif: string): string {
+  const label = kind && isProjectKind(kind) ? projectLabel(kind) : null;
+  if (!label) return motif;
+  return motif ? `${label} : ${motif}` : label;
 }
 
 /** Erreur de saisie du projet, ou null. */

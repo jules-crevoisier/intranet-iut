@@ -4,7 +4,7 @@ import { getContext, type ServerContext } from "@/server/context";
 import { getModule, type ModuleId } from "@/modules/registry";
 import { Card, EmptyState, LinkButton, Skeleton, SkeletonGroup, StatusIcon } from "@/ui";
 import { addDays, formatDayLong, formatTime, isoWeek, isValidYmd, parisParts, weekStart } from "./dates";
-import { getFilterOptions, getOwnGroupIds, isManager, loadWeek } from "./queries";
+import { findSessionDay, getFilterOptions, getOwnGroupIds, isChief, isManager, loadWeek } from "./queries";
 import type { DetailLinks, EditorConfig } from "./SessionDetail";
 import { WeekFilters } from "./WeekFilters";
 import { WeekView } from "./WeekView";
@@ -56,7 +56,10 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
   const ctx = await getContext();
   const manager = isManager(ctx);
   const today = parisParts(new Date()).ymd;
-  const requested = first(sp.semaine);
+  const seanceId = first(sp.seance);
+  let requested = first(sp.semaine);
+  // Lien entrant `?seance=<id>` : ouvre la semaine de la séance puis son détail.
+  if (!isValidYmd(requested) && seanceId) requested = (await findSessionDay(ctx, seanceId, draftId)) ?? undefined;
   const monday = weekStart(isValidYmd(requested) ? requested : today);
   const view = first(sp.vue) === "liste" ? "liste" : "grille";
   const filters = { groupe: first(sp.groupe), enseignant: first(sp.enseignant), salle: first(sp.salle), type: first(sp.type) };
@@ -170,7 +173,19 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
         </Card>
       ) : null}
 
-      <WeekView basePath={basePath} params={params} monday={monday} view={view} sessions={data.sessions} days={data.days} links={detailLinks(ctx)} editor={editor} />
+      <WeekView
+        key={seanceId ?? "semaine"}
+        basePath={basePath}
+        params={params}
+        monday={monday}
+        view={view}
+        sessions={data.sessions}
+        days={data.days}
+        links={detailLinks(ctx)}
+        editor={editor}
+        validator={isChief(ctx)}
+        initialOpenId={seanceId && data.sessions.some((x) => x.id === seanceId) ? seanceId : undefined}
+      />
     </div>
   );
 }

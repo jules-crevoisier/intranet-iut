@@ -19,6 +19,7 @@ function Items({ nodes, spaceId, currentId, showStatus, sessionId }: { nodes: Tr
                 {n.title}
               </Link>
               {showStatus && !n.published ? <StatusBadge tone="neutral">Brouillon</StatusBadge> : null}
+              {showStatus && n.published && !n.live ? <StatusBadge tone="info">Programmée</StatusBadge> : null}
             </div>
             {n.children.length > 0 ? (
               <div className="ml-3 border-l border-border pl-2">

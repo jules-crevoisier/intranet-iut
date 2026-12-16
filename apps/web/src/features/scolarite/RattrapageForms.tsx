@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Button, Dialog, Select, TextArea } from "@/ui";
-import { demanderRattrapage, repondreRattrapage, type ResultatAction } from "./actions";
+import { Button, DatePicker, Dialog, Select, TextArea } from "@/ui";
+import { demanderRattrapage, planifierRattrapage, repondreRattrapage, type ResultatAction } from "./actions";
 import { FormMessage } from "./form-message";
 
 export function DemandeRattrapage({ evaluations }: { evaluations: { id: string; label: string }[] }) {
@@ -65,6 +65,47 @@ export function ReponseRattrapage({ evaluationId, studentId, etudiant }: { evalu
                 </Button>
                 <Button type="submit" isDisabled={enCours}>
                   Envoyer la réponse
+                </Button>
+              </div>
+            </form>
+          )
+        }
+      </Dialog>
+    </>
+  );
+}
+
+/** Le secrétariat fixe la date de passation d'un rattrapage accepté. */
+export function PlanificationRattrapage({ makeUpId, etudiant, deja }: { makeUpId: string; etudiant: string; deja: boolean }) {
+  const [ouvert, setOuvert] = useState(false);
+  const [etat, action, enCours] = useActionState(planifierRattrapage, null as ResultatAction | null);
+  const e = etat?.erreurs ?? {};
+  return (
+    <>
+      <Button variant="secondary" onPress={() => setOuvert(true)}>
+        {deja ? "Changer la date" : "Fixer la date"}
+        <span className="sr-only"> de passation pour {etudiant}</span>
+      </Button>
+      <Dialog title={`Date de passation pour ${etudiant}`} description="Heure de Paris. L’étudiant est prévenu." isOpen={ouvert} onOpenChange={setOuvert} size="sm">
+        {({ close }) =>
+          etat?.ok ? (
+            <div className="flex flex-col gap-4">
+              <FormMessage etat={etat} />
+              <div className="flex justify-end">
+                <Button onPress={close}>Fermer</Button>
+              </div>
+            </div>
+          ) : (
+            <form action={action} className="flex flex-col gap-4">
+              <input type="hidden" name="makeUpId" value={makeUpId} />
+              <DatePicker name="quand" label="Date et heure de passation" granularity="minute" hourCycle={24} isRequired isInvalid={!!e.quand} errorMessage={e.quand} />
+              <FormMessage etat={etat} />
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button variant="secondary" onPress={close}>
+                  Annuler
+                </Button>
+                <Button type="submit" isDisabled={enCours}>
+                  Enregistrer la date
                 </Button>
               </div>
             </form>

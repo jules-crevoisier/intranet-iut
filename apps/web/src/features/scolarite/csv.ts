@@ -1,6 +1,6 @@
 /** Import de notes collées depuis un tableur : fonctions pures. */
 
-export type StatutSaisie = "NOTE" | "ABSENT" | "DISPENSE" | "DEFAILLANT" | "ATTENTE";
+export type StatutSaisie = "NOTE" | "ABSENT" | "ABSENT_JUSTIFIE" | "DISPENSE" | "DEFAILLANT" | "ATTENTE";
 
 export interface LigneImport {
   ligne: number;
@@ -18,6 +18,9 @@ export interface ErreurImport {
 const STATUTS: Record<string, StatutSaisie> = {
   abs: "ABSENT",
   absent: "ABSENT",
+  abj: "ABSENT_JUSTIFIE",
+  "absent justifié": "ABSENT_JUSTIFIE",
+  "absence justifiée": "ABSENT_JUSTIFIE",
   disp: "DISPENSE",
   dispense: "DISPENSE",
   dispensé: "DISPENSE",
@@ -43,7 +46,7 @@ export function lireNombre(s: string): number | null {
 }
 
 /**
- * Colonnes attendues : numéro étudiant ; note (ou ABS, DISP, DEF, vide = en attente) ; commentaire facultatif.
+ * Colonnes attendues : numéro étudiant ; note (ou ABS, ABJ, DISP, DEF, vide = en attente) ; commentaire facultatif.
  * Une ligne d'en-tête (première cellule non numérique « numéro ») est ignorée.
  */
 export function analyserImport(texte: string, bareme: number): { lignes: LigneImport[]; erreurs: ErreurImport[] } {

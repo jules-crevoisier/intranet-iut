@@ -15,6 +15,7 @@ export interface LigneSaisie {
   tiersTemps: boolean;
   demissionnaire: boolean;
   absenceNonJustifiee: boolean;
+  absenceJustifiee: boolean;
   statut: StatutSaisie;
   valeur: string;
   commentaire: string;
@@ -34,6 +35,7 @@ interface Props {
 const STATUTS: { valeur: StatutSaisie; label: string }[] = [
   { valeur: "NOTE", label: "Noté" },
   { valeur: "ABSENT", label: "Absent" },
+  { valeur: "ABSENT_JUSTIFIE", label: "Absence justifiée" },
   { valeur: "DISPENSE", label: "Dispensé" },
   { valeur: "DEFAILLANT", label: "Défaillant" },
   { valeur: "ATTENTE", label: "En attente" },
@@ -175,6 +177,7 @@ export function SaisieNotes({ evaluationId, titre, bareme, publiee, lignes: init
                     <span className="mt-1 flex flex-wrap gap-1">
                       {l.tiersTemps ? <StatusBadge tone="info">Tiers-temps</StatusBadge> : null}
                       {l.absenceNonJustifiee ? <StatusBadge tone="warning">Absence non justifiée ce jour</StatusBadge> : null}
+                      {l.absenceJustifiee ? <StatusBadge tone="info">Absence justifiée ce jour</StatusBadge> : null}
                       {l.demissionnaire ? <StatusBadge tone="neutral">Démissionnaire : saisie impossible</StatusBadge> : null}
                     </span>
                   </th>
@@ -257,7 +260,7 @@ export function SaisieNotes({ evaluationId, titre, bareme, publiee, lignes: init
         </h2>
         <TextArea
           label="Collez les colonnes numéro étudiant, note, commentaire"
-          description="Séparateur point-virgule, tabulation ou virgule. Notes avec virgule ou point. ABS, DISP, DEF pour les statuts ; une note vide laisse l’étudiant en attente."
+          description="Séparateur point-virgule, tabulation ou virgule. Notes avec virgule ou point. ABS, ABJ (absence justifiée), DISP, DEF pour les statuts ; une note vide laisse l’étudiant en attente."
           rows={5}
           value={import_}
           onChange={setImport}

@@ -38,7 +38,7 @@ export function PageAdmin({ section, titre, description, contenu, searchParams }
 async function Corps({ section, contenu, searchParams }: Pick<Props, "section" | "contenu" | "searchParams">) {
   const [ctx, recherche] = await Promise.all([getContext(), searchParams ?? Promise.resolve({})]);
   if (!peutAcceder(ctx.role, section))
-    return <AccesRefuse detail="Cette section est réservée aux administrateurs (et, pour le référentiel de leur département, aux responsables de l’emploi du temps)." />;
+    return <AccesRefuse detail="Cette section est réservée aux administrateurs (et, pour le référentiel de leur département, aux responsables de l’emploi du temps et aux chefs de département)." />;
   return <>{await contenu(ctx, recherche)}</>;
 }
 

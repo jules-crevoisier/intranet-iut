@@ -1,10 +1,10 @@
 import { ArrowLeft, ArrowRight, Paperclip, PencilLine } from "lucide-react";
 import type { ReactNode } from "react";
 import { getContext } from "@/server/context";
-import { visibilityLabels } from "./access";
+import { seesDrafts, visibilityLabels } from "./access";
 import { Link, LinkButton, PageHeader, StatusBadge } from "@/ui";
 import { Denied, Missing } from "./Denied";
-import { formatDate, formatSize } from "./format";
+import { formatDate, formatDateTime, formatSize, sessionKindLabels } from "./format";
 import { MarkdownView } from "./MarkdownView";
 import { extractToc, parseMarkdown, readingMinutes } from "./markdown";
 import { getPage, type PageDetail, type SpaceView } from "./queries";
@@ -25,6 +25,9 @@ export function PageBody({ page, sessionId, isTeam }: { page: PageDetail; sessio
         <span>Lecture : environ {minutes} min</span>
         {isTeam ? <span>Version {page.version}</span> : null}
         {isTeam && !page.published ? <StatusBadge tone="warning">Brouillon, invisible des étudiants</StatusBadge> : null}
+        {isTeam && page.published && !page.live && page.publishAt ? (
+          <StatusBadge tone="info">Programmée pour le {formatDateTime(page.publishAt)}, invisible des étudiants d’ici là</StatusBadge>
+        ) : null}
         {isTeam ? <span>Visible par : {visibilityLabels[page.visibility]}</span> : null}
       </p>
 
@@ -44,6 +47,23 @@ export function PageBody({ page, sessionId, isTeam }: { page: PageDetail; sessio
       ) : null}
 
       {page.contentMd.trim() ? <MarkdownView source={page.contentMd} sessionId={sessionId} /> : <p className="text-fg-muted">Cette page ne contient pas encore de texte.</p>}
+
+      {isTeam && page.sessions.length > 0 ? (
+        <section aria-labelledby="seances-liees" className="max-w-[68ch]">
+          <h2 id="seances-liees" className="mb-2 text-lg font-semibold">
+            Séances qui utilisent cette page
+          </h2>
+          <ul className="flex flex-col gap-1.5">
+            {page.sessions.map((s) => (
+              <li key={s.id}>
+                <Link href={`/cours/seance/${s.id}`}>
+                  {sessionKindLabels[s.kind] ?? "Séance"} du {formatDateTime(s.startsAt)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {page.attachments.length > 0 ? (
         <section aria-labelledby="pj" className="max-w-[68ch]">
@@ -95,7 +115,7 @@ export function PrevNext({ spaceId, prev, next }: { spaceId: string; prev: { id:
 
 export function SommaireBlock({ space, currentId, sessionId }: { space: SpaceView; currentId: string; sessionId?: string }) {
   const nav = (
-    <Sommaire spaceId={space.space.id} pages={space.pages} currentId={currentId} showStatus={space.relation === "equipe"} sessionId={sessionId} />
+    <Sommaire spaceId={space.space.id} pages={space.pages} currentId={currentId} showStatus={seesDrafts(space.relation)} sessionId={sessionId} />
   );
   return (
     <>
@@ -118,7 +138,7 @@ export async function PageReader({ params }: { params: Promise<{ spaceId: string
   if (res.kind === "denied") return <Denied />;
   if (res.kind === "missing") return <Missing />;
   const { space, page } = res;
-  const isTeam = space.relation === "equipe";
+  const isTeam = seesDrafts(space.relation);
   const tree = buildTree(space.pages);
   const { prev, next } = neighbours(tree, page.id);
   const chain = ancestors(space.pages, page.id);

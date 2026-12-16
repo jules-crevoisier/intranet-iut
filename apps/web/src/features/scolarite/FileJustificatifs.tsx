@@ -2,7 +2,7 @@
 
 import { FileText } from "lucide-react";
 import { useActionState, useState, useTransition } from "react";
-import { Button, ConfirmDialog, DataTable, Dialog, EmptyState, Select, StatusBadge, TextField, type DataColumn } from "@/ui";
+import { Button, ConfirmDialog, DataTable, Dialog, EmptyState, Link, Select, StatusBadge, TextField, type DataColumn } from "@/ui";
 import { consulterPiece, instruireJustificatif, purgerPiecesEchues, supprimerPiece, type PieceConsultee, type ResultatAction } from "./actions";
 import { FormMessage } from "./form-message";
 import type { LigneDossier } from "./queries";
@@ -15,7 +15,7 @@ const MOTIFS_REFUS = [
 ];
 
 function EtatDossier({ d }: { d: LigneDossier }) {
-  if (d.etat === "DECIDE") return <StatusBadge tone="neutral">Décidé</StatusBadge>;
+  if (d.etat === "DECIDE") return <StatusBadge tone={d.decision === "ACCEPTEE" ? "success" : "danger"}>{d.decision === "ACCEPTEE" ? "Accepté" : "Refusé"}</StatusBadge>;
   if (d.etat === "COMPLEMENT") return <StatusBadge tone="warning">Pièce complémentaire demandée</StatusBadge>;
   return <StatusBadge tone="info">À traiter</StatusBadge>;
 }
@@ -173,14 +173,16 @@ export function FileJustificatifs({ dossiers }: { dossiers: LigneDossier[] }) {
   const colonnes: DataColumn<LigneDossier>[] = [
     { id: "etudiant", header: "Étudiant", isRowHeader: true, sortValue: (d) => d.etudiant, cell: (d) => <span className="font-medium">{d.etudiant}</span> },
     { id: "depot", header: "Déposé le", sortValue: (d) => d.depotTri, cell: (d) => d.depot },
-    { id: "motif", header: "Motif déclaré", cell: (d) => d.motif },
+    { id: "motif", header: "Motif déclaré", cell: (d) => <>{d.motif}<span className="block text-sm text-fg-subtle">{d.categorie}</span></> },
     {
       id: "absences",
       header: "Absences concernées",
       cell: (d) => (
         <ul className="flex flex-col gap-0.5">
           {d.absences.map((a) => (
-            <li key={a}>{a}</li>
+            <li key={a.id}>
+              {a.seanceId ? <Link href={`/cours/seance/${a.seanceId}`}>{a.texte}<span className="sr-only"> : ouvrir la séance</span></Link> : a.texte}
+            </li>
           ))}
         </ul>
       ),
@@ -194,7 +196,7 @@ export function FileJustificatifs({ dossiers }: { dossiers: LigneDossier[] }) {
     <div className="flex flex-col gap-8">
       <section aria-labelledby="titre-file" className="flex flex-col gap-3">
         <h2 id="titre-file" className="text-lg font-semibold">
-          Dossiers à traiter ({enAttente.length})
+          Justificatifs à traiter ({enAttente.length})
         </h2>
         <p className="text-fg-muted">Du plus ancien au plus récent. Les pièces s’ouvrent dans une visionneuse protégée ; chaque ouverture est journalisée.</p>
         <DataTable
@@ -212,7 +214,7 @@ export function FileJustificatifs({ dossiers }: { dossiers: LigneDossier[] }) {
             Décision en série
           </h2>
           <p className="text-fg-muted">
-            {sansPiece.length} dossiers ne comportent aucune pièce (transport, entreprise…). Vous pouvez tous les justifier en une fois ; les dossiers avec pièce ne sont jamais traités en série.
+            {sansPiece.length} justificatifs ne comportent aucune pièce (transport, entreprise…). Vous pouvez tous les justifier en une fois ; ceux avec pièce ne sont jamais traités en série.
           </p>
           <form action={actionSerie} className="flex flex-col gap-3">
             {sansPiece.map((d) => (
@@ -222,7 +224,7 @@ export function FileJustificatifs({ dossiers }: { dossiers: LigneDossier[] }) {
             <FormMessage etat={etatSerie} />
             <div>
               <Button type="submit" isDisabled={serieEnCours}>
-                Justifier les {sansPiece.length} dossiers sans pièce
+                Justifier les {sansPiece.length} justificatifs sans pièce
               </Button>
             </div>
           </form>
@@ -231,10 +233,10 @@ export function FileJustificatifs({ dossiers }: { dossiers: LigneDossier[] }) {
 
       <section aria-labelledby="titre-decides" className="flex flex-col gap-3">
         <h2 id="titre-decides" className="text-lg font-semibold">
-          Dossiers décidés, pièce encore conservée ({decides.filter((d) => d.aPiece).length})
+          Justificatifs décidés, pièce encore conservée ({decides.filter((d) => d.aPiece).length})
         </h2>
         <DataTable
-          label="Dossiers décidés"
+          label="Justificatifs décidés"
           columns={[
             colonnes[0]!,
             colonnes[1]!,

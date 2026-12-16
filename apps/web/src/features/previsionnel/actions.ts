@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { EvaluationKind, Prisma, RoomType, SessionKind, WishKind } from "@nexus/db";
+import type { EvaluationKind, Prisma, ReductionKind, RoomType, SessionKind, WishKind } from "@nexus/db";
 import { getContext, inTenant } from "@/server/context";
 import { fail, num, str, type ActionResult } from "./action-types";
 import { validateCoefficients } from "./lib/hetd";
@@ -12,7 +12,8 @@ import { SETTING_CIRCUIT, SETTING_HETD, validateCircuitSettings, type CircuitSet
 import { COURSE_LEVEL_LABEL } from "./lib/labels";
 import { loadMaquette } from "./server/courses";
 import { loadCourseDetail } from "./server/course-detail";
-import { notify, setWorkflowEntry, usersWithRole, writeAudit } from "./server/helpers";
+import { loadScope } from "./server/scope";
+import { notify, saveSetting, usersWithRole, writeAudit } from "./server/helpers";
 
 const done = () => revalidatePath("/previsionnel", "layout");
 
@@ -118,32 +119,31 @@ export async function changeCourseLevel(courseId: string, action: LevelAction, c
     const label = `${d.code} – ${d.title}`;
     const leads = await tx.courseStaff.findMany({ where: { courseId, organizationId: ctx.organizationId, lead: true }, select: { teacherId: true } });
     const link = `/previsionnel/matieres/${courseId}`;
-    const now = new Date().toISOString();
+    const now = new Date();
 
     switch (action) {
       case "SUBMIT": {
         if (!d.perms.submit) return fail("Vous ne pouvez pas soumettre cette fiche : seul son responsable le peut, tant qu’elle est en brouillon.");
         const blocking = d.issues.filter((i) => i.severity === "error");
         if (blocking.length) return fail(`La fiche est incomplète. ${blocking.map((i) => i.message).join(" ")}`);
-        await setWorkflowEntry(tx, ctx, d.departmentId, courseId, { level: "A_VALIDER", by: ctx.userId, at: now });
+        await tx.course.update({ where: { id: courseId }, data: { status: "A_VALIDER", submittedAt: now, statusComment: null } });
         await writeAudit(tx, ctx, "course.submit", "Course", courseId);
-        await notify(tx, ctx, await usersWithRole(tx, ctx, [d.departmentId], ["RESPONSABLE_FORMATION", "CHEF_DEPARTEMENT", "ADMIN"]), "SYSTEME", `Fiche à valider : ${label}`, link);
+        await notify(tx, ctx, await usersWithRole(tx, ctx, [d.departmentId], ["RESPONSABLE_FORMATION", "CHEF_DEPARTEMENT"]), "SYSTEME", `Fiche à valider : ${label}`, link);
         done();
         return { ok: true, message: "Fiche soumise à validation." };
       }
       case "VALIDATE": {
-        if (!d.perms.validate) return fail("Seul un responsable de formation peut valider une fiche soumise.");
-        await tx.course.update({ where: { id: courseId }, data: { status: "VALIDE" } });
-        await setWorkflowEntry(tx, ctx, d.departmentId, courseId, { level: "VALIDEE", by: ctx.userId, at: now, comment: text || undefined });
+        if (!d.perms.validate) return fail("Seul un responsable de formation ou le chef de département peut valider une fiche soumise.");
+        await tx.course.update({ where: { id: courseId }, data: { status: "VALIDEE", validatedAt: now, validatedById: ctx.userId, statusComment: text || null } });
         await writeAudit(tx, ctx, "course.validate", "Course", courseId);
         await notify(tx, ctx, leads.map((l) => l.teacherId), "SYSTEME", `Fiche validée : ${label}`, link);
         done();
         return { ok: true, message: "Fiche validée." };
       }
       case "RETURN": {
-        if (!d.perms.validate) return fail("Seul un responsable de formation peut renvoyer une fiche soumise.");
+        if (!d.perms.validate) return fail("Seul un responsable de formation ou le chef de département peut renvoyer une fiche soumise.");
         if (text.length < 10) return fail("Le commentaire de renvoi est obligatoire (au moins 10 caractères).", { comment: "Expliquez ce qu’il faut corriger." });
-        await setWorkflowEntry(tx, ctx, d.departmentId, courseId, null);
+        await tx.course.update({ where: { id: courseId }, data: { status: "BROUILLON", submittedAt: null, statusComment: text } });
         await writeAudit(tx, ctx, "course.return", "Course", courseId, { comment: text });
         await notify(tx, ctx, leads.map((l) => l.teacherId), "SYSTEME", `Fiche renvoyée : ${label}`, link, text);
         done();
@@ -153,25 +153,24 @@ export async function changeCourseLevel(courseId: string, action: LevelAction, c
         if (!d.perms.lock) return fail("Seul le responsable de l’emploi du temps peut verrouiller une fiche validée.");
         const blockers = lockBlockers(d.issues);
         if (blockers.length) return fail(`Verrouillage refusé. ${blockers.map((b) => b.message).join(" ")}`);
-        await setWorkflowEntry(tx, ctx, d.departmentId, courseId, { level: "VERROUILLEE", by: ctx.userId, at: now });
+        await tx.course.update({ where: { id: courseId }, data: { status: "VERROUILLEE", lockedAt: now, lockedById: ctx.userId } });
         await writeAudit(tx, ctx, "course.lock", "Course", courseId);
         await notify(tx, ctx, leads.map((l) => l.teacherId), "SYSTEME", `Matière verrouillée : ${label}`, link);
         done();
         return { ok: true, message: "Matière verrouillée." };
       }
       case "UNLOCK": {
-        if (!d.perms.unlock) return fail("Seul le responsable de l’emploi du temps peut déverrouiller une matière.");
+        if (!d.perms.unlock) return fail("Seuls le responsable de l’emploi du temps et le chef de département peuvent déverrouiller une matière.");
         if (text.length < 10) return fail("Le motif du déverrouillage est obligatoire (au moins 10 caractères).", { comment: "Indiquez pourquoi la matière est rouverte." });
-        await setWorkflowEntry(tx, ctx, d.departmentId, courseId, { level: "VALIDEE", by: ctx.userId, at: now, comment: text });
+        await tx.course.update({ where: { id: courseId }, data: { status: "VALIDEE", lockedAt: null, lockedById: null, statusComment: text } });
         await writeAudit(tx, ctx, "course.unlock", "Course", courseId, { reason: text });
         await notify(tx, ctx, leads.map((l) => l.teacherId), "SYSTEME", `Matière rouverte : ${label}`, link, text);
         done();
         return { ok: true, message: "Matière déverrouillée, le motif est journalisé." };
       }
       case "DEACTIVATE": {
-        if (!can.validate(ctx.dbRole) || d.level === "VERROUILLEE") return fail("Seul un responsable de formation peut mettre une matière hors service, et pas si elle est verrouillée.");
-        await tx.course.update({ where: { id: courseId }, data: { status: "HORS_SERVICE" } });
-        await setWorkflowEntry(tx, ctx, d.departmentId, courseId, null);
+        if (!can.validate(ctx.dbRole) || d.level === "VERROUILLEE") return fail("Seul un responsable de formation ou le chef de département peut mettre une matière hors service, et pas si elle est verrouillée.");
+        await tx.course.update({ where: { id: courseId }, data: { status: "HORS_SERVICE", statusComment: text || null } });
         await writeAudit(tx, ctx, "course.deactivate", "Course", courseId);
         done();
         return { ok: true, message: "Matière mise hors service." };
@@ -189,9 +188,9 @@ export async function requestCourseReopen(courseId: string, reason: string): Pro
     if (!d) return fail("Matière introuvable.");
     if (!d.perms.requestReopen) return fail("La réouverture ne se demande que pour une matière verrouillée.");
     await writeAudit(tx, ctx, "course.reopen-request", "Course", courseId, { reason: text });
-    await notify(tx, ctx, await usersWithRole(tx, ctx, [d.departmentId], ["RESPONSABLE_EDT", "ADMIN"]), "SYSTEME", `Demande de réouverture : ${d.code} – ${d.title}`, `/previsionnel/matieres/${courseId}`, text);
+    await notify(tx, ctx, await usersWithRole(tx, ctx, [d.departmentId], ["RESPONSABLE_EDT", "CHEF_DEPARTEMENT"]), "SYSTEME", `Demande de réouverture : ${d.code} – ${d.title}`, `/previsionnel/matieres/${courseId}`, text);
     done();
-    return { ok: true, message: "Demande de réouverture envoyée au responsable de l’emploi du temps." };
+    return { ok: true, message: "Demande de réouverture envoyée au responsable de l’emploi du temps et au chef de département." };
   });
 }
 
@@ -206,12 +205,15 @@ export interface StaffInput {
   hoursPtut: unknown;
   groupsTd: unknown;
   groupsTp: unknown;
+  /** Co-enseignement : plusieurs intervenants simultanés ; coTeachingShare est la part comptée au service (0 à 1). */
+  coTeaching?: boolean;
+  coTeachingShare?: unknown;
 }
 
 export async function saveCourseStaff(courseId: string, rows: StaffInput[]): Promise<ActionResult> {
   const ctx = await getContext();
   const errors: Record<string, string> = {};
-  const clean: { teacherId: string; lead: boolean; cm: number; td: number; tp: number; ptut: number; gTd: number; gTp: number }[] = [];
+  const clean: { teacherId: string; lead: boolean; cm: number; td: number; tp: number; ptut: number; gTd: number; gTp: number; co: boolean; share: number }[] = [];
   const seen = new Set<string>();
   rows.forEach((r, i) => {
     if (seen.has(r.teacherId)) errors[`row-${i}`] = "Cet intervenant figure déjà dans la liste.";
@@ -220,7 +222,10 @@ export async function saveCourseStaff(courseId: string, rows: StaffInput[]): Pro
     if (vals.some((v) => v < 0 || v > 1000)) errors[`row-${i}`] = "Les heures sont des nombres positifs.";
     const g = [num(r.groupsTd) ?? 0, num(r.groupsTp) ?? 0];
     if (g.some((v) => !Number.isInteger(v) || v < 0 || v > 30)) errors[`row-${i}`] = "Les groupes sont des nombres entiers.";
-    clean.push({ teacherId: r.teacherId, lead: !!r.lead, cm: vals[0]!, td: vals[1]!, tp: vals[2]!, ptut: vals[3]!, gTd: g[0]!, gTp: g[1]! });
+    const co = !!r.coTeaching;
+    const share = co ? (num(r.coTeachingShare) ?? NaN) : 1;
+    if (co && (!Number.isFinite(share) || share <= 0 || share > 1)) errors[`row-${i}`] = "La part comptée en co-enseignement est un nombre entre 0 (exclu) et 1 : 0,5 pour la moitié des heures.";
+    clean.push({ teacherId: r.teacherId, lead: !!r.lead, cm: vals[0]!, td: vals[1]!, tp: vals[2]!, ptut: vals[3]!, gTd: g[0]!, gTp: g[1]!, co, share: Number.isFinite(share) ? share : 1 });
   });
   if (clean.filter((c) => c.lead).length > 1) errors.lead = "Une matière a un seul responsable.";
   if (Object.keys(errors).length) return fail("La répartition contient des erreurs.", errors);
@@ -239,13 +244,13 @@ export async function saveCourseStaff(courseId: string, rows: StaffInput[]): Pro
     for (const c of clean) {
       await tx.courseStaff.upsert({
         where: { courseId_teacherId: { courseId, teacherId: c.teacherId } },
-        update: { lead: c.lead, hoursCm: c.cm, hoursTd: c.td, hoursTp: c.tp, hoursPtut: c.ptut, groupsTd: c.gTd, groupsTp: c.gTp },
-        create: { organizationId: ctx.organizationId, courseId, teacherId: c.teacherId, lead: c.lead, hoursCm: c.cm, hoursTd: c.td, hoursTp: c.tp, hoursPtut: c.ptut, groupsTd: c.gTd, groupsTp: c.gTp },
+        update: { lead: c.lead, hoursCm: c.cm, hoursTd: c.td, hoursTp: c.tp, hoursPtut: c.ptut, groupsTd: c.gTd, groupsTp: c.gTp, coTeaching: c.co, coTeachingShare: c.share },
+        create: { organizationId: ctx.organizationId, courseId, teacherId: c.teacherId, lead: c.lead, hoursCm: c.cm, hoursTd: c.td, hoursTp: c.tp, hoursPtut: c.ptut, groupsTd: c.gTd, groupsTp: c.gTp, coTeaching: c.co, coTeachingShare: c.share },
       });
     }
     const changed = clean.filter((c) => {
       const b = before.get(c.teacherId);
-      return !b || b.hours.CM !== c.cm || b.hours.TD !== c.td || b.hours.TP !== c.tp || b.hours.PTUT !== c.ptut;
+      return !b || b.hours.CM !== c.cm || b.hours.TD !== c.td || b.hours.TP !== c.tp || b.hours.PTUT !== c.ptut || b.coTeaching !== c.co || b.coTeachingShare !== c.share;
     });
     await notify(tx, ctx, changed.map((c) => c.teacherId), "SYSTEME", `Heures réparties à votre nom : ${d.code} – ${d.title}`, "/previsionnel/services");
     await writeAudit(tx, ctx, "course.staff.save", "Course", courseId, { teachers: clean.length });
@@ -532,9 +537,8 @@ export async function lockPerimeter(periodId: string): Promise<ActionResult> {
       return fail(`Verrouillage refusé, ${blocked.length} matière${blocked.length > 1 ? "s" : ""} à corriger. ${blocked.slice(0, 5).join(" | ")}${blocked.length > 5 ? " | …" : ""}`);
     }
     const toLock = rows.filter((r) => r.level === "VALIDEE");
-    const depts = new Map((await tx.course.findMany({ where: { id: { in: toLock.map((r) => r.id) }, organizationId: ctx.organizationId }, select: { id: true, departmentId: true } })).map((c) => [c.id, c.departmentId]));
-    const now = new Date().toISOString();
-    for (const r of toLock) await setWorkflowEntry(tx, ctx, depts.get(r.id)!, r.id, { level: "VERROUILLEE", by: ctx.userId, at: now });
+    const now = new Date();
+    await tx.course.updateMany({ where: { id: { in: toLock.map((r) => r.id) }, organizationId: ctx.organizationId, status: "VALIDEE" }, data: { status: "VERROUILLEE", lockedAt: now, lockedById: ctx.userId } });
     await writeAudit(tx, ctx, "course.lock-perimeter", "Period", periodId, { courses: toLock.length });
     const leads = await tx.courseStaff.findMany({ where: { courseId: { in: toLock.map((r) => r.id) }, lead: true, organizationId: ctx.organizationId }, select: { teacherId: true } });
     await notify(tx, ctx, leads.map((l) => l.teacherId), "SYSTEME", "Périmètre verrouillé avant la génération de l’emploi du temps", "/previsionnel");
@@ -545,16 +549,6 @@ export async function lockPerimeter(periodId: string): Promise<ActionResult> {
 
 /* ------------------------------------------------------------------ Paramètres : HETD et circuit */
 
-async function upsertSetting(tx: Prisma.TransactionClient, organizationId: string, scopeId: string, key: string, value: Prisma.InputJsonValue): Promise<string> {
-  const existing = await tx.organizationSetting.findFirst({ where: { organizationId, scopeId, key } });
-  if (existing) {
-    await tx.organizationSetting.update({ where: { id: existing.id }, data: { value } });
-    return existing.id;
-  }
-  const created = await tx.organizationSetting.create({ data: { organizationId, scopeId, key, value } });
-  return created.id;
-}
-
 export async function saveHetdSettings(input: { CM: unknown; TD: unknown; TP: unknown; PTUT: unknown; tolerance: unknown }): Promise<ActionResult> {
   const ctx = await getContext();
   if (!can.settings(ctx.dbRole)) return fail("Seul le chef de département peut modifier les coefficients d’équivalence TD.");
@@ -563,7 +557,7 @@ export async function saveHetdSettings(input: { CM: unknown; TD: unknown; TP: un
   const tolerance = num(input.tolerance) ?? 0;
   if (tolerance < 0 || tolerance > 100) return fail("La tolérance est un nombre d’HETD compris entre 0 et 100.", { tolerance: "Indiquez une valeur entre 0 et 100." });
   return inTenant(ctx, async (tx): Promise<ActionResult> => {
-    const id = await upsertSetting(tx, ctx.organizationId, ctx.scopeId, SETTING_HETD, { coefficients: v.value, tolerance });
+    const id = await saveSetting(tx, ctx, ctx.scopeId, SETTING_HETD, { coefficients: v.value, tolerance });
     await writeAudit(tx, ctx, "settings.hetd.update", "OrganizationSetting", id, { ...v.value, tolerance });
     done();
     return { ok: true, message: "Coefficients enregistrés. Les services sont recalculés." };
@@ -584,9 +578,152 @@ export async function saveCircuitSettings(input: CircuitSettings): Promise<Actio
   const errors = Number.isNaN(s.seuilHeures) || Number.isNaN(s.delaiResponsableJours) || Number.isNaN(s.delaiChefJours) ? ["Renseignez tous les nombres demandés."] : validateCircuitSettings(s);
   if (errors.length) return fail(errors.join(" "));
   return inTenant(ctx, async (tx): Promise<ActionResult> => {
-    const id = await upsertSetting(tx, ctx.organizationId, ctx.scopeId, SETTING_CIRCUIT, { ...s });
+    const id = await saveSetting(tx, ctx, ctx.scopeId, SETTING_CIRCUIT, { ...s });
     await writeAudit(tx, ctx, "settings.circuit.update", "OrganizationSetting", id, { ...s });
     done();
     return { ok: true, message: "Paramètres du circuit enregistrés." };
+  });
+}
+
+/* ------------------------------------------------------------------ Évaluations d'une matière (écran 7) */
+
+export interface EvaluationInput {
+  title: string;
+  kind: string;
+  /** Date visée, au format AAAA-MM-JJ, ou vide. */
+  date: string;
+  weight: unknown;
+  maxScore: unknown;
+  /** Groupe évalué ; vide = toute la promotion du parcours. */
+  groupId: string;
+}
+
+function validateEvaluation(i: EvaluationInput, period: { startsOn: string; endsOn: string }, groupIds: Set<string>):
+  | { ok: true; value: { title: string; kind: EvaluationKind; date: Date | null; weight: number; maxScore: number; groupId: string | null } }
+  | ReturnType<typeof fail> {
+  const errors: Record<string, string> = {};
+  const title = str(i.title);
+  if (title.length < 3 || title.length > 150) errors.title = "L’intitulé comporte de 3 à 150 caractères.";
+  const kind = i.kind as EvaluationKind;
+  if (!EVAL_KINDS.includes(kind)) errors.kind = "Choisissez la forme de l’évaluation.";
+  const date = str(i.date);
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) errors.date = "Indiquez une date valide.";
+  else if (date && (date < period.startsOn || date > period.endsOn)) errors.date = "La date doit se situer dans le semestre de la matière.";
+  const weight = num(i.weight) ?? 1;
+  if (!(weight > 0) || weight > 100) errors.weight = "Le poids est un nombre strictement positif.";
+  const maxScore = num(i.maxScore) ?? 20;
+  if (!(maxScore > 0) || maxScore > 100) errors.maxScore = "Le barème est un nombre strictement positif.";
+  const groupId = str(i.groupId);
+  if (groupId && !groupIds.has(groupId)) errors.groupId = "Ce groupe n’appartient pas au parcours de la matière.";
+  if (Object.keys(errors).length) return fail("Certains champs sont invalides.", errors);
+  return { ok: true, value: { title, kind, date: date ? new Date(`${date}T00:00:00.000Z`) : null, weight, maxScore, groupId: groupId || null } };
+}
+
+export async function createEvaluation(courseId: string, input: EvaluationInput): Promise<ActionResult> {
+  const ctx = await getContext();
+  return inTenant(ctx, async (tx): Promise<ActionResult> => {
+    const d = await loadCourseDetail(tx, ctx, courseId);
+    if (!d) return fail("Matière introuvable.");
+    if (!d.perms.evaluate) return fail(d.perms.reason ?? "Vous ne pouvez pas modifier les évaluations de cette matière.");
+    const v = validateEvaluation(input, d.period, new Set(d.groups.map((g) => g.id)));
+    if (!v.ok) return v;
+    const course = await tx.course.findFirst({ where: { id: courseId, organizationId: ctx.organizationId }, select: { periodId: true } });
+    if (!course) return fail("Matière introuvable.");
+    const e = await tx.evaluation.create({ data: { organizationId: ctx.organizationId, courseId, periodId: course.periodId, ...v.value } });
+    await writeAudit(tx, ctx, "evaluation.create", "Evaluation", e.id, { courseId });
+    done();
+    return { ok: true, message: "Évaluation ajoutée. La saisie des notes se fait dans la scolarité." };
+  });
+}
+
+export async function updateEvaluation(courseId: string, evaluationId: string, input: EvaluationInput): Promise<ActionResult> {
+  const ctx = await getContext();
+  return inTenant(ctx, async (tx): Promise<ActionResult> => {
+    const d = await loadCourseDetail(tx, ctx, courseId);
+    if (!d) return fail("Matière introuvable.");
+    if (!d.perms.evaluate) return fail(d.perms.reason ?? "Vous ne pouvez pas modifier les évaluations de cette matière.");
+    const current = d.evaluations.find((e) => e.id === evaluationId);
+    if (!current) return fail("Évaluation introuvable.");
+    const v = validateEvaluation(input, d.period, new Set(d.groups.map((g) => g.id)));
+    if (!v.ok) return v;
+    // Des notes existent : le barème ne change plus, sinon les notes saisies perdraient leur sens.
+    if (current.gradeCount > 0 && v.value.maxScore !== current.maxScore) return fail("Des notes sont déjà saisies : le barème ne peut plus changer.", { maxScore: "Le barème est figé tant que des notes existent." });
+    await tx.evaluation.updateMany({ where: { id: evaluationId, courseId, organizationId: ctx.organizationId }, data: v.value });
+    await writeAudit(tx, ctx, "evaluation.update", "Evaluation", evaluationId, { courseId });
+    done();
+    return { ok: true, message: "Évaluation modifiée." };
+  });
+}
+
+export async function deleteEvaluation(courseId: string, evaluationId: string): Promise<ActionResult> {
+  const ctx = await getContext();
+  return inTenant(ctx, async (tx): Promise<ActionResult> => {
+    const d = await loadCourseDetail(tx, ctx, courseId);
+    if (!d) return fail("Matière introuvable.");
+    if (!d.perms.evaluate) return fail(d.perms.reason ?? "Vous ne pouvez pas modifier les évaluations de cette matière.");
+    const current = d.evaluations.find((e) => e.id === evaluationId);
+    if (!current) return fail("Évaluation introuvable.");
+    if (current.gradeCount > 0) return fail(`Cette évaluation porte ${current.gradeCount} note${current.gradeCount > 1 ? "s" : ""} : elle ne peut pas être supprimée.`);
+    await tx.evaluation.deleteMany({ where: { id: evaluationId, courseId, organizationId: ctx.organizationId } });
+    await writeAudit(tx, ctx, "evaluation.delete", "Evaluation", evaluationId, { courseId });
+    done();
+    return { ok: true, message: "Évaluation supprimée." };
+  });
+}
+
+/* ------------------------------------------------------------------ Décharges de service (écran 8) */
+
+const REDUCTION_KINDS: ReductionKind[] = ["RESPONSABILITE_PEDAGOGIQUE", "RECHERCHE", "MANDAT", "PROJET", "AUTRE"];
+
+export interface ReductionInput {
+  kind: string;
+  label: string;
+  hours: unknown;
+}
+
+/** Le chef ajuste les décharges des enseignants rattachés à son département. */
+async function reductionContext(tx: Parameters<Parameters<typeof inTenant>[1]>[0], ctx: Awaited<ReturnType<typeof getContext>>, teacherId: string) {
+  const scope = await loadScope(tx, ctx);
+  if (!scope.year) return null;
+  const profile = await tx.teacherProfile.findFirst({ where: { organizationId: ctx.organizationId, userId: teacherId }, select: { homeDepartmentId: true } });
+  if (!profile) return null;
+  // Un enseignant rattaché à deux départements : chaque chef ne modifie que ce qui relève de son département.
+  const inScope = profile.homeDepartmentId ? scope.departmentIds.includes(profile.homeDepartmentId) : false;
+  return inScope ? { yearId: scope.year.id } : null;
+}
+
+export async function addServiceReduction(teacherId: string, input: ReductionInput): Promise<ActionResult> {
+  const ctx = await getContext();
+  if (!can.adjustReductions(ctx.dbRole)) return fail("Seul le chef de département ajuste les décharges de service.");
+  const errors: Record<string, string> = {};
+  const kind = input.kind as ReductionKind;
+  if (!REDUCTION_KINDS.includes(kind)) errors.kind = "Choisissez le motif de la décharge.";
+  const label = str(input.label);
+  if (label.length < 3 || label.length > 150) errors.label = "L’intitulé comporte de 3 à 150 caractères.";
+  const hours = num(input.hours);
+  if (hours == null || !(hours > 0) || hours > 500) errors.hours = "Indiquez un nombre d’HETD strictement positif.";
+  if (Object.keys(errors).length) return fail("Certains champs sont invalides.", errors);
+  return inTenant(ctx, async (tx): Promise<ActionResult> => {
+    const c = await reductionContext(tx, ctx, teacherId);
+    if (!c) return fail("Cet enseignant n’est pas rattaché à votre département : vous ne pouvez pas modifier ses décharges.");
+    const r = await tx.serviceReduction.create({ data: { organizationId: ctx.organizationId, teacherId, academicYearId: c.yearId, kind, label, hours: hours! } });
+    await writeAudit(tx, ctx, "service.reduction.add", "ServiceReduction", r.id, { teacherId, hours: hours! });
+    await notify(tx, ctx, [teacherId], "SYSTEME", `Décharge ajoutée à votre service : ${label}`, `/previsionnel/services/${teacherId}`);
+    done();
+    return { ok: true, message: "Décharge ajoutée. Le service est recalculé." };
+  });
+}
+
+export async function deleteServiceReduction(teacherId: string, reductionId: string): Promise<ActionResult> {
+  const ctx = await getContext();
+  if (!can.adjustReductions(ctx.dbRole)) return fail("Seul le chef de département ajuste les décharges de service.");
+  return inTenant(ctx, async (tx): Promise<ActionResult> => {
+    const c = await reductionContext(tx, ctx, teacherId);
+    if (!c) return fail("Cet enseignant n’est pas rattaché à votre département : vous ne pouvez pas modifier ses décharges.");
+    const res = await tx.serviceReduction.deleteMany({ where: { id: reductionId, teacherId, academicYearId: c.yearId, organizationId: ctx.organizationId } });
+    if (!res.count) return fail("Décharge introuvable.");
+    await writeAudit(tx, ctx, "service.reduction.delete", "ServiceReduction", reductionId, { teacherId });
+    done();
+    return { ok: true, message: "Décharge retirée. Le service est recalculé." };
   });
 }

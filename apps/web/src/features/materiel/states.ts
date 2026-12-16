@@ -2,13 +2,6 @@
 
 export type Tone = "success" | "warning" | "danger" | "info" | "neutral";
 
-/** Un prêt annulé par l'emprunteur est stocké « refusé » avec ce début de motif (pas de statut dédié en base). */
-export const CANCEL_NOTE = "Annulé par l’emprunteur";
-
-export function isCancelled(status: string, decisionNote: string | null | undefined): boolean {
-  return status === "REFUSE" && !!decisionNote && decisionNote.startsWith(CANCEL_NOTE);
-}
-
 export interface LoanState {
   label: string;
   tone: Tone;
@@ -16,7 +9,7 @@ export interface LoanState {
 
 export function loanState(
   status: string,
-  opts: { cancelled?: boolean; withReserves?: boolean } = {},
+  opts: { withReserves?: boolean } = {},
 ): LoanState {
   switch (status) {
     case "DEMANDE":
@@ -30,7 +23,9 @@ export function loanState(
     case "RENDU":
       return opts.withReserves ? { label: "Rendu avec réserves", tone: "warning" } : { label: "Rendu", tone: "success" };
     case "REFUSE":
-      return opts.cancelled ? { label: "Annulé", tone: "neutral" } : { label: "Refusé", tone: "danger" };
+      return { label: "Refusé", tone: "danger" };
+    case "ANNULE":
+      return { label: "Annulé", tone: "neutral" };
     default:
       return { label: status, tone: "neutral" };
   }

@@ -1,7 +1,6 @@
 import { Link, Card } from "@/ui";
 import { inTenant, type ServerContext } from "@/server/context";
 import { Tableau } from "../commun/Tableau";
-import { connecteurs } from "../integrations";
 import { libellesModule, modulesOrdonnes } from "../modules-etat";
 import { formatInstant } from "./commun";
 import { libelleAction } from "./audit";
@@ -9,15 +8,17 @@ import { libelleAction } from "./audit";
 export async function ContenuTableau(ctx: ServerContext) {
   const o = ctx.organizationId;
   const d = await inTenant(ctx, async (tx) => {
-    const [comptes, annees, salles, modules, noeuds, audit] = await Promise.all([
+    const [comptes, annees, salles, modules, noeuds, audit, connecteursActifs, connecteursTotal] = await Promise.all([
       tx.user.count({ where: { organizationId: o, active: true } }),
       tx.academicYear.count({ where: { organizationId: o } }),
       tx.room.count({ where: { organizationId: o, active: true } }),
       tx.organizationModule.findMany({ where: { organizationId: o, scopeId: o }, select: { module: true, enabled: true } }),
       tx.organization.count({ where: { organizationId: o, active: true } }),
       tx.auditLog.findMany({ where: { organizationId: o }, orderBy: { createdAt: "desc" }, take: 6, include: { actor: { select: { firstName: true, lastName: true } } } }),
+      tx.integrationConnector.count({ where: { organizationId: o, enabled: true } }),
+      tx.integrationConnector.count({ where: { organizationId: o } }),
     ]);
-    return { comptes, annees, salles, modules, noeuds, audit };
+    return { comptes, annees, salles, modules, noeuds, audit, connecteursActifs, connecteursTotal };
   });
   const actifs = modulesOrdonnes.filter((m) => d.modules.find((x) => x.module === m)?.enabled).length;
   const chiffres = [
@@ -26,7 +27,7 @@ export async function ContenuTableau(ctx: ServerContext) {
     ["Nœuds actifs de l’arbre (établissement, composantes, départements)", String(d.noeuds)],
     ["Années universitaires", String(d.annees)],
     ["Salles actives", String(d.salles)],
-    ["Connecteurs configurés", `0 sur ${connecteurs.length}`],
+    ["Connecteurs activés", `${d.connecteursActifs} sur ${d.connecteursTotal} enregistré${d.connecteursTotal > 1 ? "s" : ""}`],
   ];
   return (
     <div className="flex flex-col gap-6">

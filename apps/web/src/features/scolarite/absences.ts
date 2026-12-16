@@ -2,14 +2,6 @@
 
 export type TypeAbsence = "ABSENCE" | "RETARD";
 
-/** Un retard est une absence plus courte que la séance (pas de champ dédié en base). */
-export function typeAbsence(debut: Date, fin: Date, debutSeance: Date | null, finSeance: Date | null): TypeAbsence {
-  if (!debutSeance || !finSeance) return "ABSENCE";
-  const duree = fin.getTime() - debut.getTime();
-  const dureeSeance = finSeance.getTime() - debutSeance.getTime();
-  return duree > 0 && duree < dureeSeance ? "RETARD" : "ABSENCE";
-}
-
 export function dureeHeures(debut: Date, fin: Date): number {
   return Math.max(0, Math.round(((fin.getTime() - debut.getTime()) / 3_600_000) * 100) / 100);
 }
@@ -62,6 +54,11 @@ export function erreurPiece(nom: string, taille: number, type: string): string |
   if (taille > TAILLE_MAX_PIECE) return `« ${nom} » pèse ${(taille / 1024 / 1024).toFixed(1).replace(".", ",")} Mo : la limite est de 5 Mo.`;
   if (taille <= 0) return `« ${nom} » est vide.`;
   return null;
+}
+
+/** Durée à compter d'une absence ou d'un retard, en minutes : lateMinutes pour un retard. */
+export function minutesAbsence(a: { kind: TypeAbsence; lateMinutes: number | null; startsAt: Date; endsAt: Date }): number {
+  return a.kind === "RETARD" && a.lateMinutes ? a.lateMinutes : dureeMinutes(a.startsAt, a.endsAt);
 }
 
 /** Clé de stockage simulée : aucun fichier n'est réellement envoyé. */

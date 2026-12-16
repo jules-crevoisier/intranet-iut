@@ -2,21 +2,21 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 /**
  * Jeton secret d'un flux ICS : charge utile signée (HMAC SHA-256). La révocation passe par la « génération »
- * (epoch) stockée côté serveur : régénérer un jeton incrémente l'epoch et invalide les anciens liens.
+ * (epoch) du flux (modèle IcsFeed) : régénérer un jeton incrémente l'epoch et invalide les anciens liens.
  */
-export type IcsKind = "personne" | "groupe" | "salle";
+export type IcsKind = "personne" | "groupe" | "salle" | "departement";
 
 export interface IcsTokenPayload {
   /** Établissement (tenant). */
   o: string;
   k: IcsKind;
-  /** Identifiant de la personne, du groupe ou de la salle. */
+  /** Identifiant de la personne, du groupe, de la salle ou du département. */
   i: string;
   /** Génération du jeton. */
   e: number;
 }
 
-const kinds: readonly string[] = ["personne", "groupe", "salle"];
+const kinds: readonly string[] = ["personne", "groupe", "salle", "departement"];
 
 function sign(body: string, secret: string): string {
   return createHmac("sha256", secret).update(body).digest("base64url");
@@ -44,7 +44,10 @@ export function verifyToken(token: string, secret: string): IcsTokenPayload | nu
   }
 }
 
-/** Clé du réglage qui porte la génération courante d'un flux. */
-export function epochKey(kind: IcsKind, id: string): string {
-  return `edt.ics.${kind}.${id}`;
-}
+/** Correspondance avec l'énumération IcsFeedKind du schéma. */
+export const feedKindOf = {
+  personne: "PERSONNE",
+  groupe: "GROUPE",
+  salle: "SALLE",
+  departement: "DEPARTEMENT",
+} as const satisfies Record<IcsKind, string>;

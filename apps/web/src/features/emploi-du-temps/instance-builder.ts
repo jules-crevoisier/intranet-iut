@@ -1,8 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { TenantTx } from "@nexus/db";
-import { addDays, formatClock, formatTime, parisParts, parisToInstant, weekdayOf, weekStart } from "./dates";
-import type { Contrainte, Instance, Options, Placement, Seance, Solution } from "./solver-client";
+import { addDays, formatClock, formatTime, isoWeek, parisParts, parisToInstant, weekdayOf, weekStart } from "./dates";
+import type { Contrainte, Instance, Options, Placement, Plage, Seance, Solution } from "./solver-client";
 
 /** Entrée par défaut quand l'établissement n'a pas défini de créneaux (OrganizationSetting « timeSlots »). */
 const DEFAULT_SLOTS = [
@@ -119,7 +119,11 @@ function slotsOverlapping(slots: Slot[], start: number | null, end: number | nul
   return slots.flatMap((s, i) => (s.start < end && start < s.end ? [i] : []));
 }
 
-/** Contraintes d'enseignants acceptées uniquement (EDT-CA-05) ; les autres sont listées comme non prises en compte. */
+/**
+ * Contraintes d'enseignants retenues par le circuit de décision (EDT-CA-05) : acceptée ferme (dure), acceptée en
+ * préférence (souple), partielle (plage retenue, sévérité de la demande). Les contraintes non décidées (soumise,
+ * transmise au chef) et celles qui ne se traduisent pas en règle du solveur sont listées comme non prises en compte.
+ */
 async function teacherConstraints(tx: TenantTx, org: string, departmentId: string, periodId: string, c: Common): Promise<{ list: Contrainte[]; ignored: string[] }> {
   const rows = await tx.teacherConstraint.findMany({
     where: { organizationId: org, departmentId, OR: [{ periodId }, { periodId: null }] },
@@ -130,32 +134,60 @@ async function teacherConstraints(tx: TenantTx, org: string, departmentId: strin
   const slotMinutes = Math.max(1, c.slots[0] ? c.slots[0].end - c.slots[0].start : 90);
   for (const r of rows) {
     const who = fullName(r.teacher);
-    const accepted = r.status === "ACCEPTEE_DURE" || r.status === "ACCEPTEE_PREFERENCE";
-    if (!accepted) {
-      if (r.status === "SOUMISE" || r.status === "BROUILLON") ignored.push(`${who} : contrainte « ${r.kind} » non décidée, non prise en compte`);
+    if (r.status === "BROUILLON" || r.status === "SOUMISE") {
+      ignored.push(`${who} : contrainte « ${r.kind} » non décidée, non prise en compte`);
       continue;
     }
-    const severite = r.status === "ACCEPTEE_DURE" ? "dure" : "souple";
-    const poids = severite === "dure" ? 1 : Math.max(1, r.weight) * 10;
+    if (r.status === "TRANSMISE") {
+      ignored.push(`${who} : contrainte « ${r.kind} » transmise au chef de département, décision attendue, non prise en compte`);
+      continue;
+    }
+    if (r.status !== "ACCEPTEE_DURE" && r.status !== "ACCEPTEE_PREFERENCE" && r.status !== "PARTIELLE") continue; // refusée ou expirée
+    if (r.scope !== "TOUTES_MATIERES") {
+      ignored.push(`${who} : contrainte « ${r.kind} » limitée à une matière, un type de séance ou un groupe, non traduite en règle du solveur`);
+      continue;
+    }
+    const dure = r.status === "ACCEPTEE_DURE" || (r.status === "PARTIELLE" && r.hardness === "DURE");
+    const severite = dure ? "dure" : "souple";
+    const poids = dure ? 1 : Math.max(1, r.weight) * 10;
     const cible = { genre: "enseignant" as const, ids: [r.teacherId] };
+    // Décision partielle : la plage retenue remplace la plage demandée.
+    const partial = r.status === "PARTIELLE";
+    const weekdays = partial && r.retainedWeekdays.length ? r.retainedWeekdays : r.weekdays;
+    const startMinute = partial && r.retainedStartMinute != null ? r.retainedStartMinute : r.startMinute;
+    const endMinute = partial && r.retainedEndMinute != null ? r.retainedEndMinute : r.endMinute;
     if (r.kind === "MAX_HEURES_JOUR" && r.value != null) {
       list.push({ type: "plafond_journalier", id: `ec-${r.id}`, libelle: `${who} : au plus ${r.value} h par jour`, severite, poids, cible, max_creneaux: Math.max(0, Math.floor((r.value * 60) / slotMinutes)) });
     } else if (r.kind === "INDISPONIBILITE" || r.kind === "PAS_DE_COURS_TARDIF") {
-      const creneaux = slotsOverlapping(c.slots, r.startMinute, r.endMinute);
-      const jours = r.weekdays.length ? r.weekdays.filter((d) => d <= DAY_NAMES.length).map((d) => d - 1) : null;
+      const creneaux = slotsOverlapping(c.slots, startMinute, endMinute);
+      const jours = weekdays.length ? weekdays.filter((d) => d <= DAY_NAMES.length).map((d) => d - 1) : null;
+      const plage: Plage = { jours, creneaux };
       const dates: string[] = [];
       if (r.recurrence === "PONCTUELLE" && r.startsOn) {
         const to = r.endsOn ? dateOnly(r.endsOn) : dateOnly(r.startsOn);
         for (let d = dateOnly(r.startsOn); d <= to && dates.length < 60; d = addDays(d, 1)) dates.push(d);
+      } else {
+        // Récurrente : bornes de validité et parité des semaines civiles.
+        const from = r.startsOn ? dateOnly(r.startsOn) : null;
+        const to = r.endsOn ? dateOnly(r.endsOn) : null;
+        const wanted = c.weeks.filter((w) => {
+          if (from && addDays(w.lundi, 6) < from) return false;
+          if (to && w.lundi > to) return false;
+          const even = isoWeek(w.lundi).week % 2 === 0;
+          if (r.recurrence === "TOUTES_LES_SEMAINES_PAIRES") return even;
+          if (r.recurrence === "TOUTES_LES_SEMAINES_IMPAIRES") return !even;
+          return true;
+        });
+        if (wanted.length !== c.weeks.length) plage.semaines = wanted.map((w) => w.numero);
       }
       list.push({
         type: "indisponibilite",
         id: `ec-${r.id}`,
-        libelle: `${who} : indisponible${r.startMinute != null ? ` de ${formatTime(r.startMinute)} à ${formatTime(r.endMinute ?? r.startMinute)}` : ""}`,
+        libelle: `${who} : indisponible${startMinute != null ? ` de ${formatTime(startMinute)} à ${formatTime(endMinute ?? startMinute)}` : ""}${partial ? " (plage retenue)" : ""}`,
         severite,
         poids,
         cible,
-        plages: [dates.length ? { dates, creneaux } : { jours, creneaux }],
+        plages: [dates.length ? { dates, creneaux } : plage],
       });
     } else {
       ignored.push(`${who} : contrainte « ${r.kind} » acceptée mais non traduite en règle du solveur`);
@@ -209,7 +241,7 @@ export async function buildGenerationInstance(
   const c = await loadCommon(tx, org, args.departmentId, args.periodId);
   const instance = baseInstance(c, `Département ${args.departmentId}, semestre ${c.period.code}`, args.options);
   const courses = await tx.course.findMany({
-    where: { organizationId: org, departmentId: args.departmentId, periodId: args.periodId, status: "VALIDE" },
+    where: { organizationId: org, departmentId: args.departmentId, periodId: args.periodId, status: { in: ["VALIDEE", "VERROUILLEE"] } },
     include: { staff: true, requirements: true },
     orderBy: { code: "asc" },
   });
@@ -254,6 +286,9 @@ export async function buildGenerationInstance(
   }
   const users = await tx.user.findMany({ where: { organizationId: org, id: { in: [...teacherIds] } }, select: { id: true, firstName: true, lastName: true } });
   instance.enseignants = users.map((u) => ({ id: u.id, libelle: fullName(u) }));
+  const known = new Set(users.map((u) => u.id));
+  // Le service refuse (422) une séance qui cite un enseignant absent de l'instance.
+  for (const se of seances) se.enseignants = (se.enseignants ?? []).filter((t) => known.has(t));
   instance.seances = seances;
   const tc = await teacherConstraints(tx, org, args.departmentId, args.periodId, c);
   instance.contraintes.push(...tc.list, ...enterpriseConstraints(c));
@@ -296,11 +331,17 @@ export async function buildDraftInstance(tx: TenantTx, org: string, draftId: str
   const offGrid: DraftInstance["offGrid"] = [];
   const labels = new Map<string, string>();
   const teacherIds = new Set<string>();
+  const knownGroups = new Set(c.groups.map((g) => g.id));
   for (const s of sessions) {
     const label = `${s.course.title}, ${s.kind}`;
     labels.set(s.id, label);
     const a = parisParts(s.startsAt);
     const b = parisParts(s.endsAt);
+    // Le service exige au moins un groupe, connu de l'instance.
+    if (!s.groups.length || s.groups.some((g) => !knownGroups.has(g.groupId))) {
+      offGrid.push({ id: s.id, label: `${label} (${a.ymd}, ${formatTime(a.minute)}, groupe hors périmètre du semestre)` });
+      continue;
+    }
     const monday = weekStart(a.ymd);
     const week = c.weeks.find((w) => w.lundi === monday);
     const jour = weekdayOf(a.ymd) - 1;
@@ -325,6 +366,15 @@ export async function buildDraftInstance(tx: TenantTx, org: string, draftId: str
   }
   const users = await tx.user.findMany({ where: { organizationId: org, id: { in: [...teacherIds] } }, select: { id: true, firstName: true, lastName: true } });
   instance.enseignants = users.map((u) => ({ id: u.id, libelle: fullName(u) }));
+  const known = new Set(users.map((u) => u.id));
+  for (const se of seances) se.enseignants = (se.enseignants ?? []).filter((t) => known.has(t));
+  // Une salle utilisée mais hors des salles du département doit tout de même exister dans l'instance.
+  const present = new Set(instance.salles.map((r) => r.id));
+  const missing = [...new Set(placements.map((p) => p.salle).filter((id): id is string => !!id && !present.has(id)))];
+  if (missing.length) {
+    const extra = await tx.room.findMany({ where: { organizationId: org, id: { in: missing } } });
+    instance.salles.push(...extra.map((r) => ({ id: r.id, libelle: r.name, capacite: Math.max(1, r.capacity), type: r.type, equipements: r.equipment, accessible: r.accessiblePmr })));
+  }
   instance.seances = seances;
   const tc = await teacherConstraints(tx, org, draft.departmentId, draft.periodId, c);
   instance.contraintes.push(...tc.list, ...enterpriseConstraints(c));

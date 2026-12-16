@@ -7,7 +7,7 @@ import { Button, Checkbox, Link, LinkButton, Select, StatusBadge, TextArea, butt
 import { createLoanAction } from "./actions";
 import type { WizardData } from "./data";
 import { PROJECT_KINDS, validateProject } from "./project";
-import { dayTimeOptions, isFree, ruleSummary, validateRequest, windowsSummary, type CategoryRule } from "./rules";
+import { dayTimeOptions, isFree, itemType, ruleSummary, validateRequest, windowsSummary, type CategoryRule } from "./rules";
 import { CONDITION_LABELS, loanCode } from "./states";
 import { addDaysKey, dateKeyToUtc, formatDateTime, formatDayFromKey, minutesLabel, zonedParts } from "./tz";
 
@@ -64,14 +64,21 @@ export function LoanWizard({ data }: { data: WizardData }) {
   const selectedRules: CategoryRule[] = [...new Map(selectedItems.map((i) => [i.category.id, i.category.rule])).values()];
   const optionRules = selectedRules.length > 0 ? selectedRules : data.categories.map((c) => c.rule);
   const counts: Record<string, number> = {};
-  for (const i of selectedItems) counts[i.category.id] = (counts[i.category.id] ?? 0) + 1;
+  const typeCounts: Record<string, Record<string, number>> = {};
+  for (const i of selectedItems) {
+    counts[i.category.id] = (counts[i.category.id] ?? 0) + 1;
+    const t = itemType(i.label);
+    const perCat = (typeCounts[i.category.id] ??= {});
+    perCat[t] = (perCat[t] ?? 0) + 1;
+  }
+  const places = [...new Map(selectedItems.map((i) => [i.category.place.label, i.category.place])).values()];
 
   const maxDays = Math.ceil(Math.max(24, ...optionRules.map((r) => r.maxDurationHours)) / 24);
   const startDays = (() => {
     const out: { id: string; label: string }[] = [];
     for (let i = 0; i < 75; i++) {
       const key = addDaysKey(todayKey, i);
-      if (dayTimeOptions(key, optionRules, data.closures, TZ).length > 0) out.push({ id: key, label: formatDayFromKey(key, TZ) });
+      if (dayTimeOptions(key, optionRules, data.closures, TZ, "start").length > 0) out.push({ id: key, label: formatDayFromKey(key, TZ) });
     }
     return out;
   })();
@@ -80,23 +87,26 @@ export function LoanWizard({ data }: { data: WizardData }) {
     const out: { id: string; label: string }[] = [];
     for (let i = 0; i <= maxDays + 1; i++) {
       const key = addDaysKey(startKey, i);
-      if (dayTimeOptions(key, optionRules, data.closures, TZ).length > 0) out.push({ id: key, label: formatDayFromKey(key, TZ) });
+      if (dayTimeOptions(key, optionRules, data.closures, TZ, "end").length > 0) out.push({ id: key, label: formatDayFromKey(key, TZ) });
     }
     return out;
   })();
 
-  const startTimes = startKey ? dayTimeOptions(startKey, optionRules, data.closures, TZ) : [];
-  const endTimes = endKey ? dayTimeOptions(endKey, optionRules, data.closures, TZ) : [];
+  const startTimes = startKey ? dayTimeOptions(startKey, optionRules, data.closures, TZ, "start") : [];
+  const endTimes = endKey ? dayTimeOptions(endKey, optionRules, data.closures, TZ, "end") : [];
   const startTimeValue = startMin !== null && startTimes.includes(startMin) ? startMin : null;
   const endTimeValue = endMin !== null && endTimes.includes(endMin) ? endMin : null;
 
   const start = startKey && startTimeValue !== null ? dateKeyToUtc(startKey, startTimeValue, TZ) : null;
   const end = endKey && endTimeValue !== null ? dateKeyToUtc(endKey, endTimeValue, TZ) : null;
 
-  const violations =
-    start && end && selectedItems.length > 0
-      ? validateRequest({ start, end, now, rules: selectedRules, counts, closures: data.closures, tz: TZ })
-      : [];
+  const placeViolations = places.length > 1 ? [{ code: "place", message: `Ces familles se retirent à des endroits différents (${places.map((p) => p.label).join(" ; ")}) : faites un emprunt par lieu.` }] : [];
+  const violations = [
+    ...(start && end && selectedItems.length > 0
+      ? validateRequest({ start, end, now, rules: selectedRules, counts, typeCounts, closures: data.closures, tz: TZ })
+      : []),
+    ...(selectedItems.length > 0 ? placeViolations : []),
+  ];
 
   function itemState(id: string, category: WizardData["categories"][number]) {
     const item = items.find((i) => i.id === id)!;
@@ -108,6 +118,10 @@ export function LoanWizard({ data }: { data: WizardData }) {
     }
     if ((counts[category.id] ?? 0) >= category.rule.maxItemsPerLoan) {
       return { disabled: true, reason: `Limite atteinte (${category.rule.maxItemsPerLoan} au plus pour cette famille).` };
+    }
+    const limit = category.rule.maxItemsPerType;
+    if (limit !== null && (typeCounts[category.id]?.[itemType(item.label)] ?? 0) >= limit) {
+      return { disabled: true, reason: `Limite atteinte (${limit} « ${itemType(item.label)} » au plus par emprunt).` };
     }
     return { disabled: false, reason: "" };
   }
@@ -290,7 +304,6 @@ export function LoanWizard({ data }: { data: WizardData }) {
               />
             </fieldset>
           </div>
-          <p className="text-sm text-fg-muted">Retrait et retour : {data.pickupPlace}.</p>
 
           <div className="flex flex-col gap-6">
             {data.categories.map((c) => (
@@ -299,6 +312,7 @@ export function LoanWizard({ data }: { data: WizardData }) {
                 <p className="text-sm text-fg-muted">
                   {ruleSummary(c.rule)}. Retrait {windowsSummary(c.rule.windows)}.
                 </p>
+                <p className="text-sm text-fg-muted">Lieu de retrait et de retour : {c.place.label}.</p>
                 <ul className="flex flex-col gap-3">
                   {c.items.map((i) => {
                     const st = itemState(i.id, c);
@@ -393,7 +407,7 @@ export function LoanWizard({ data }: { data: WizardData }) {
             <dt className="font-medium text-fg-muted">Retour</dt>
             <dd>{formatDateTime(end, TZ, true)}</dd>
             <dt className="font-medium text-fg-muted">Lieu</dt>
-            <dd>{data.pickupPlace}</dd>
+            <dd>{places.map((p) => p.label).join(" ; ")}</dd>
             <dt className="font-medium text-fg-muted">Règles appliquées</dt>
             <dd>
               <ul className="flex flex-col gap-1">
@@ -441,7 +455,7 @@ export function LoanWizard({ data }: { data: WizardData }) {
             Code de retrait à donner au comptoir : <strong className="font-mono text-lg tracking-wider text-fg">{loanCode(created.loanId)}</strong>
           </p>
           <p className="text-fg-muted">
-            Retrait le {start ? formatDateTime(start, TZ, true) : ""}. {data.pickupPlace}.
+            Retrait le {start ? formatDateTime(start, TZ, true) : ""}. {places.map((p) => p.label).join(" ; ")}.
           </p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <LinkButton href={`/materiel/emprunts/${created.loanId}`} variant="primary">

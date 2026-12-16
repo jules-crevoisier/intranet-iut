@@ -4,7 +4,8 @@ import { useActionState } from "react";
 import { Button, Checkbox, Select, TextArea, TextField } from "@/ui";
 import { enregistrerRegles, type ResultatAction } from "./actions";
 import { FormMessage } from "./form-message";
-import { codesJuryVersTexte, type ReglesScolarite } from "./regles";
+import { CATEGORIES_JUSTIFICATIF, codesJuryVersTexte, motifsVersTexte, type ReglesScolarite } from "./regles";
+import { LIBELLE_CATEGORIE_JUSTIFICATIF } from "./libelles";
 
 const MODES = [
   { id: "autonome", label: "Autonome : l’intranet est la source" },
@@ -32,7 +33,7 @@ export function ReglesForm({ regles, peutModifier }: { regles: ReglesScolarite; 
   return (
     <form action={action} className="flex max-w-3xl flex-col gap-6" noValidate>
       <p className="text-fg-muted">
-        Version actuelle des règles : <strong>{regles.version}</strong>. Chaque enregistrement crée une nouvelle version ; l’ancienne reste conservée pour les résultats déjà calculés. Les valeurs marquées <em>[à confirmer]</em> doivent être validées sur les textes en vigueur de votre diplôme.
+        Version actuelle des règles : <strong>{regles.version}</strong>. Chaque enregistrement crée une nouvelle version ; les versions précédentes restent consultables dans l’historique ci-dessous. Les valeurs marquées <em>[à confirmer]</em> doivent être validées sur les textes en vigueur de votre diplôme.
       </p>
 
       <Groupe titre="Validation des UE et du semestre" description="Moyennes sur 20.">
@@ -70,9 +71,9 @@ export function ReglesForm({ regles, peutModifier }: { regles: ReglesScolarite; 
         <TextArea
           name="motifs"
           label="Motifs de justificatif"
-          description="Une ligne par motif : identifiant | libellé | pièce (ou « sans pièce »)."
+          description={`Une ligne par motif : identifiant | libellé | catégorie | pièce (ou « sans pièce »). Catégories : ${CATEGORIES_JUSTIFICATIF.map((c) => `${c} (${LIBELLE_CATEGORIE_JUSTIFICATIF[c]})`).join(", ")}.`}
           rows={7}
-          defaultValue={regles.motifsJustificatif.map((m) => `${m.id} | ${m.label} | ${m.pieceRequise ? "pièce" : "sans pièce"}`).join("\n")}
+          defaultValue={motifsVersTexte(regles.motifsJustificatif)}
           isDisabled={dis}
           isInvalid={!!e.motifs}
           errorMessage={e.motifs}
@@ -89,6 +90,7 @@ export function ReglesForm({ regles, peutModifier }: { regles: ReglesScolarite; 
         <Select label="Validation de semestre et jurys" name="modeValidation" options={MODES} defaultSelectedKey={regles.modes.validation} isDisabled={dis} />
       </Groupe>
 
+      {dis ? null : <TextField name="note" label="Motif de la modification" description="Facultatif, 300 caractères au plus. Il est conservé avec la version dans l’historique." isInvalid={!!e.note} errorMessage={e.note} />}
       <FormMessage etat={etat} />
       {dis ? (
         <p className="text-fg-muted">Seuls le secrétariat et le responsable de formation modifient ces règles.</p>

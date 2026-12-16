@@ -1,5 +1,6 @@
 import NextLink from "next/link";
 import { StatusBadge, type Tone } from "@/ui";
+import { ReductionsEditor } from "./ReductionsEditor";
 import { fmtHours, fmtNumber } from "../lib/labels";
 import type { HetdCoefficients } from "../lib/hetd";
 import type { TeacherService } from "../server/courses";
@@ -13,9 +14,10 @@ export function BalanceBadge({ state }: { state: string | null }) {
 }
 
 /** Service d'un enseignant : matières, volumes, HETD, solde. Tableau sémantique, solde lu en phrase. */
-export function ServiceView({ service, coefficients }: { service: TeacherService; coefficients: HetdCoefficients }) {
+export function ServiceView({ service, coefficients, canAdjust = false }: { service: TeacherService; coefficients: HetdCoefficients; canAdjust?: boolean }) {
   const { summary } = service;
   const fmt = (n: number) => (n ? fmtNumber(n) : "—");
+  const multiDepartments = new Set(Object.values(service.departments)).size > 1;
   return (
     <div className="flex flex-col gap-6">
       <section aria-labelledby="solde" className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-5">
@@ -25,7 +27,7 @@ export function ServiceView({ service, coefficients }: { service: TeacherService
           <span className="font-medium">{summary.label}.</span>
         </p>
         <p className="text-fg-muted">
-          {fmtNumber(summary.totalHetd)} HETD réparties
+          {fmtNumber(summary.totalHetd)} HETD réparties (co-enseignement : seule la part déclarée est comptée)
           {summary.due != null ? `, service dû de ${fmtNumber(summary.due)} HETD${summary.reductions ? `, dont ${fmtNumber(summary.reductions)} HETD de décharges` : ", aucune décharge enregistrée"}` : ", aucun service dû défini pour ce statut"}.
         </p>
         {service.provisionalLines > 0 ? (
@@ -34,6 +36,8 @@ export function ServiceView({ service, coefficients }: { service: TeacherService
           </p>
         ) : null}
       </section>
+
+      <ReductionsEditor teacherId={service.teacherId} name={service.name} reductions={service.reductions} canAdjust={canAdjust} />
 
       <section aria-labelledby="detail" className="flex flex-col gap-3">
         <h2 id="detail" className="text-lg font-semibold">Détail par matière</h2>
@@ -58,6 +62,8 @@ export function ServiceView({ service, coefficients }: { service: TeacherService
                   <tr key={l.courseId} className="border-t border-border">
                     <th scope="row" className="px-4 py-3 font-medium">
                       <NextLink href={`/previsionnel/matieres/${l.courseId}`} className="text-accent underline underline-offset-[3px]">{l.code} – {l.title}</NextLink>
+                      {service.coTeaching[l.courseId] != null ? <span className="block text-sm font-normal text-fg-muted">Co-enseignement : {Math.round(service.coTeaching[l.courseId]! * 100)} % des heures comptées</span> : null}
+                      {multiDepartments ? <span className="block text-sm font-normal text-fg-muted">Département : {service.departments[l.courseId] ?? "non renseigné"}</span> : null}
                     </th>
                     <td className="px-4 py-3 text-right tabular-nums">{fmt(l.hours.CM ?? 0)}</td>
                     <td className="px-4 py-3 text-right tabular-nums">{fmt(l.hours.TD ?? 0)}</td>

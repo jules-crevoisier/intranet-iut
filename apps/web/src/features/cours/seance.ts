@@ -16,7 +16,9 @@ function norm(s: string) {
 }
 
 /**
- * Page du jour d'une séance. Ordre de recherche, du plus fiable au moins fiable :
+ * Proposition de page pour une séance qui n'a pas encore de page associée (Session.coursePageId).
+ * Ce n'est qu'une aide à la saisie : l'enseignant confirme le lien, qui est alors enregistré sur la séance.
+ * Ordre de recherche, du plus fiable au moins fiable :
  * 1. une page qui déclare « :::seance N » avec N = rang de la séance dans la progression ;
  * 2. une page dont le titre est celui de la séance de progression (à la casse et aux accents près).
  * Sans correspondance, on ne devine pas : l'écran propose de choisir une page.

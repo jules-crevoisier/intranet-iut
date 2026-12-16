@@ -9,6 +9,12 @@ import { refus, succes, type EtatAction } from "./commun/etat";
 import { chevauchements } from "./calendrier";
 import { departementImpose, peutAcceder, type SectionAdmin } from "./droits";
 import { planifierDuplication, validerOuverture, type DonneesSource } from "./duplication-annee";
+import { analyserReglesSalles, CLE_REGLES_SALLES } from "@/features/salles/regles";
+import { lireOccupations } from "@/features/salles/occupations";
+import { libellesBlocage } from "@/features/salles/libelles";
+import { formaterJour, formaterPlage, parisVersUtc } from "@/features/salles/temps";
+import { ecrireParametre } from "./commun/parametre-version";
+import { analyserConfig, analyserReferenceSecret, connecteurs } from "./integrations";
 import { chaineVersRacine, dependancesManquantes, libellesModule, modulesOrdonnes, type CleModule } from "./modules-etat";
 import { analyserCreneaux, analyserRegles, analyserVocabulaire } from "./parametres";
 
@@ -112,29 +118,56 @@ export async function archiverNoeud(id: string, actif: boolean): Promise<EtatAct
 
 // ---------------------------------------------------------------- Paramètres
 
+const libellesParametre: Record<string, string> = {
+  timeSlots: "Grille de créneaux",
+  vocabulary: "Vocabulaire",
+  rules: "Règles de gestion",
+  [CLE_REGLES_SALLES]: "Règles de réservation des salles",
+};
+
+/** Enregistre un paramètre de l'établissement : chaque changement crée une version consultable (OrganizationSetting.version, SettingRevision). */
 export async function enregistrerParametre(_p: EtatAction, f: FormData): Promise<EtatAction> {
   const cle = t(f, "cle");
+  const note = t(f, "note").slice(0, 200);
+  const versionAttendue = Number.isInteger(Number(t(f, "version"))) && t(f, "version") !== "" ? Number(t(f, "version")) : undefined;
+  const brut = Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)]));
   let valeur: unknown;
   let erreurs: string[] = [];
   if (cle === "timeSlots") ({ valeur, erreurs } = analyserCreneaux(String(f.get("valeur") ?? "")));
   else if (cle === "vocabulary") ({ valeur, erreurs } = analyserVocabulaire(String(f.get("valeur") ?? "")));
-  else if (cle === "rules") ({ valeur, erreurs } = analyserRegles(Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)]))));
+  else if (cle === "rules") ({ valeur, erreurs } = analyserRegles(brut));
+  else if (cle === CLE_REGLES_SALLES) ({ valeur, erreurs } = analyserReglesSalles(brut));
   else return refus("Paramètre inconnu.");
   if (erreurs.length || valeur === undefined) return refus("Le paramètre n’est pas valide.", erreurs);
   return executer(
     "parametres",
     async (ctx, tx) => {
-      const scopeId = ctx.organizationId;
-      const avant = await tx.organizationSetting.findUnique({ where: { scopeId_key: { scopeId, key: cle } } });
-      await tx.organizationSetting.upsert({
-        where: { scopeId_key: { scopeId, key: cle } },
-        create: { organizationId: ctx.organizationId, scopeId, key: cle, value: valeur as object },
-        update: { value: valeur as object },
-      });
-      await ecrireAudit(tx, ctx, "setting.update", "OrganizationSetting", null, { cle, avant: avant?.value ?? null, apres: valeur as object });
-      return succes("Paramètre enregistré pour l’établissement.");
+      const r = await ecrireParametre(tx, ctx, ctx.organizationId, cle, valeur, { note, versionAttendue });
+      if (r.statut === "conflit") return refus(`Ce paramètre a été modifié entre-temps (version ${r.version}). Rechargez la page avant d’enregistrer à nouveau.`);
+      if (r.statut === "inchange") return succes("Aucun changement : la valeur est identique à la version en vigueur.");
+      await ecrireAudit(tx, ctx, "setting.update", "OrganizationSetting", null, { cle, version: r.version, note: note || null, avant: r.avant, apres: valeur as object });
+      return succes(`${libellesParametre[cle] ?? cle} enregistré : version ${r.version} pour l’établissement.`);
     },
-    ["/administration/parametres"],
+    ["/administration/parametres", "/salles"],
+  );
+}
+
+/** Rétablit la valeur d'une ancienne version : elle devient une nouvelle version (l'historique n'est jamais réécrit). */
+export async function restaurerParametre(settingId: string, version: number): Promise<EtatAction> {
+  return executer(
+    "parametres",
+    async (ctx, tx) => {
+      const p = await tx.organizationSetting.findFirst({ where: { id: settingId, organizationId: ctx.organizationId } });
+      if (!p) return refus("Paramètre introuvable.");
+      const rev = await tx.settingRevision.findFirst({ where: { settingId, version, organizationId: ctx.organizationId } });
+      if (!rev) return refus("Version introuvable.");
+      const r = await ecrireParametre(tx, ctx, p.scopeId, p.key, rev.value, { note: `Rétablissement de la version ${version}` });
+      if (r.statut === "inchange") return refus("Cette version est déjà celle en vigueur.");
+      if (r.statut === "conflit") return refus("Le paramètre a changé entre-temps.");
+      await ecrireAudit(tx, ctx, "setting.restore", "OrganizationSetting", settingId, { cle: p.key, restauree: version, version: r.version });
+      return succes(`Version ${version} rétablie : elle devient la version ${r.version}.`);
+    },
+    ["/administration/parametres", "/salles"],
   );
 }
 
@@ -322,6 +355,9 @@ export async function supprimerGroupe(id: string): Promise<EtatAction> {
 
 const typesSalle = ["AMPHI", "SALLE_TD", "SALLE_INFO", "LABO", "STUDIO", "AUTRE"] as const;
 
+const modesReservation = ["AUTOMATIQUE", "MANUELLE", "INTERDITE"] as const;
+type ModeReservation = (typeof modesReservation)[number];
+
 export async function enregistrerSalle(_p: EtatAction, f: FormData): Promise<EtatAction> {
   const id = t(f, "id");
   const code = t(f, "code");
@@ -329,6 +365,7 @@ export async function enregistrerSalle(_p: EtatAction, f: FormData): Promise<Eta
   const type = t(f, "type") as (typeof typesSalle)[number];
   const capacite = Number(t(f, "capacite"));
   const batiment = t(f, "batiment") || null;
+  const siteChoisi = t(f, "siteId");
   const equipements = t(f, "equipements").split(",").map((e) => e.trim().toLowerCase().replace(/\s+/g, "-")).filter(Boolean);
   const pmr = f.get("pmr") === "on";
   const proprietaire = t(f, "proprietaire");
@@ -347,26 +384,41 @@ export async function enregistrerSalle(_p: EtatAction, f: FormData): Promise<Eta
       const departements = new Set<string>([...partages, ...(prop ? [prop] : [])]);
       const valides = await tx.organization.findMany({ where: { organizationId: ctx.organizationId, kind: "DEPARTEMENT", id: { in: [...departements] } }, select: { id: true } });
       if (valides.length !== departements.size) return refus("Un département choisi n’existe pas.");
+      const siteId = siteChoisi && siteChoisi !== "aucun" ? siteChoisi : null;
+      if (siteId && !(await tx.site.findFirst({ where: { id: siteId, organizationId: ctx.organizationId } }))) return refus("Ce site n’existe pas.");
       const doublon = await tx.room.findFirst({ where: { organizationId: ctx.organizationId, code, ...(id ? { id: { not: id } } : {}) } });
       if (doublon) return refus(`Le code « ${code} » est déjà utilisé par la salle « ${doublon.name} ».`);
       if (id && imposee) {
         const lien = await tx.roomDepartment.findFirst({ where: { roomId: id, departmentId: imposee } });
         if (!lien) return refus("Cette salle n’est pas rattachée à votre département.");
       }
-      const donnees = { code, name: nom, building: batiment, capacity: capacite, type, equipment: equipements, accessiblePmr: pmr };
+      // Un responsable de département ne modifie pas le site, le propriétaire ni les règles des autres départements.
+      const donnees = { code, name: nom, building: batiment, capacity: capacite, type, equipment: equipements, accessiblePmr: pmr, ...(imposee && id ? {} : { siteId }) };
       const salle = id
         ? await tx.room.update({ where: { id }, data: donnees })
-        : await tx.room.create({ data: { ...donnees, organizationId: ctx.organizationId } });
-      // Un responsable EDT ne retire pas les départements qu'il ne pilote pas.
-      if (!imposee) await tx.roomDepartment.deleteMany({ where: { roomId: salle.id } });
+        : await tx.room.create({ data: { ...donnees, siteId, organizationId: ctx.organizationId } });
+      const avant = new Map((await tx.roomDepartment.findMany({ where: { roomId: salle.id } })).map((l) => [l.departmentId, l]));
+      // Un responsable de département ne retire pas les départements qu'il ne pilote pas.
+      if (!imposee) await tx.roomDepartment.deleteMany({ where: { roomId: salle.id, departmentId: { notIn: [...departements] } } });
+      const changements: string[] = [];
       for (const dep of departements) {
+        const brutMode = t(f, `mode_${dep}`);
+        const modeSaisi = (modesReservation as readonly string[]).includes(brutMode) ? (brutMode as ModeReservation) : null;
+        const prioSaisie = t(f, `priorite_${dep}`);
+        const priorite = prioSaisie === "" ? null : Number(prioSaisie);
+        if (priorite !== null && (!Number.isInteger(priorite) || priorite < 0 || priorite > 100)) return refus("La priorité est un entier entre 0 et 100.");
+        const existant = avant.get(dep);
+        const mode = modeSaisi ?? existant?.bookingMode ?? (dep === prop ? "AUTOMATIQUE" : "MANUELLE");
+        const prio = priorite ?? existant?.priority ?? 0;
         await tx.roomDepartment.upsert({
           where: { roomId_departmentId: { roomId: salle.id, departmentId: dep } },
-          create: { organizationId: ctx.organizationId, roomId: salle.id, departmentId: dep, owner: dep === prop },
-          update: { owner: dep === prop },
+          create: { organizationId: ctx.organizationId, roomId: salle.id, departmentId: dep, owner: dep === prop, bookingMode: mode, priority: prio },
+          update: { owner: dep === prop, bookingMode: mode, priority: prio },
         });
+        if (!existant || existant.bookingMode !== mode || existant.priority !== prio) changements.push(`${dep} : ${existant ? `${existant.bookingMode}/${existant.priority} → ` : ""}${mode}/${prio}`);
       }
-      await ecrireAudit(tx, ctx, id ? "room.update" : "room.create", "Room", salle.id, { code, capacite, type });
+      await ecrireAudit(tx, ctx, id ? "room.update" : "room.create", "Room", salle.id, { code, capacite, type, siteId });
+      if (changements.length) await ecrireAudit(tx, ctx, "room.sharing.update", "Room", salle.id, { code, regles: changements });
       return succes(`Salle ${code} ${id ? "modifiée" : "créée"}.`);
     },
     ["/administration/salles", "/salles"],
@@ -447,5 +499,222 @@ export async function basculerPersonne(id: string, active: boolean): Promise<Eta
       return succes(`Compte ${active ? "réactivé" : "archivé"}.`);
     },
     ["/administration/personnes"],
+  );
+}
+
+// ---------------------------------------------------------------- Blocages de salles
+
+const typesBlocage = ["TRAVAUX", "MAINTENANCE", "EVENEMENT", "AUTRE"] as const;
+
+/** Bloque une salle : elle n'est plus réservable ni proposée dans les salles libres. Les séances et réservations impactées sont listées. */
+export async function creerBlocage(_p: EtatAction, f: FormData): Promise<EtatAction> {
+  const salleId = t(f, "salleId");
+  const kind = t(f, "kind") as (typeof typesBlocage)[number];
+  const motif = t(f, "motif");
+  const debut = parisVersUtc(t(f, "dateDebut"), t(f, "heureDebut"));
+  const fin = parisVersUtc(t(f, "dateFin"), t(f, "heureFin"));
+  const erreurs: string[] = [];
+  if (!salleId) erreurs.push("Choisissez la salle.");
+  if (!typesBlocage.includes(kind)) erreurs.push("Choisissez le type de blocage.");
+  if (motif.length < 5 || motif.length > 200) erreurs.push("Le motif comporte entre 5 et 200 caractères.");
+  if (!debut || !fin) erreurs.push("Les dates et heures de début et de fin sont obligatoires.");
+  else if (fin.getTime() <= debut.getTime()) erreurs.push("La fin doit être postérieure au début.");
+  if (erreurs.length) return refus("Le blocage n’est pas valide.", erreurs);
+  return executer(
+    "salles",
+    async (ctx, tx) => {
+      const salle = await tx.room.findFirst({ where: { id: salleId, organizationId: ctx.organizationId }, include: { departments: true } });
+      if (!salle) return refus("Salle introuvable.");
+      const imposee = departementImpose(ctx.role, ctx.scopeId);
+      if (imposee && !salle.departments.some((d) => d.departmentId === imposee)) return refus("Cette salle n’est pas rattachée à votre département.");
+      const b = await tx.roomBlock.create({
+        data: { organizationId: ctx.organizationId, roomId: salle.id, kind, startsAt: debut!, endsAt: fin!, reason: motif, createdById: ctx.userId },
+      });
+      const occ = await lireOccupations(tx, ctx.organizationId, debut!, fin!, { salleId: salle.id });
+      const seances = occ.filter((o) => o.origine === "cours");
+      const reservations = occ.filter((o) => o.origine === "reservation-validee" || o.origine === "reservation-attente");
+      await ecrireAudit(tx, ctx, "room.block.create", "RoomBlock", b.id, {
+        salle: salle.code,
+        kind,
+        motif,
+        seancesImpactees: seances.map((s) => s.id),
+        reservationsImpactees: reservations.length,
+      });
+      const lignes = [
+        ...seances.slice(0, 10).map((s) => `Séance impactée, à signaler au responsable de l’emploi du temps : ${s.libelle}, le ${formaterJour(s.debut)}, ${formaterPlage(s.debut, s.fin)}.`),
+        ...(seances.length > 10 ? [`… et ${seances.length - 10} autre(s) séance(s).`] : []),
+        ...reservations.slice(0, 10).map((r) => `Réservation impactée à traiter par le gestionnaire : ${r.libelle}, le ${formaterJour(r.debut)}, ${formaterPlage(r.debut, r.fin)}.`),
+      ];
+      return {
+        ok: true,
+        message: `Salle ${salle.code} bloquée (${libellesBlocage[kind]}). ${seances.length} séance(s) et ${reservations.length} réservation(s) impactée(s).`,
+        erreurs: lignes,
+      };
+    },
+    ["/administration/salles", "/salles"],
+  );
+}
+
+/** Lève un blocage : supprimé s'il n'a pas commencé, sinon arrêté maintenant (l'historique reste visible dans le journal). */
+export async function leverBlocage(id: string): Promise<EtatAction> {
+  return executer(
+    "salles",
+    async (ctx, tx) => {
+      const b = await tx.roomBlock.findFirst({ where: { id, organizationId: ctx.organizationId }, include: { room: { include: { departments: true } } } });
+      if (!b) return refus("Blocage introuvable.");
+      const imposee = departementImpose(ctx.role, ctx.scopeId);
+      if (imposee && !b.room.departments.some((d) => d.departmentId === imposee)) return refus("Cette salle n’est pas rattachée à votre département.");
+      const maintenant = new Date();
+      if (b.endsAt <= maintenant) return refus("Ce blocage est déjà terminé.");
+      if (b.startsAt > maintenant) await tx.roomBlock.delete({ where: { id } });
+      else await tx.roomBlock.update({ where: { id }, data: { endsAt: maintenant } });
+      await ecrireAudit(tx, ctx, "room.block.lift", "RoomBlock", id, { salle: b.room.code, motif: b.reason });
+      return succes(`Blocage de la salle ${b.room.code} levé.`);
+    },
+    ["/administration/salles", "/salles"],
+  );
+}
+
+// ---------------------------------------------------------------- Sites et trajets
+
+export async function enregistrerSite(_p: EtatAction, f: FormData): Promise<EtatAction> {
+  const id = t(f, "id");
+  const code = t(f, "code");
+  const nom = t(f, "nom");
+  const adresse = t(f, "adresse") || null;
+  const erreurs: string[] = [];
+  if (!/^[A-Za-z0-9-]{1,12}$/.test(code)) erreurs.push("Le code comporte 1 à 12 caractères : lettres, chiffres et tirets.");
+  if (nom.length < 2 || nom.length > 100) erreurs.push("Le nom comporte entre 2 et 100 caractères.");
+  if (adresse && adresse.length > 200) erreurs.push("L’adresse comporte 200 caractères au plus.");
+  if (erreurs.length) return refus("Le site n’est pas valide.", erreurs);
+  return executer(
+    "salles",
+    async (ctx, tx) => {
+      if (departementImpose(ctx.role, ctx.scopeId)) return refus("Les sites sont gérés au niveau de l’établissement.");
+      const doublon = await tx.site.findFirst({ where: { organizationId: ctx.organizationId, code, ...(id ? { id: { not: id } } : {}) } });
+      if (doublon) return refus(`Le code « ${code} » est déjà utilisé par le site « ${doublon.name} ».`);
+      if (id && !(await tx.site.findFirst({ where: { id, organizationId: ctx.organizationId } }))) return refus("Site introuvable.");
+      const s = id
+        ? await tx.site.update({ where: { id }, data: { code, name: nom, address: adresse } })
+        : await tx.site.create({ data: { organizationId: ctx.organizationId, code, name: nom, address: adresse } });
+      await ecrireAudit(tx, ctx, id ? "site.update" : "site.create", "Site", s.id, { code, nom });
+      return succes(`Site « ${nom} » ${id ? "modifié" : "créé"}.`);
+    },
+    ["/administration/salles", "/salles"],
+  );
+}
+
+/** Temps de trajet entre deux sites (une ligne par paire, dans un ordre fixe : le temps vaut dans les deux sens). */
+export async function enregistrerTrajet(_p: EtatAction, f: FormData): Promise<EtatAction> {
+  const a = t(f, "deId");
+  const b = t(f, "versId");
+  const minutes = Number(t(f, "minutes"));
+  const erreurs: string[] = [];
+  if (!a || !b) erreurs.push("Choisissez les deux sites.");
+  else if (a === b) erreurs.push("Choisissez deux sites différents.");
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 240) erreurs.push("Le temps de trajet est un entier de 1 à 240 minutes.");
+  if (erreurs.length) return refus("Le trajet n’est pas valide.", erreurs);
+  const [fromSiteId, toSiteId] = a < b ? [a, b] : [b, a];
+  return executer(
+    "salles",
+    async (ctx, tx) => {
+      if (departementImpose(ctx.role, ctx.scopeId)) return refus("Les trajets sont gérés au niveau de l’établissement.");
+      const sites = await tx.site.findMany({ where: { organizationId: ctx.organizationId, id: { in: [a, b] } }, select: { id: true, name: true } });
+      if (sites.length !== 2) return refus("Site introuvable.");
+      await tx.siteTravel.upsert({
+        where: { fromSiteId_toSiteId: { fromSiteId, toSiteId } },
+        create: { organizationId: ctx.organizationId, fromSiteId, toSiteId, minutes },
+        update: { minutes },
+      });
+      await ecrireAudit(tx, ctx, "site.travel.update", "SiteTravel", null, { sites: sites.map((s) => s.name), minutes });
+      return succes(`Trajet de ${minutes} minutes enregistré entre ${sites.map((s) => s.name).join(" et ")}.`);
+    },
+    ["/administration/salles", "/salles"],
+  );
+}
+
+export async function supprimerTrajet(id: string): Promise<EtatAction> {
+  return executer(
+    "salles",
+    async (ctx, tx) => {
+      if (departementImpose(ctx.role, ctx.scopeId)) return refus("Les trajets sont gérés au niveau de l’établissement.");
+      const v = await tx.siteTravel.findFirst({ where: { id, organizationId: ctx.organizationId }, include: { fromSite: true, toSite: true } });
+      if (!v) return refus("Trajet introuvable.");
+      await tx.siteTravel.delete({ where: { id } });
+      await ecrireAudit(tx, ctx, "site.travel.delete", "SiteTravel", id, { sites: [v.fromSite.name, v.toSite.name] });
+      return succes("Trajet supprimé.");
+    },
+    ["/administration/salles", "/salles"],
+  );
+}
+
+// ---------------------------------------------------------------- Intégrations
+
+/** Crée un connecteur inactif à partir d'un modèle du catalogue. Aucun secret : la référence se renseigne ensuite. */
+export async function creerConnecteur(modeleId: string): Promise<EtatAction> {
+  const modele = connecteurs.find((c) => c.id === modeleId);
+  if (!modele) return refus("Modèle de connecteur inconnu.");
+  return executer(
+    "integrations",
+    async (ctx, tx) => {
+      if (await tx.integrationConnector.findFirst({ where: { organizationId: ctx.organizationId, kind: modele.type, name: modele.nom } })) return refus("Ce connecteur existe déjà.");
+      const c = await tx.integrationConnector.create({
+        data: { organizationId: ctx.organizationId, kind: modele.type, name: modele.nom, status: "INACTIF", enabled: false, config: {} },
+      });
+      await ecrireAudit(tx, ctx, "integration.create", "IntegrationConnector", c.id, { nom: modele.nom, type: modele.type });
+      return succes(`Connecteur « ${modele.nom} » ajouté. Renseignez sa configuration puis activez-le.`);
+    },
+    ["/administration/integrations", "/administration"],
+  );
+}
+
+export async function enregistrerConnecteur(_p: EtatAction, f: FormData): Promise<EtatAction> {
+  const id = t(f, "id");
+  const actif = f.get("enabled") === "on";
+  const config = analyserConfig(String(f.get("config") ?? ""));
+  const secret = analyserReferenceSecret(t(f, "secretRef"));
+  const erreurs = [...config.erreurs, ...(secret.erreur ? [secret.erreur] : [])];
+  if (erreurs.length || !config.valeur) return refus("La configuration n’est pas valide.", erreurs);
+  return executer(
+    "integrations",
+    async (ctx, tx) => {
+      const c = await tx.integrationConnector.findFirst({ where: { id, organizationId: ctx.organizationId } });
+      if (!c) return refus("Connecteur introuvable.");
+      const modele = connecteurs.find((m) => m.nom === c.name && m.type === c.kind);
+      if (actif) {
+        const manques: string[] = [];
+        if (Object.keys(config.valeur!).length === 0) manques.push("Renseignez au moins un paramètre de configuration.");
+        if (modele?.secret && !secret.valeur) manques.push(`Renseignez la référence du secret (${modele.secret.toLowerCase()}).`);
+        if (manques.length) return refus("Activation impossible : la configuration est incomplète.", manques);
+      }
+      const statut = !actif ? "INACTIF" : c.enabled && c.status === "EN_ERREUR" ? "EN_ERREUR" : "ACTIF";
+      await tx.integrationConnector.update({
+        where: { id },
+        data: { config: config.valeur as object, secretRef: secret.valeur, enabled: actif, status: statut, ...(actif ? {} : { lastError: null }) },
+      });
+      // Journal : noms des paramètres et présence d'une référence, jamais les valeurs ni la référence elle-même.
+      await ecrireAudit(tx, ctx, "integration.update", "IntegrationConnector", id, {
+        nom: c.name,
+        parametres: Object.keys(config.valeur!),
+        referenceSecret: secret.valeur !== null,
+        actif,
+      });
+      return succes(`Connecteur « ${c.name} » enregistré${actif ? " et activé" : " (inactif)"}.`);
+    },
+    ["/administration/integrations", "/administration"],
+  );
+}
+
+export async function supprimerConnecteur(id: string): Promise<EtatAction> {
+  return executer(
+    "integrations",
+    async (ctx, tx) => {
+      const c = await tx.integrationConnector.findFirst({ where: { id, organizationId: ctx.organizationId } });
+      if (!c) return refus("Connecteur introuvable.");
+      await tx.integrationConnector.delete({ where: { id } });
+      await ecrireAudit(tx, ctx, "integration.delete", "IntegrationConnector", id, { nom: c.name });
+      return succes(`Connecteur « ${c.name} » supprimé.`);
+    },
+    ["/administration/integrations", "/administration"],
   );
 }

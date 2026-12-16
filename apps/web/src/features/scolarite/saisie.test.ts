@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { analyserImport, erreurNote, lireNombre } from "./csv";
-import { appelModifiable, compteurs, cleStockage, dateLimiteDepot, depotEnRetard, erreurPiece, erreurRetard, typeAbsence } from "./absences";
-import { aTiersTemps, detecterConflits, dureeTiersTemps, rattrapageRecevable } from "./examens";
-import { codesJuryVersTexte, normaliserRegles, REGLES_DEFAUT, texteVersCodesJury } from "./regles";
+import { appelModifiable, compteurs, cleStockage, dateLimiteDepot, depotEnRetard, erreurPiece, erreurRetard, minutesAbsence } from "./absences";
+import { aTiersTemps, amenagementsValides, dateParis, detecterConflits, dureeMajoree, majorationTemps, rattrapageRecevable, type Amenagement } from "./examens";
+import { codesJuryVersTexte, motifsVersTexte, normaliserRegles, REGLES_DEFAUT, texteVersCodesJury, texteVersMotifs } from "./regles";
 import * as p from "./permissions";
 
 describe("import de notes", () => {
@@ -36,9 +36,11 @@ describe("import de notes", () => {
 
 describe("absences", () => {
   const d = (s: string) => new Date(s);
-  it("distingue retard et absence", () => {
-    expect(typeAbsence(d("2026-10-01T08:00Z"), d("2026-10-01T08:10Z"), d("2026-10-01T08:00Z"), d("2026-10-01T09:30Z"))).toBe("RETARD");
-    expect(typeAbsence(d("2026-10-01T08:00Z"), d("2026-10-01T09:30Z"), d("2026-10-01T08:00Z"), d("2026-10-01T09:30Z"))).toBe("ABSENCE");
+  it("lit la durée d'un retard dans lateMinutes, celle d'une absence dans ses bornes", () => {
+    const base = { startsAt: d("2026-10-01T08:00Z"), endsAt: d("2026-10-01T08:12Z") };
+    expect(minutesAbsence({ ...base, kind: "RETARD", lateMinutes: 10 })).toBe(10);
+    expect(minutesAbsence({ ...base, kind: "RETARD", lateMinutes: null })).toBe(12);
+    expect(minutesAbsence({ startsAt: d("2026-10-01T08:00Z"), endsAt: d("2026-10-01T09:30Z"), kind: "ABSENCE", lateMinutes: null })).toBe(90);
   });
   it("le compteur d'heures égale la somme des lignes (SCO-CA-14)", () => {
     const lignes = [
@@ -74,11 +76,24 @@ describe("absences", () => {
 });
 
 describe("examens", () => {
-  it("majore d'un tiers", () => {
-    expect(dureeTiersTemps(90)).toBe(120);
-    expect(dureeTiersTemps(100)).toBe(134);
-    expect(aTiersTemps(["Tiers-temps", "autre"])).toBe(true);
-    expect(aTiersTemps(["salle isolée"])).toBe(false);
+  const amenagement = (a: Partial<Amenagement>): Amenagement => ({ kind: "TIERS_TEMPS", extraTimeRatio: null, validFrom: null, validUntil: null, ...a });
+  it("majore la durée selon le ratio de l'aménagement", () => {
+    expect(dureeMajoree(90)).toBe(120);
+    expect(dureeMajoree(100)).toBe(134);
+    expect(dureeMajoree(90, 0.5)).toBe(135);
+    expect(majorationTemps([amenagement({ extraTimeRatio: 0.33 })])).toBe(0.33);
+    expect(majorationTemps([amenagement({ kind: "SALLE_ISOLEE" })])).toBeNull();
+  });
+  it("ne retient que les aménagements en vigueur à la date de l'épreuve", () => {
+    const l = [amenagement({ validFrom: new Date("2026-09-01"), validUntil: new Date("2027-06-30") })];
+    expect(aTiersTemps(l, new Date("2026-12-10T08:00Z"))).toBe(true);
+    expect(aTiersTemps(l, new Date("2027-07-02T08:00Z"))).toBe(false);
+    expect(amenagementsValides([amenagement({ kind: "SALLE_ISOLEE" })], new Date("2026-12-10T08:00Z"))).toHaveLength(1);
+  });
+  it("interprète une date locale à l'heure de Paris, été comme hiver", () => {
+    expect(dateParis("2027-01-20T09:45")?.toISOString()).toBe("2027-01-20T08:45:00.000Z");
+    expect(dateParis("2027-07-01T09:45:00")?.toISOString()).toBe("2027-07-01T07:45:00.000Z");
+    expect(dateParis("n'importe quoi")).toBeNull();
   });
   it("détecte deux épreuves le même jour pour un même public", () => {
     const base = { programmeId: "p", date: "2026-11-17" };
@@ -89,6 +104,7 @@ describe("examens", () => {
     expect(rattrapageRecevable({ statutNote: "ABSENT", absenceJustifiee: false }).refusAutomatique).toBe(true);
     expect(rattrapageRecevable({ statutNote: "ABSENT", absenceJustifiee: true }).recevable).toBe(true);
     expect(rattrapageRecevable({ statutNote: "NOTE", absenceJustifiee: false }).recevable).toBe(false);
+    expect(rattrapageRecevable({ statutNote: "ABSENT_JUSTIFIE", absenceJustifiee: false }).recevable).toBe(true);
   });
 });
 
@@ -99,6 +115,13 @@ describe("règles", () => {
     expect(r.compensation.active).toBe(false);
     expect(r.codesJury).toEqual(REGLES_DEFAUT.codesJury);
     expect(normaliserRegles(null)).toEqual(REGLES_DEFAUT);
+  });
+  it("conserve la version de l'établissement et l'aller-retour des motifs avec catégorie", () => {
+    expect(normaliserRegles({}, 4).version).toBe(4);
+    const { motifs, erreurs } = texteVersMotifs(motifsVersTexte(REGLES_DEFAUT.motifsJustificatif));
+    expect(erreurs).toEqual([]);
+    expect(motifs).toEqual(REGLES_DEFAUT.motifsJustificatif);
+    expect(texteVersMotifs("x | Test | INCONNUE | pièce").erreurs[0]).toContain("catégorie inconnue");
   });
   it("aller-retour des codes de jury", () => {
     const t = codesJuryVersTexte(REGLES_DEFAUT.codesJury);
@@ -113,7 +136,10 @@ describe("règles", () => {
 describe("permissions", () => {
   it("réserve les pièces au secrétariat", () => {
     expect(p.peutVoirPiece("SECRETARIAT")).toBe(true);
-    expect(p.peutVoirPiece("GESTIONNAIRE")).toBe(true);
+    expect(p.peutVoirPiece("GESTIONNAIRE")).toBe(false);
+    expect(p.peutVoirPiece("ADMIN")).toBe(false);
+    expect(p.peutInstruireJustificatif("SECRETARIAT")).toBe(true);
+    expect(p.peutInstruireJustificatif("GESTIONNAIRE")).toBe(false);
     expect(p.peutVoirPiece("ENSEIGNANT")).toBe(false);
     expect(p.peutVoirPiece("CHEF_DEPARTEMENT")).toBe(false);
     expect(p.peutVoirPiece("ETUDIANT")).toBe(false);

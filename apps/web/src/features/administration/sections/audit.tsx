@@ -1,8 +1,9 @@
-import { Search } from "lucide-react";
+import { Download, Search } from "lucide-react";
 import { inTenant, type ServerContext } from "@/server/context";
-import { Button, EmptyState, Select, TextField } from "@/ui";
+import { Button, EmptyState, LinkButton, Select, TextField } from "@/ui";
+import { lireFiltreAudit } from "../audit-filtre";
 import { Tableau } from "../commun/Tableau";
-import { un, type Recherche } from "../PageAdmin";
+import type { Recherche } from "../PageAdmin";
 import { formatInstant } from "./commun";
 
 const libellesActions: Record<string, string> = {
@@ -25,6 +26,20 @@ const libellesActions: Record<string, string> = {
   "room.booking.cancel": "Réservation de salle annulée",
   "room.booking.validate": "Réservation de salle validée",
   "room.booking.refuse": "Réservation de salle refusée",
+  "room.booking.cancel-series": "Série de réservations annulée",
+  "room.booking.validate-series": "Série de réservations validée",
+  "room.block.create": "Salle bloquée",
+  "room.block.lift": "Blocage de salle levé",
+  "room.sharing.update": "Règle de partage de salle modifiée",
+  "site.create": "Site créé",
+  "site.update": "Site modifié",
+  "site.travel.update": "Temps de trajet enregistré",
+  "site.travel.delete": "Temps de trajet supprimé",
+  "setting.restore": "Version d’un paramètre rétablie",
+  "integration.create": "Connecteur ajouté",
+  "integration.update": "Connecteur modifié",
+  "integration.delete": "Connecteur supprimé",
+  "audit.export": "Journal d’audit exporté",
   "membership.add": "Rattachement ajouté",
   "membership.remove": "Rattachement retiré",
   "user.archive": "Compte archivé",
@@ -42,19 +57,9 @@ export function libelleAction(code: string): string {
 const parPage = 100;
 
 export async function ContenuAudit(ctx: ServerContext, p: Recherche) {
-  const action = un(p.action)?.trim() ?? "";
-  const entite = un(p.entite);
-  const du = un(p.du);
-  const au = un(p.au);
-  const dateDu = du && !Number.isNaN(Date.parse(du)) ? new Date(`${du}T00:00:00+01:00`) : undefined;
-  const dateAu = au && !Number.isNaN(Date.parse(au)) ? new Date(`${au}T23:59:59+01:00`) : undefined;
+  const { action, entite, du, au, condition } = lireFiltreAudit(p);
   const { lignes, types, total } = await inTenant(ctx, async (tx) => {
-    const where = {
-      organizationId: ctx.organizationId,
-      ...(action ? { action: { contains: action, mode: "insensitive" as const } } : {}),
-      ...(entite && entite !== "tous" ? { entityType: entite } : {}),
-      ...(dateDu || dateAu ? { createdAt: { ...(dateDu ? { gte: dateDu } : {}), ...(dateAu ? { lte: dateAu } : {}) } } : {}),
-    };
+    const where = { organizationId: ctx.organizationId, ...condition };
     const [lignes, total, types] = await Promise.all([
       tx.auditLog.findMany({ where, orderBy: { createdAt: "desc" }, take: parPage, include: { actor: { select: { firstName: true, lastName: true } } } }),
       tx.auditLog.count({ where }),
@@ -62,6 +67,7 @@ export async function ContenuAudit(ctx: ServerContext, p: Recherche) {
     ]);
     return { lignes, total, types: types.map((t) => t.entityType).sort() };
   });
+  const exportHref = `/administration/audit/export?${new URLSearchParams({ ...(action ? { action } : {}), ...(entite && entite !== "tous" ? { entite } : {}), ...(du ? { du } : {}), ...(au ? { au } : {}) }).toString()}`;
   return (
     <div className="flex flex-col gap-6">
       <form method="get" action="/administration/audit" className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
@@ -71,16 +77,20 @@ export async function ContenuAudit(ctx: ServerContext, p: Recherche) {
           <TextField label="Du" name="du" type="date" defaultValue={du} />
           <TextField label="Au" name="au" type="date" defaultValue={au} />
         </div>
-        <div>
+        <div className="flex flex-wrap gap-2">
           <Button type="submit">
             <Search aria-hidden className="size-4" />
             Filtrer
           </Button>
+          <LinkButton href={exportHref} download>
+            <Download aria-hidden className="size-4" />
+            Exporter en CSV
+          </LinkButton>
         </div>
       </form>
       <p role="status" className="text-fg-muted">
-        {total} entrée{total > 1 ? "s" : ""}
-        {total > parPage ? `, les ${parPage} plus récentes sont affichées. Affinez les filtres pour voir les autres.` : "."}
+        {total} entrée{total > 1 ? "s" : ""} correspondant aux filtres
+        {total > parPage ? `, les ${parPage} plus récentes sont affichées ; l’export CSV contient toutes les entrées filtrées.` : "."}
       </p>
       <Tableau
         legende="Journal d’audit"

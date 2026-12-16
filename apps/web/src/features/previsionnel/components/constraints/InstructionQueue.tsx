@@ -7,6 +7,7 @@ import type { Selection } from "react-aria-components";
 import { Button, ConfirmDialog, DataTable, EmptyState, Select, StatusBadge, TextField, type DataColumn } from "@/ui";
 import { acceptLowImpactConstraints } from "../../actions-contraintes";
 import { latenessLabel } from "../../lib/constraint-workflow";
+import { CONSTRAINT_STATE_FILTERS } from "../../lib/queue";
 import { RISK_LABEL } from "../../lib/impact";
 import { CONSTRAINT_KIND_LABEL, fmtNumber } from "../../lib/labels";
 import type { ConstraintView } from "../../server/constraints";
@@ -15,9 +16,9 @@ import { StatusMessage, useRunner } from "../useRunner";
 
 const ALL = "all";
 
-export function InstructionQueue({ views }: { views: ConstraintView[] }) {
+export function InstructionQueue({ views, initialState, courseFilter, readOnly = false }: { views: ConstraintView[]; initialState?: string; courseFilter?: { id: string; label: string } | null; readOnly?: boolean }) {
   const { pending, status, run } = useRunner();
-  const [state, setState] = useState("todo");
+  const [state, setState] = useState(CONSTRAINT_STATE_FILTERS.some((f) => f.id === initialState) ? initialState! : "todo");
   const [kind, setKind] = useState(ALL);
   const [q, setQ] = useState("");
   const [selected, setSelected] = useState<Selection>(new Set());
@@ -26,13 +27,14 @@ export function InstructionQueue({ views }: { views: ConstraintView[] }) {
   const filtered = useMemo(
     () =>
       views.filter((v) => {
-        if (state === "todo" && !(v.status === "SOUMISE" && v.workflow.stage === "RESPONSABLE")) return false;
-        if (state === "chef" && !(v.status === "SOUMISE" && v.workflow.stage === "CHEF")) return false;
-        if (state === "decided" && (v.status === "SOUMISE" || v.status === "BROUILLON")) return false;
+        if (state === "todo" && v.status !== "SOUMISE") return false;
+        if (state === "chef" && v.status !== "TRANSMISE") return false;
+        if (state === "decided" && (v.status === "SOUMISE" || v.status === "TRANSMISE" || v.status === "BROUILLON")) return false;
+        if (courseFilter && v.courseId !== courseFilter.id) return false;
         if (kind !== ALL && v.kind !== kind) return false;
         return !q.trim() || v.teacherName.toLowerCase().includes(q.trim().toLowerCase());
       }),
-    [views, state, kind, q],
+    [views, state, kind, q, courseFilter],
   );
 
   const ids = selected === "all" ? filtered.map((v) => v.id) : [...selected].map(String);
@@ -40,29 +42,32 @@ export function InstructionQueue({ views }: { views: ConstraintView[] }) {
 
   const columns: DataColumn<ConstraintView>[] = [
     { id: "teacher", header: "Enseignant", isRowHeader: true, sortValue: (v) => v.teacherName, cell: (v) => v.teacherName },
-    { id: "kind", header: "Contrainte", sortValue: (v) => v.kindLabel, cell: (v) => <span className="flex flex-col"><span className="font-medium">{v.kindLabel}</span><span className="text-sm text-fg-muted">{v.rangeLabel}</span></span> },
+    { id: "kind", header: "Contrainte", sortValue: (v) => v.kindLabel, cell: (v) => <span className="flex flex-col"><span className="font-medium">{v.kindLabel}</span><span className="text-sm text-fg-muted">{v.rangeLabel}</span><span className="text-sm text-fg-muted">{v.scopeLabel}</span>{v.afterLock ? <span className="text-sm font-medium text-warning-fg">Déposée après le verrouillage</span> : null}</span> },
     { id: "impact", header: "Impact (h par semaine)", align: "end", sortValue: (v) => v.impact.hoursLostPerWeek, cell: (v) => (v.impact.computable ? `${fmtNumber(v.impact.hoursLostPerWeek)} h, ${v.impact.courses.length} matière${v.impact.courses.length > 1 ? "s" : ""}` : "Non calculable") },
     { id: "risk", header: "Risque d’infaisabilité", sortValue: (v) => ["FAIBLE", "MOYEN", "ELEVE"].indexOf(v.impact.risk), cell: (v) => <StatusBadge tone={v.impact.risk === "ELEVE" ? "danger" : v.impact.risk === "MOYEN" ? "warning" : "success"}>{RISK_LABEL[v.impact.risk]}</StatusBadge> },
-    { id: "age", header: "Ancienneté", align: "end", sortValue: (v) => v.waitingDays, cell: (v) => (v.status === "SOUMISE" ? <span className="flex flex-col items-end"><span>{v.waitingDays} jour{v.waitingDays > 1 ? "s" : ""}</span>{v.lateDays ? <span className="text-sm font-medium text-danger-fg">{latenessLabel(v.lateDays)}</span> : null}</span> : "—") },
+    { id: "age", header: "Ancienneté", align: "end", sortValue: (v) => v.waitingDays, cell: (v) => (v.status === "SOUMISE" || v.status === "TRANSMISE" ? <span className="flex flex-col items-end"><span>{v.waitingDays} jour{v.waitingDays > 1 ? "s" : ""}</span>{v.lateDays ? <span className="text-sm font-medium text-danger-fg">{latenessLabel(v.lateDays)}</span> : null}</span> : "—") },
     { id: "state", header: "État", sortValue: (v) => v.statusLabel, cell: (v) => <StateBadge view={v} /> },
     { id: "over", header: "Au-dessus du seuil", sortValue: (v) => Number(v.impact.overThreshold), cell: (v) => (v.impact.overThreshold ? <span className="font-medium text-warning-fg">Oui</span> : "Non") },
-    { id: "open", header: "Détail", cell: (v) => <NextLink href={`/previsionnel/contraintes/${v.id}`} className="font-medium text-accent underline underline-offset-[3px]" aria-label={`Instruire la contrainte de ${v.teacherName} : ${v.kindLabel}`}>Instruire</NextLink> },
+    { id: "open", header: "Détail", cell: (v) => <NextLink href={`/previsionnel/contraintes/${v.id}`} className="font-medium text-accent underline underline-offset-[3px]" aria-label={`${readOnly ? "Consulter" : "Instruire"} la contrainte de ${v.teacherName} : ${v.kindLabel}`}>{readOnly ? "Consulter" : "Instruire"}</NextLink> },
   ];
 
   return (
     <div className="flex flex-col gap-4">
       <form role="search" aria-label="Filtrer la file d’instruction" className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end" onSubmit={(e) => e.preventDefault()}>
-        <Select label="État" className="md:w-64" selectedKey={state} onSelectionChange={(k) => { setState(String(k)); setSelected(new Set()); }} options={[{ id: "todo", label: "À instruire par le responsable" }, { id: "chef", label: "Transmises au chef" }, { id: "decided", label: "Déjà décidées" }, { id: ALL, label: "Toutes" }]} />
+        <Select label="État" className="md:w-64" selectedKey={state} onSelectionChange={(k) => { setState(String(k)); setSelected(new Set()); }} options={[...CONSTRAINT_STATE_FILTERS]} />
         <Select label="Type de contrainte" className="md:w-72" selectedKey={kind} onSelectionChange={(k) => setKind(String(k))} options={[{ id: ALL, label: "Tous les types" }, ...Object.entries(CONSTRAINT_KIND_LABEL).map(([id, label]) => ({ id, label }))]} />
         <TextField label="Rechercher un enseignant" className="md:w-64" value={q} onChange={setQ} />
       </form>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Button variant="secondary" isDisabled={pending || eligible.length === 0} onPress={() => setOpen(true)}>
-          Accepter la sélection comme contraintes dures ({eligible.length})
-        </Button>
-        <span className="text-sm text-fg-subtle">Seules les demandes sélectionnées, à instruire et sous le seuil sont concernées.</span>
-      </div>
+      {courseFilter ? <p className="font-medium">Demandes limitées à la matière {courseFilter.label}. <NextLink href="/previsionnel/contraintes" className="text-accent underline underline-offset-[3px]">Voir toutes les demandes</NextLink></p> : null}
+      {readOnly ? null : (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="secondary" isDisabled={pending || eligible.length === 0} onPress={() => setOpen(true)}>
+            Accepter la sélection comme contraintes dures ({eligible.length})
+          </Button>
+          <span className="text-sm text-fg-subtle">Seules les demandes sélectionnées, à instruire et sous le seuil sont concernées.</span>
+        </div>
+      )}
       <StatusMessage status={status} />
       <p role="status" aria-live="polite" className="text-fg-muted">{filtered.length} demande{filtered.length > 1 ? "s" : ""} affichée{filtered.length > 1 ? "s" : ""}.</p>
 
@@ -70,7 +75,7 @@ export function InstructionQueue({ views }: { views: ConstraintView[] }) {
         label="File d’instruction des contraintes"
         columns={columns}
         rows={filtered}
-        selectionMode="multiple"
+        selectionMode={readOnly ? "none" : "multiple"}
         selectedKeys={selected}
         onSelectionChange={setSelected}
         defaultSort={{ column: "age", direction: "descending" }}

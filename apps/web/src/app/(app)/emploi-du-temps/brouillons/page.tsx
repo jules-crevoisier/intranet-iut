@@ -7,19 +7,21 @@ import { Card, EmptyState, PageHeader, Skeleton, SkeletonGroup } from "@/ui";
 import { DraftsTable } from "@/features/emploi-du-temps/DraftsTable";
 import { EdtNav } from "@/features/emploi-du-temps/EdtNav";
 import { GenerationForm } from "@/features/emploi-du-temps/GenerationForm";
-import { isManager, loadDrafts, loadGenerationScopes } from "@/features/emploi-du-temps/queries";
+import { canGenerate, canReadDrafts, loadDrafts, loadGenerationScopes } from "@/features/emploi-du-temps/queries";
 import { solver } from "@/features/emploi-du-temps/solver-client";
 
 export const metadata: Metadata = { title: "Brouillons et génération - Emploi du temps" };
 
 async function Content() {
   const ctx = await getContext();
-  if (!isManager(ctx)) {
-    return <EmptyState icon={Lock} title="Réservé au responsable de l’emploi du temps" description="La génération et la relecture des brouillons ne sont pas accessibles avec votre rôle." />;
+  if (!canReadDrafts(ctx)) {
+    return <EmptyState icon={Lock} title="Brouillons non accessibles avec votre rôle" description="La relecture des brouillons est réservée au responsable de l’emploi du temps, au chef de département, au responsable de formation et à la direction." />;
   }
-  const [drafts, scopes, health] = await Promise.all([loadDrafts(ctx), loadGenerationScopes(ctx), solver.health()]);
+  const generate = canGenerate(ctx);
+  const [drafts, scopes, health] = await Promise.all([loadDrafts(ctx), generate ? loadGenerationScopes(ctx) : Promise.resolve([]), generate ? solver.health() : Promise.resolve(null)]);
   return (
     <div className="flex flex-col gap-8">
+      {generate && health ? (
       <section aria-labelledby="gen-titre" className="flex flex-col gap-3">
         <h2 id="gen-titre" className="text-xl font-semibold">Lancer une génération</h2>
         <Card>
@@ -31,6 +33,7 @@ async function Content() {
           )}
         </Card>
       </section>
+      ) : null}
       <section aria-labelledby="br-titre" className="flex flex-col gap-3">
         <h2 id="br-titre" className="text-xl font-semibold">Brouillons</h2>
         {drafts.length === 0 ? (

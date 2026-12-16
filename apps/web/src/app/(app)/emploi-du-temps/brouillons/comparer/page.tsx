@@ -8,7 +8,7 @@ import { compareDrafts } from "@/features/emploi-du-temps/compare";
 import { formatInstant } from "@/features/emploi-du-temps/dates";
 import { EdtNav } from "@/features/emploi-du-temps/EdtNav";
 import { formatIndicator, indicatorLabels } from "@/features/emploi-du-temps/labels";
-import { isManager, loadDraftSessionRows, loadDrafts, type DraftSummary } from "@/features/emploi-du-temps/queries";
+import { canReadDrafts, loadDraftSessionRows, loadDrafts, type DraftSummary } from "@/features/emploi-du-temps/queries";
 import type { RawSearchParams } from "@/features/emploi-du-temps/WeekPage";
 
 export const metadata: Metadata = { title: "Comparer deux brouillons - Emploi du temps" };
@@ -18,7 +18,7 @@ const name = (d: DraftSummary) => `${d.departmentName}, ${d.periodCode}, version
 
 async function Content({ searchParams }: { searchParams: Promise<RawSearchParams> }) {
   const ctx = await getContext();
-  if (!isManager(ctx)) return <EmptyState icon={Lock} title="Réservé au responsable de l’emploi du temps" description="La comparaison de brouillons n’est pas accessible avec votre rôle." />;
+  if (!canReadDrafts(ctx)) return <EmptyState icon={Lock} title="Comparaison non accessible avec votre rôle" description="La comparaison de brouillons n’est pas accessible avec votre rôle." />;
   const sp = await searchParams;
   const drafts = await loadDrafts(ctx);
   const a = drafts.find((d) => d.id === first(sp.a));

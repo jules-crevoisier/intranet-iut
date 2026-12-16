@@ -1,8 +1,8 @@
 import "server-only";
 import type { TenantTx } from "@nexus/db";
 import type { ServerContext } from "@/server/context";
-import { epochKey, signToken, type IcsKind } from "./ics-token";
-import { isManager } from "./queries";
+import { feedKindOf, signToken, type IcsKind } from "./ics-token";
+import { seesAllPlannings } from "./queries";
 
 /** Secret de signature des flux ICS : EDT_ICS_SECRET (ou AUTH_SECRET). Obligatoire en production. */
 export function icsSecret(): string {
@@ -12,31 +12,49 @@ export function icsSecret(): string {
   return "nexus-dev-ics-secret-ne-pas-utiliser-en-production";
 }
 
-/** Génération courante d'un flux (0 tant qu'il n'a jamais été régénéré). */
-export async function currentEpoch(tx: TenantTx, org: string, kind: IcsKind, id: string): Promise<number> {
-  const row = await tx.organizationSetting.findUnique({ where: { scopeId_key: { scopeId: org, key: epochKey(kind, id) } }, select: { value: true } });
-  const v = row?.value as { epoch?: unknown } | null | undefined;
-  return typeof v?.epoch === "number" ? v.epoch : 0;
+export interface FeedState {
+  epoch: number;
+  revoked: boolean;
 }
 
+/** État d'un flux (IcsFeed) ; absent = jamais créé. */
+export async function findFeed(tx: TenantTx, org: string, kind: IcsKind, id: string) {
+  return tx.icsFeed.findUnique({ where: { organizationId_kind_targetId: { organizationId: org, kind: feedKindOf[kind], targetId: id } } });
+}
+
+/** Régénère le flux : l'ancien jeton cesse de fonctionner (epoch + 1) et le flux est réactivé. */
 export async function bumpEpoch(tx: TenantTx, org: string, kind: IcsKind, id: string): Promise<number> {
-  const next = (await currentEpoch(tx, org, kind, id)) + 1;
-  await tx.organizationSetting.upsert({
-    where: { scopeId_key: { scopeId: org, key: epochKey(kind, id) } },
-    create: { organizationId: org, scopeId: org, key: epochKey(kind, id), value: { epoch: next } },
-    update: { value: { epoch: next } },
+  const feed = await tx.icsFeed.upsert({
+    where: { organizationId_kind_targetId: { organizationId: org, kind: feedKindOf[kind], targetId: id } },
+    create: { organizationId: org, kind: feedKindOf[kind], targetId: id, epoch: 1 },
+    update: { epoch: { increment: 1 }, revokedAt: null, revokedById: null },
   });
-  return next;
+  return feed.epoch;
 }
 
-export async function tokenFor(tx: TenantTx, org: string, kind: IcsKind, id: string): Promise<string> {
-  return signToken({ o: org, k: kind, i: id, e: await currentEpoch(tx, org, kind, id) }, icsSecret());
+/** Désactive le flux jusqu'à régénération : tous les liens existants répondent « révoqué ». */
+export async function revokeFeed(tx: TenantTx, org: string, kind: IcsKind, id: string, userId: string): Promise<void> {
+  await tx.icsFeed.upsert({
+    where: { organizationId_kind_targetId: { organizationId: org, kind: feedKindOf[kind], targetId: id } },
+    create: { organizationId: org, kind: feedKindOf[kind], targetId: id, revokedAt: new Date(), revokedById: userId },
+    update: { revokedAt: new Date(), revokedById: userId },
+  });
 }
 
-/** Qui peut s'abonner à quoi : chacun à son propre flux, le responsable à tous, l'étudiant à ses groupes. */
+/** Jeton courant d'un flux (le flux est créé à la première demande) et son état. */
+export async function tokenFor(tx: TenantTx, org: string, kind: IcsKind, id: string): Promise<{ token: string; revoked: boolean }> {
+  const feed = await tx.icsFeed.upsert({
+    where: { organizationId_kind_targetId: { organizationId: org, kind: feedKindOf[kind], targetId: id } },
+    create: { organizationId: org, kind: feedKindOf[kind], targetId: id },
+    update: {},
+  });
+  return { token: signToken({ o: org, k: kind, i: id, e: feed.epoch }, icsSecret()), revoked: feed.revokedAt != null };
+}
+
+/** Qui peut s'abonner à quoi : chacun à son propre flux, l'étudiant à ses groupes, les rôles de lecture globale à tous. */
 export function canSubscribe(ctx: Pick<ServerContext, "role" | "userId">, kind: IcsKind, id: string, ownGroupIds: string[]): boolean {
-  if (isManager(ctx)) return true;
-  if (kind === "personne") return id === ctx.userId;
+  if (kind === "personne" && id === ctx.userId) return true;
+  if (seesAllPlannings(ctx)) return true;
   if (kind === "groupe") return ctx.role === "etudiant" && ownGroupIds.includes(id);
   return false;
 }

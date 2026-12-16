@@ -179,7 +179,7 @@ export function NeedForm({
   );
 }
 
-export function NeedRowActions({ sessionId, categoryId, label, withRemind = true }: { sessionId: string; categoryId: string; label: string; withRemind?: boolean }) {
+export function NeedRowActions({ needId, label, withRemind = true }: { needId: string; label: string; withRemind?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
@@ -192,7 +192,7 @@ export function NeedRowActions({ sessionId, categoryId, label, withRemind = true
           aria-label={`Relancer les étudiants sans emprunt : ${label}`}
           onPress={() =>
             start(async () => {
-              const r = await remindStudentsAction(sessionId, categoryId);
+              const r = await remindStudentsAction(needId);
               if (r.ok) {
                 showToast({ title: r.reminded > 0 ? `${r.reminded} étudiant(s) relancé(s)` : "Tout le monde a déjà emprunté", tone: "success" });
                 router.refresh();
@@ -214,7 +214,7 @@ export function NeedRowActions({ sessionId, categoryId, label, withRemind = true
         confirmLabel="Retirer le besoin"
         onConfirm={() =>
           start(async () => {
-            const r = await removeNeedAction(sessionId, categoryId);
+            const r = await removeNeedAction(needId);
             if (r.ok) {
               showToast({ title: "Besoin retiré", tone: "success" });
               router.refresh();

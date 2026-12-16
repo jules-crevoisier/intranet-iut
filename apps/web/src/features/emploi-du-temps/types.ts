@@ -34,6 +34,12 @@ export interface SessionView {
   note: string | null;
   /** Version de la séance (instant de dernière modification) : sert à détecter un conflit d'édition. */
   version: string;
+  /** Page de cours liée à la séance (cours du jour), le cas échéant. */
+  coursePageId: string | null;
+  /** Matériel à emprunter pour cette séance (besoins déclarés par l'enseignant). */
+  equipmentNeeds: { id: string; categoryName: string; quantityPerStudent: number; deadline: string; instruction: string | null }[];
+  /** Déplacement demandé, en attente de validation du chef de département (séance publiée, au-delà du seuil). */
+  pendingMove: { requestId: string; startsAt: string; endsAt: string; roomId: string | null; roomName: string | null; reason: string } | null;
   changes: ChangeView[];
 }
 

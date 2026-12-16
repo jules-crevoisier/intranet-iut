@@ -4,7 +4,7 @@ import type { ServerContext } from "@/server/context";
 import { computeService, toHetd, type Hours, type ServiceSummary } from "../lib/hetd";
 import { personName } from "../lib/labels";
 import { checkCourse, type Issue, type QualityCourse } from "../lib/quality";
-import { levelOf, loadScope, loadSettings, type ModuleSettings, type Scope } from "./scope";
+import { loadScope, loadSettings, type ModuleSettings, type Scope } from "./scope";
 import type { CourseLevel } from "../lib/labels";
 
 
@@ -93,7 +93,7 @@ export async function loadMaquette(tx: TenantTx, ctx: ServerContext): Promise<Ma
       hours: { CM: c.hoursCm, TD: c.hoursTd, TP: c.hoursTp, PTUT: c.hoursPtut },
       sessionMinutes: c.sessionMinutes, groupsTd: c.groupsTd, groupsTp: c.groupsTp,
       leadName: lead ? personName(lead.teacher) : null, leadId: lead?.teacherId ?? null, staffCount: c.staff.length,
-      level: levelOf(c.status, settings.workflow, c.id),
+      level: c.status,
       issues: issues.map((i) => ({ code: i.code, severity: i.severity, message: i.message, tab: i.tab, href: `/previsionnel/matieres/${c.id}?onglet=${i.tab}` })),
       mine: c.staff.some((s) => s.teacherId === ctx.userId),
     };
@@ -106,9 +106,16 @@ export interface TeacherService {
   name: string;
   code: string;
   statusLabel: string;
+  homeDepartmentId: string | null;
   due: number | null;
   /** Nombre de lignes issues de fiches non encore validées (le service est alors provisoire). */
   provisionalLines: number;
+  /** Décharges de l'année (ServiceReduction), déjà retranchées du service dû dans le résumé. */
+  reductions: { id: string; kind: string; label: string; hours: number }[];
+  /** Part comptée par ligne en co-enseignement (clé : courseId), absente si la totalité est comptée. */
+  coTeaching: Record<string, number>;
+  /** Nom du département de chaque matière (clé : courseId). */
+  departments: Record<string, string>;
   summary: ServiceSummary;
 }
 
@@ -116,36 +123,61 @@ const TEACHER_STATUS_LABEL: Record<string, string> = {
   TITULAIRE: "Titulaire", CONTRACTUEL: "Contractuel", VACATAIRE: "Vacataire", ATER: "ATER", DOCTORANT: "Doctorant",
 };
 
-/** Services de tous les enseignants du périmètre (une ligne par enseignant), en HETD. */
+/** Services de tous les enseignants du périmètre (une ligne par enseignant), en HETD. Décharges et co-enseignement inclus. */
 export async function loadServices(tx: TenantTx, ctx: ServerContext, only?: string): Promise<{ scope: Scope; settings: ModuleSettings; services: TeacherService[] }> {
   const scope = await loadScope(tx, ctx);
   const settings = await loadSettings(tx, ctx, scope);
   if (!scope.year) return { scope, settings, services: [] };
-  const members = await tx.user.findMany({
-    where: {
-      organizationId: ctx.organizationId, active: true, teacherProfile: { isNot: null },
-      ...(only ? { id: only } : { memberships: { some: { scopeId: { in: scope.departmentIds }, role: { in: ["ENSEIGNANT", "VACATAIRE", "RESPONSABLE_FORMATION", "CHEF_DEPARTEMENT", "RESPONSABLE_EDT"] } } } }),
-    },
-    select: {
-      id: true, firstName: true, lastName: true,
-      teacherProfile: { select: { code: true, status: true, annualServiceHours: true } },
-      courseStaff: {
-        where: { course: { academicYearId: scope.year.id, status: { not: "HORS_SERVICE" } } },
-        select: { hoursCm: true, hoursTd: true, hoursTp: true, hoursPtut: true, course: { select: { id: true, code: true, title: true, status: true } } },
+  const [members, deptNodes] = await Promise.all([
+    tx.user.findMany({
+      where: {
+        organizationId: ctx.organizationId, active: true, teacherProfile: { isNot: null },
+        ...(only ? { id: only } : { memberships: { some: { scopeId: { in: scope.departmentIds }, role: { in: ["ENSEIGNANT", "VACATAIRE", "RESPONSABLE_FORMATION", "CHEF_DEPARTEMENT", "RESPONSABLE_EDT"] } } } }),
       },
-    },
-    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-  });
+      select: {
+        id: true, firstName: true, lastName: true,
+        teacherProfile: { select: { code: true, status: true, annualServiceHours: true, homeDepartmentId: true } },
+        courseStaff: {
+          where: { course: { academicYearId: scope.year.id, status: { not: "HORS_SERVICE" } } },
+          select: {
+            hoursCm: true, hoursTd: true, hoursTp: true, hoursPtut: true, coTeaching: true, coTeachingShare: true,
+            course: { select: { id: true, code: true, title: true, status: true, departmentId: true } },
+          },
+        },
+      },
+      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+    }),
+    tx.organization.findMany({ where: { organizationId: ctx.organizationId, kind: "DEPARTEMENT" }, select: { id: true, name: true } }),
+  ]);
+  const deptName = new Map(deptNodes.map((d) => [d.id, d.name]));
+  const reductions = members.length
+    ? await tx.serviceReduction.findMany({
+        where: { organizationId: ctx.organizationId, academicYearId: scope.year.id, teacherId: { in: members.map((m) => m.id) } },
+        orderBy: { createdAt: "asc" },
+        select: { id: true, teacherId: true, kind: true, label: true, hours: true },
+      })
+    : [];
   const services: TeacherService[] = members.map((u) => {
-    const lines = u.courseStaff.map((s) => ({
-      courseId: s.course.id, code: s.course.code, title: s.course.title,
-      hours: { CM: s.hoursCm, TD: s.hoursTd, TP: s.hoursTp, PTUT: s.hoursPtut },
-    }));
+    const coTeaching: Record<string, number> = {};
+    const departments: Record<string, string> = {};
+    const lines = u.courseStaff.map((s) => {
+      // Co-enseignement : seule la part convenue des heures compte au service de l'intervenant.
+      const share = s.coTeaching ? Math.min(1, Math.max(0, s.coTeachingShare)) : 1;
+      if (share < 1) coTeaching[s.course.id] = share;
+      departments[s.course.id] = deptName.get(s.course.departmentId) ?? "";
+      return {
+        courseId: s.course.id, code: s.course.code, title: s.course.title,
+        hours: { CM: s.hoursCm * share, TD: s.hoursTd * share, TP: s.hoursTp * share, PTUT: s.hoursPtut * share },
+      };
+    });
+    const mine = reductions.filter((r) => r.teacherId === u.id);
     const due = u.teacherProfile?.annualServiceHours ?? null;
-    const summary = computeService({ lines, coefficients: settings.hetd.coefficients, due, reductions: 0, tolerance: settings.hetd.tolerance });
+    const summary = computeService({ lines, coefficients: settings.hetd.coefficients, due, reductions: mine.reduce((t, r) => t + r.hours, 0), tolerance: settings.hetd.tolerance });
     return {
       teacherId: u.id, name: personName(u), code: u.teacherProfile?.code ?? "", statusLabel: TEACHER_STATUS_LABEL[u.teacherProfile?.status ?? ""] ?? "",
-      due, provisionalLines: u.courseStaff.filter((s) => s.course.status === "BROUILLON").length, summary,
+      homeDepartmentId: u.teacherProfile?.homeDepartmentId ?? null,
+      due, provisionalLines: u.courseStaff.filter((s) => s.course.status === "BROUILLON" || s.course.status === "A_VALIDER").length,
+      reductions: mine.map((r) => ({ id: r.id, kind: r.kind, label: r.label, hours: r.hours })), coTeaching, departments, summary,
     };
   });
   return { scope, settings, services };

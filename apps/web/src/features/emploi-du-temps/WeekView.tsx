@@ -20,6 +20,10 @@ export interface WeekViewProps {
   days: DayInfo[];
   links: DetailLinks;
   editor?: EditorConfig;
+  /** Chef de département : peut valider les déplacements au-delà du seuil. */
+  validator?: boolean;
+  /** Séance à ouvrir à l'arrivée (lien entrant `?seance=`). */
+  initialOpenId?: string;
 }
 
 const PX_PER_MINUTE = 1;
@@ -30,9 +34,9 @@ function href(base: string, params: Record<string, string>, extra: Record<string
 }
 
 /** Vue semaine : grille et liste par jour d'égale fonction ; la liste est seule affichée sur mobile. */
-export function WeekView({ basePath, params, monday, view, sessions, days, links, editor }: WeekViewProps) {
+export function WeekView({ basePath, params, monday, view, sessions, days, links, editor, validator, initialOpenId }: WeekViewProps) {
   const router = useRouter();
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialOpenId ?? null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const open = sessions.find((s) => s.id === openId) ?? null;
@@ -285,7 +289,7 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
         </ol>
       </div>
 
-      {open ? <SessionDetail session={open} links={links} editor={editor} onClose={close} /> : null}
+      {open ? <SessionDetail session={open} links={links} editor={editor} validator={validator} onClose={close} /> : null}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   isFree,
   isInWindows,
   parseWindows,
+  itemType,
   suggestSlots,
   validateRequest,
   type CategoryRule,
@@ -24,6 +25,8 @@ const audiovisuel: CategoryRule = {
   minNoticeHours: 24,
   windows: [{ weekdays, start: 540, end: 1020 }],
   maxItemsPerLoan: 1,
+  maxItemsPerType: null,
+  bookingUnit: "LIBRE",
   requiresValidation: true,
 };
 const vr: CategoryRule = {
@@ -33,6 +36,8 @@ const vr: CategoryRule = {
   minNoticeHours: 24,
   windows: [{ weekdays, start: 540, end: 1020 }],
   maxItemsPerLoan: 2,
+  maxItemsPerType: null,
+  bookingUnit: "CRENEAU",
   requiresValidation: true,
 };
 
@@ -227,5 +232,47 @@ describe("créneau proposé pour une séance", async () => {
   it("renvoie null si le délai minimum rend le retrait impossible avant la séance", () => {
     const sessionStart = paris("2027-01-13", 9);
     expect(suggestAroundSession({ sessionStart, sessionEnd: paris("2027-01-13", 10, 30), now, rules: [audiovisuel], closures: [] })).toBeNull();
+  });
+});
+
+describe("unité de réservation et plafond par type", () => {
+  const demi: CategoryRule = {
+    ...audiovisuel,
+    categoryId: "dj",
+    categoryName: "Éclairage",
+    maxDurationHours: 48,
+    maxItemsPerLoan: 6,
+    maxItemsPerType: 1,
+    bookingUnit: "DEMI_JOURNEE",
+    windows: [
+      { weekdays, start: 480, end: 720 },
+      { weekdays, start: 780, end: 1080 },
+    ],
+  };
+  it("accepte une demi-journée entière et refuse un horaire intermédiaire", () => {
+    const ok = validateRequest({ start: paris("2027-01-14", 8), end: paris("2027-01-14", 12), now, rules: [demi], counts: { dj: 1 }, closures: [] });
+    expect(ok).toEqual([]);
+    const bad = validateRequest({ start: paris("2027-01-14", 9), end: paris("2027-01-14", 11), now, rules: [demi], counts: { dj: 1 }, closures: [] });
+    expect(bad.map((v) => v.code)).toEqual(["unit", "unit"]);
+  });
+  it("ne propose que des débuts et fins de demi-journée", () => {
+    expect(dayTimeOptions("2027-01-14", [demi], [], undefined, "start")).toEqual([480, 780]);
+    expect(dayTimeOptions("2027-01-14", [demi], [], undefined, "end")).toEqual([720, 1080]);
+  });
+  it("plafonne les éléments d'un même type", () => {
+    const v = validateRequest({
+      start: paris("2027-01-14", 8),
+      end: paris("2027-01-14", 12),
+      now,
+      rules: [demi],
+      counts: { dj: 2 },
+      typeCounts: { dj: { "Batterie de rechange": 2 } },
+      closures: [],
+    });
+    expect(v.map((x) => x.code)).toContain("max_per_type");
+  });
+  it("retire le numéro d'ordre du type", () => {
+    expect(itemType("Batterie de rechange n°3")).toBe("Batterie de rechange");
+    expect(itemType("Trépied")).toBe("Trépied");
   });
 });

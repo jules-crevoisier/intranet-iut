@@ -8,7 +8,7 @@ import { IncidentStatusButtons, ItemFormButton, ItemStatusButtons } from "./Inve
 import { HandOutButton, RefuseLoanButton, ReportIncidentButton, ReturnButton, ValidateLoanButton } from "./LoanActions";
 import { describeProject } from "./project";
 import { ruleSummary, windowsSummary } from "./rules";
-import { LoanStateBadge, PageFrame, Period, Restricted, SimpleTable, cellClass, fullName } from "./shared";
+import { LoanStateBadge, PageFrame, Period, PlaceText, Restricted, SimpleTable, cellClass, fullName } from "./shared";
 import { CONDITION_LABELS, INCIDENT_KIND_LABELS, INCIDENT_STATUS_LABELS, ITEM_STATUS_LABELS, conditionTone, loanCode } from "./states";
 import { formatDateTime } from "./tz";
 
@@ -45,7 +45,7 @@ function LoanCells({ l }: { l: QueueLoan }) {
       <td className={cellClass}>{fullName(l.borrower)}</td>
       <td className={cellClass}>
         <Period start={l.plannedStart} end={l.plannedEnd} />
-        <span className="block text-sm text-fg-muted">{describeProject(l.projectReason)}</span>
+        <span className="block text-sm text-fg-muted">{describeProject(l.projectKind, l.projectReason)}</span>
       </td>
     </>
   );
@@ -325,6 +325,9 @@ export async function InventoryView() {
               </h2>
               <p className="text-sm text-fg-muted">
                 {c.rule ? `${ruleSummary(c.rule)}. Retrait ${windowsSummary(c.rule.windows)}.` : "Aucune règle de prêt : famille non ouverte au prêt."}
+              </p>
+              <p className="text-sm text-fg-muted">
+                Lieu de retrait : <PlaceText place={c.place} />.
               </p>
             </div>
             <SimpleTable caption={`Exemplaires de la famille ${c.name}`} headers={["Exemplaire", "État", "Statut", "Accessoires", "Actions"]}>

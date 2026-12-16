@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildIcs, escapeText, foldLine, formatUtc, type IcsEvent } from "./ics";
-import { epochKey, signToken, verifyToken } from "./ics-token";
+import { feedKindOf, signToken, verifyToken } from "./ics-token";
 
 const now = new Date("2026-09-01T08:00:00Z");
 
@@ -101,7 +101,12 @@ describe("jeton de flux (EDT-CA-13)", () => {
     const courant = 4;
     expect(ancien.e === courant).toBe(false);
   });
-  it("nomme le réglage de génération par type et identifiant", () => {
-    expect(epochKey("salle", "r1")).toBe("edt.ics.salle.r1");
+  it("fait correspondre chaque type de flux à IcsFeedKind", () => {
+    expect(feedKindOf.salle).toBe("SALLE");
+    expect(feedKindOf.departement).toBe("DEPARTEMENT");
+  });
+  it("accepte un jeton de département", () => {
+    const token = signToken({ ...payload, k: "departement" }, secret);
+    expect(verifyToken(token, secret)?.k).toBe("departement");
   });
 });

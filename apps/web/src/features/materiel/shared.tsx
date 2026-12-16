@@ -1,17 +1,28 @@
 import { Suspense, type ReactNode } from "react";
 import { Lock } from "lucide-react";
-import { EmptyState, LinkButton, PageHeader, Skeleton, SkeletonGroup, StatusBadge } from "@/ui";
+import { EmptyState, Link, LinkButton, PageHeader, Skeleton, SkeletonGroup, StatusBadge } from "@/ui";
 import { getContext } from "@/server/context";
-import { isManager, isStudent, isTeacher } from "./access";
+import { canFollowNeeds, isManager, isStudent } from "./access";
 import { SubNav, type SubNavLink } from "./SubNav";
+import type { Place } from "./place";
 import { loanState } from "./states";
 import { formatDateTime } from "./tz";
 
 const TZ = "Europe/Paris";
 
-export function LoanStateBadge({ status, cancelled, withReserves }: { status: string; cancelled?: boolean; withReserves?: boolean }) {
-  const s = loanState(status, { cancelled, withReserves });
+export function LoanStateBadge({ status, withReserves }: { status: string; withReserves?: boolean }) {
+  const s = loanState(status, { withReserves });
   return <StatusBadge tone={s.tone}>{s.label}</StatusBadge>;
+}
+
+/** Lieu de retrait ; le nom de la salle renvoie à sa fiche quand elle existe. */
+export function PlaceText({ place }: { place: Place }) {
+  if (!place.roomId) return <>{place.label}</>;
+  return (
+    <>
+      <Link href={`/salles/${place.roomId}`}>{place.label}</Link>
+    </>
+  );
 }
 
 export function Period({ start, end }: { start: Date; end: Date }) {
@@ -54,6 +65,7 @@ async function NavInner() {
       { href: "/materiel/gestion", label: "File des demandes" },
       { href: "/materiel/inventaire", label: "Inventaire" },
       { href: "/materiel/planning", label: "Planning d’occupation" },
+      { href: "/materiel/besoins", label: "Besoins de cours" },
       { href: "/materiel/catalogue", label: "Catalogue" },
     );
   } else if (isStudent(ctx)) {
@@ -62,7 +74,7 @@ async function NavInner() {
       { href: "/materiel/emprunter", label: "Emprunter" },
       { href: "/materiel/emprunts", label: "Mes emprunts" },
     );
-  } else if (isTeacher(ctx)) {
+  } else if (canFollowNeeds(ctx)) {
     links.push({ href: "/materiel", label: "Catalogue", exact: true }, { href: "/materiel/besoins", label: "Besoins de cours" });
   }
   return <SubNav links={links} />;

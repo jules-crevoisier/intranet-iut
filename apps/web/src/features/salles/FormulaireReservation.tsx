@@ -8,10 +8,12 @@ interface Props {
   date?: string;
   debut?: string;
   fin?: string;
+  effectif?: string;
+  objet?: string;
 }
 
 /** Formulaire court de réservation ponctuelle ; fonctionne au clavier seul (champs de date et d'heure natifs). */
-export function FormulaireReservation({ salleId, capacite, date, debut, fin }: Props) {
+export function FormulaireReservation({ salleId, capacite, date, debut, fin, effectif, objet }: Props) {
   return (
     <FormAction action={creerReservation} submitLabel="Envoyer la réservation" confirmLabel="Confirmer pour les dates libres">
       <input type="hidden" name="salleId" value={salleId} />
@@ -25,6 +27,7 @@ export function FormulaireReservation({ salleId, capacite, date, debut, fin }: P
         name="objet"
         isRequired
         rows={2}
+        defaultValue={objet}
         description="Entre 5 et 200 caractères."
       />
       <div className="grid gap-4 sm:grid-cols-2">
@@ -34,6 +37,7 @@ export function FormulaireReservation({ salleId, capacite, date, debut, fin }: P
           type="number"
           inputMode="numeric"
           isRequired
+          defaultValue={effectif}
           description={`Capacité de la salle : ${capacite} places.`}
         />
         <TextField

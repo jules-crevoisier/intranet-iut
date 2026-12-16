@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { assertModuleEnabled } from "@/modules/guard";
 import { getContext, inTenant } from "@/server/context";
-import { Card, EmptyState, PageHeader, StatusBadge, type DataColumn } from "@/ui";
+import { Card, EmptyState, Link, PageHeader, StatusBadge, type DataColumn } from "@/ui";
 import * as droits from "@/features/scolarite/permissions";
 import { evaluationsRattrapables, listeRattrapages, type LigneRattrapage } from "@/features/scolarite/queries";
-import { DemandeRattrapage, ReponseRattrapage } from "@/features/scolarite/RattrapageForms";
+import { DemandeRattrapage, PlanificationRattrapage, ReponseRattrapage } from "@/features/scolarite/RattrapageForms";
 import { Tableau } from "@/features/scolarite/Tableau";
 import { ChargementPage, Glossaire, PageShell, SousNav, fil } from "@/features/scolarite/ui-parts";
 
@@ -39,14 +39,38 @@ async function Contenu() {
   });
   const colonnes: DataColumn<LigneRattrapage>[] = [
     ...(etudiant ? [] : [{ id: "e", header: "Étudiant", isRowHeader: true, cell: (l: LigneRattrapage) => <span className="font-medium">{l.etudiant}</span> }]),
-    { id: "ev", header: "Évaluation", isRowHeader: etudiant, cell: (l) => <>{l.evaluation}<span className="block text-sm text-fg-subtle">{l.matiere}</span></> },
+    {
+      id: "ev",
+      header: "Évaluation",
+      isRowHeader: etudiant,
+      cell: (l) => (
+        <>
+          {etudiant ? l.evaluation : <Link href={`/scolarite/notes/${l.evaluationId}`}>{l.evaluation}</Link>}
+          <span className="block text-sm text-fg-subtle">
+            {etudiant ? l.matiere : <Link href={`/previsionnel/matieres/${l.matiereId}`}>{l.matiere}</Link>}
+          </span>
+        </>
+      ),
+    },
     { id: "d", header: "Demandée le", cell: (l) => l.creeLe },
     { id: "m", header: "Message", cell: (l) => l.motif || "—" },
     { id: "s", header: "État", cell: (l) => <BadgeRat l={l} /> },
     { id: "r", header: "Réponse", cell: (l) => l.reponse || "—" },
+    { id: "p", header: "Passation", cell: (l) => (l.etat === "ACCEPTE" ? (l.planifieLe ?? "Date à fixer avec le secrétariat") : "—") },
     ...(etudiant || !droits.peutSaisirNotes(role)
       ? []
-      : [{ id: "a", header: "Action", cell: (l: LigneRattrapage) => (l.etat === "DEMANDE" ? <ReponseRattrapage evaluationId={l.evaluationId} studentId={l.studentId} etudiant={l.etudiant} /> : null) }]),
+      : [
+          {
+            id: "a",
+            header: "Action",
+            cell: (l: LigneRattrapage) =>
+              l.etat === "DEMANDE" ? (
+                <ReponseRattrapage evaluationId={l.evaluationId} studentId={l.studentId} etudiant={l.etudiant} />
+              ) : l.etat === "ACCEPTE" && droits.peutPlanifierRattrapage(role) ? (
+                <PlanificationRattrapage makeUpId={l.id} etudiant={l.etudiant} deja={!!l.planifieLe} />
+              ) : null,
+          },
+        ]),
   ];
   return (
     <PageShell>
@@ -58,7 +82,7 @@ async function Contenu() {
       <SousNav role={role} courant="/scolarite/rattrapages" />
       {etudiant ? (
         <Card title="Faire une demande">
-          <p className="text-fg-muted">Un rattrapage est possible si votre absence à l’évaluation est justifiée. Sans justificatif accepté, la demande est refusée automatiquement ; vous pouvez alors saisir le secrétariat pour un recours.</p>
+          <p className="text-fg-muted">Un rattrapage est possible si votre absence à l’évaluation est justifiée (note « Absence justifiée »). Sans justificatif accepté, la demande est refusée automatiquement ; vous pouvez alors saisir le secrétariat pour un recours.</p>
           <DemandeRattrapage evaluations={possibles} />
         </Card>
       ) : null}

@@ -12,6 +12,7 @@ export const LIBELLE_EVALUATION: Record<string, string> = {
 export const LIBELLE_NOTE: Record<string, string> = {
   NOTE: "Noté",
   ABSENT: "Absent",
+  ABSENT_JUSTIFIE: "Absence justifiée",
   DISPENSE: "Dispensé",
   DEFAILLANT: "Défaillant",
   ATTENTE: "En attente",
@@ -21,6 +22,24 @@ export const LIBELLE_ABSENCE: Record<string, string> = {
   NON_JUSTIFIEE: "Non justifiée",
   EN_ATTENTE: "Justificatif déposé",
   JUSTIFIEE: "Justifiée",
+};
+
+export const LIBELLE_CATEGORIE_JUSTIFICATIF: Record<string, string> = {
+  SANTE: "Santé",
+  FAMILIAL: "Familial",
+  TRANSPORT: "Transport",
+  CONVOCATION: "Convocation officielle",
+  PROFESSIONNEL: "Professionnel",
+  AUTRE: "Autre",
+};
+
+/** Seul le type d'aménagement est affiché, jamais le motif. */
+export const LIBELLE_AMENAGEMENT: Record<string, string> = {
+  TIERS_TEMPS: "Tiers-temps",
+  PRENEUR_NOTES: "Preneur de notes",
+  SALLE_ISOLEE: "Salle isolée",
+  AMENAGEMENT_HORAIRE: "Aménagement horaire",
+  AUTRE: "Autre aménagement",
 };
 
 export const LIBELLE_UE: Record<string, string> = {
@@ -45,6 +64,7 @@ export const GLOSSAIRE: { terme: string; sens: string }[] = [
   { terme: "MCC", sens: "Modalités de contrôle des connaissances : règles de calcul et de validation de l’établissement." },
   { terme: "Bonification", sens: "Points ajoutés à la moyenne d’une UE (engagement, sport…), dans la limite d’un plafond." },
   { terme: "Compensation", sens: "Une UE un peu en dessous du seuil est validée grâce à la moyenne du semestre." },
+  { terme: "Tiers-temps", sens: "Aménagement d’examen : durée majorée (un tiers en plus par défaut). Seul le type d’aménagement est connu des enseignants." },
   { terme: "ADM", sens: "Décision de jury : admis." },
   { terme: "CMP", sens: "Décision de jury : validé par compensation." },
   { terme: "ADJ", sens: "Décision de jury : admis par décision de jury (hors règle, motif obligatoire)." },

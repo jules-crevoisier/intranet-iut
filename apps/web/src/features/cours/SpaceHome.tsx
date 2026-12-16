@@ -1,6 +1,6 @@
 import { Archive, BookOpen, CopyPlus, TriangleAlert } from "lucide-react";
 import { getContext } from "@/server/context";
-import { versionLabels } from "./access";
+import { seesDrafts, versionLabels } from "./access";
 import { Card, EmptyState, Link, LinkButton, PageHeader, StatusBadge } from "@/ui";
 import { Denied, Missing } from "./Denied";
 import { getSpace } from "./queries";
@@ -15,8 +15,8 @@ export async function SpaceHome({ params }: { params: Promise<{ spaceId: string 
   if (res.kind === "denied") return <Denied />;
   if (res.kind === "missing") return <Missing what="Cet espace de cours" />;
   const d = res.data;
-  const isTeam = d.relation === "equipe";
-  const first = flattenTree(buildTree(d.pages.filter((p) => p.published || isTeam)))[0];
+  const isTeam = seesDrafts(d.relation);
+  const first = flattenTree(buildTree(d.pages.filter((p) => p.live || isTeam)))[0];
   const hasLead = d.staff.some((s) => s.lead);
 
   return (
@@ -70,7 +70,7 @@ export async function SpaceHome({ params }: { params: Promise<{ spaceId: string 
       {d.status === "A_VENIR" ? (
         <div role="note" className="flex items-start gap-3 rounded-lg border border-border bg-accent-soft p-4 text-accent-soft-fg">
           <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0" />
-          <p>Version de l’année {d.course.yearLabel} : elle reste invisible des étudiants tant qu’elle n’est pas devenue la version active.</p>
+          <p>Version de l’année {d.course.yearLabel} : elle reste invisible des étudiants tant qu’elle n’est pas devenue la version active.{d.canManage ? " Vous pouvez l’activer depuis « Versions et duplication »." : ""}</p>
         </div>
       ) : null}
 
@@ -83,7 +83,7 @@ export async function SpaceHome({ params }: { params: Promise<{ spaceId: string 
               title={d.canManage ? "Ce cours est vide" : "Le contenu sera publié par l’équipe pédagogique"}
               description={d.canManage ? "Commencez par un chapitre, ou dupliquez l’année précédente." : undefined}
               action={
-                d.canManage && d.relation === "equipe" ? (
+                d.canManage ? (
                   <LinkButton href={`/cours/${d.space.id}/versions`}>Dupliquer l’année précédente</LinkButton>
                 ) : undefined
               }
@@ -113,6 +113,11 @@ export async function SpaceHome({ params }: { params: Promise<{ spaceId: string 
               <li>
                 <span className="font-medium">{d.course.yearLabel}</span> : {versionLabels[d.status]} (cette page)
               </li>
+              {d.source ? (
+                <li>
+                  Dupliquée depuis <Link href={`/cours/${d.source.spaceId}`}>l’année {d.source.yearLabel}</Link>
+                </li>
+              ) : null}
               {d.archives.map((a) => (
                 <li key={a.spaceId}>
                   <Link href={`/cours/${a.spaceId}`}>{a.yearLabel}</Link> : {versionLabels[a.status]}
@@ -125,7 +130,7 @@ export async function SpaceHome({ params }: { params: Promise<{ spaceId: string 
 
       {d.canManage ? (
         <Card title="Organiser le cours">
-          <TocOrganizer spaceId={d.space.id} pages={d.pages.map((p) => ({ id: p.id, parentId: p.parentId, position: p.position, title: p.title, published: p.published }))} />
+          <TocOrganizer spaceId={d.space.id} pages={d.pages.map((p) => ({ id: p.id, parentId: p.parentId, position: p.position, title: p.title, published: p.published, scheduled: p.published && !p.live }))} />
         </Card>
       ) : null}
     </div>

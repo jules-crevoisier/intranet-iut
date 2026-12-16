@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { assertModuleEnabled } from "@/modules/guard";
 import { getContext, inTenant } from "@/server/context";
-import { EmptyState, PageHeader, StatusBadge } from "@/ui";
+import { EmptyState, Link, PageHeader, StatusBadge } from "@/ui";
 import { appelModifiable } from "@/features/scolarite/absences";
 import { AppelForm } from "@/features/scolarite/AppelForm";
 import { lireRegles } from "@/features/scolarite/data";
@@ -51,6 +51,19 @@ async function Contenu({ params }: { params: Promise<{ sessionId: string }> }) {
     <PageShell>
       <PageHeader title={`Appel : ${seance.titre}`} description={`${seance.quand}${seance.salle ? `, salle ${seance.salle}` : ""}. Groupes : ${seance.groupes.join(", ") || "aucun"}.`} breadcrumbs={fi} />
       <SousNav role={ctx.dbRole} courant="/scolarite/appel" />
+      <ul className="flex flex-wrap gap-x-5 gap-y-1">
+        <li>
+          <Link href={`/cours/seance/${seance.id}`}>Ouvrir la séance dans Cours</Link>
+        </li>
+        <li>
+          <Link href={`/previsionnel/matieres/${seance.courseId}`}>Voir la matière dans le prévisionnel</Link>
+        </li>
+        {seance.salleId ? (
+          <li>
+            <Link href={`/salles/${seance.salleId}`}>Voir la salle {seance.salle}</Link>
+          </li>
+        ) : null}
+      </ul>
       {seance.closLeTexte ? <p><StatusBadge tone="success">Appel clos le {seance.closLeTexte}</StatusBadge></p> : null}
       <AppelForm sessionId={seance.id} etudiants={seance.etudiants} dureeMin={seance.dureeMin} verrouille={verrouille} deja={!!seance.closLe} />
     </PageShell>

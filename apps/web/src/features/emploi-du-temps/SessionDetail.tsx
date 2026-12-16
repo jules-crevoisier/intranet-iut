@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { BookOpen, DoorOpen, FileText, Package } from "lucide-react";
-import { Button, Dialog, Link, StatusBadge } from "@/ui";
+import { Button, Dialog, Link, showToast, StatusBadge } from "@/ui";
+import { refuseMoveAction, validateMoveAction } from "./actions";
 import { formatDayLong, formatDuration, formatInstant, formatRange } from "./dates";
 import { changeKindLabels, kindLabels } from "./labels";
 import { MoveSessionForm, type RoomChoice } from "./MoveSessionForm";
@@ -24,14 +26,26 @@ export function SessionDetail({
   session,
   links,
   editor,
+  validator,
   onClose,
 }: {
   session: SessionView;
   links: DetailLinks;
   editor?: EditorConfig;
+  /** Chef de département : peut valider ou refuser un déplacement demandé au-delà du seuil. */
+  validator?: boolean;
   onClose: () => void;
 }) {
   const [moving, setMoving] = useState(false);
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const decide = (approve: boolean) =>
+    startTransition(async () => {
+      if (!session.pendingMove) return;
+      const res = await (approve ? validateMoveAction : refuseMoveAction)(session.id, session.pendingMove.requestId);
+      showToast({ title: res.ok ? "Fait" : "Action impossible", description: res.message, tone: res.ok ? "success" : "danger" }, 9000);
+      router.refresh();
+    });
   const states = stateLabels(session);
   const published = session.status === "PUBLIEE";
   return (
@@ -81,33 +95,76 @@ export function SessionDetail({
             ) : null}
           </dl>
 
-          {(links.cours || links.materiel || links.salles || links.previsionnel) && (
+          {session.pendingMove ? (
+            <section aria-labelledby={`val-${session.id}`} className="flex flex-col gap-2 rounded-lg border border-border bg-surface-muted p-4">
+              <h3 id={`val-${session.id}`} className="font-semibold">
+                Déplacement en attente de validation
+              </h3>
+              <p>
+                Déplacement demandé vers {formatInstant(new Date(session.pendingMove.startsAt))}, salle {session.pendingMove.roomName ?? "aucune"}. Motif : {session.pendingMove.reason || "non précisé"}. Le seuil de séances publiées déplacées est atteint : le chef de département doit valider.
+              </p>
+              {validator ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button isDisabled={pending} onPress={() => decide(true)}>
+                    Valider ce déplacement
+                  </Button>
+                  <Button variant="secondary" isDisabled={pending} onPress={() => decide(false)}>
+                    Refuser ce déplacement
+                  </Button>
+                </div>
+              ) : null}
+            </section>
+          ) : null}
+
+          {session.equipmentNeeds.length ? (
+            <section aria-labelledby={`mat-${session.id}`} className="flex flex-col gap-2">
+              <h3 id={`mat-${session.id}`} className="font-semibold">
+                Matériel à emprunter pour cette séance
+              </h3>
+              <ul className="flex flex-col gap-2">
+                {session.equipmentNeeds.map((n) => (
+                  <li key={n.id} className="flex flex-col gap-1">
+                    <p>
+                      <span className="font-medium">{n.categoryName}</span>, {n.quantityPerStudent} par étudiant, à emprunter avant le {formatInstant(new Date(n.deadline))}.
+                    </p>
+                    {n.instruction ? <p className="text-fg-muted">{n.instruction}</p> : null}
+                    {links.materiel ? (
+                      <Link href={`/materiel/emprunter?besoin=${n.id}`} className="inline-flex min-h-11 items-center gap-2 md:min-h-6">
+                        <Package aria-hidden className="size-4" /> Emprunter : {n.categoryName}
+                      </Link>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {(links.cours || links.salles || links.previsionnel) && (
             <nav aria-label="Liens liés à la séance">
               <ul className="flex flex-col gap-2">
                 {links.cours ? (
                   <li>
-                    <Link href={`/cours?seance=${session.id}`} className="inline-flex min-h-11 items-center gap-2 md:min-h-6">
-                      <BookOpen aria-hidden className="size-4" /> Cours du jour
-                    </Link>
-                  </li>
-                ) : null}
-                {links.materiel ? (
-                  <li>
-                    <Link href={`/materiel?seance=${session.id}`} className="inline-flex min-h-11 items-center gap-2 md:min-h-6">
-                      <Package aria-hidden className="size-4" /> Matériel à emprunter pour ce cours
-                    </Link>
+                    {session.coursePageId ? (
+                      <Link href={`/cours/seance/${session.id}`} className="inline-flex min-h-11 items-center gap-2 md:min-h-6">
+                        <BookOpen aria-hidden className="size-4" /> Cours du jour
+                      </Link>
+                    ) : (
+                      <p className="flex items-center gap-2 text-fg-muted">
+                        <BookOpen aria-hidden className="size-4" /> Aucune page de cours n’est liée à cette séance.
+                      </p>
+                    )}
                   </li>
                 ) : null}
                 {links.salles && session.room ? (
                   <li>
-                    <Link href={`/salles?salle=${session.room.id}`} className="inline-flex min-h-11 items-center gap-2 md:min-h-6">
+                    <Link href={`/salles/${session.room.id}`} className="inline-flex min-h-11 items-center gap-2 md:min-h-6">
                       <DoorOpen aria-hidden className="size-4" /> Salle {session.room.name}
                     </Link>
                   </li>
                 ) : null}
                 {links.previsionnel ? (
                   <li>
-                    <Link href={`/previsionnel?matiere=${session.courseId}`} className="inline-flex min-h-11 items-center gap-2 md:min-h-6">
+                    <Link href={`/previsionnel/matieres/${session.courseId}`} className="inline-flex min-h-11 items-center gap-2 md:min-h-6">
                       <FileText aria-hidden className="size-4" /> Fiche matière
                     </Link>
                   </li>

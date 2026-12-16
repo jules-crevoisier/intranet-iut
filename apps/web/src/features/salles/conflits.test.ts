@@ -7,7 +7,7 @@ import {
   trouverConflits,
   type Occupation,
 } from "./conflits";
-import { modeValidation, validerDemande } from "./regles";
+import { analyserReglesSalles, modeValidation, normaliserRegles, peutValiderSalle, REGLES_PAR_DEFAUT, validerDemande } from "./regles";
 import { ajouterJours, lundiDe, parisVersUtc, serieHebdomadaire } from "./temps";
 
 const h = (date: string, heure: string) => parisVersUtc(date, heure)!;
@@ -128,16 +128,68 @@ describe("validation d'une demande", () => {
   });
 });
 
-describe("mode de validation (SAL-CA-10)", () => {
-  const p = { role: "enseignant", typeSalle: "SALLE_TD", departementProprietaire: "mmi", departementsDemandeur: ["info"] };
-  it("manuelle pour un département non propriétaire", () => {
-    expect(modeValidation(p)).toBe("manuelle");
+describe("blocages de salle", () => {
+  const blocage: Occupation = { id: "b1", salleId: "B101", debut: h("2026-10-15", "08:00"), fin: h("2026-10-16", "18:00"), origine: "blocage", libelle: "Travaux : éclairage" };
+  it("un blocage empêche la réservation et la recherche de salles libres", () => {
+    expect(aConflitBloquant({ salleId: "B101", debut: h("2026-10-15", "14:00"), fin: h("2026-10-15", "16:00") }, [blocage])).toBe(true);
+    const salles = [{ id: "B101", capacite: 30 }, { id: "B102", capacite: 30 }];
+    expect(sallesLibres(salles, [blocage], h("2026-10-15", "14:00"), h("2026-10-15", "16:00")).map((s) => s.id)).toEqual(["B102"]);
   });
-  it("automatique pour le département propriétaire, sauf amphithéâtre", () => {
-    expect(modeValidation({ ...p, departementsDemandeur: ["mmi"] })).toBe("automatique");
-    expect(modeValidation({ ...p, departementsDemandeur: ["mmi"], typeSalle: "AMPHI" })).toBe("manuelle");
+});
+
+describe("règles de partage (SAL-CA-10)", () => {
+  const liens = [
+    { departmentId: "mmi", bookingMode: "AUTOMATIQUE", priority: 10 },
+    { departmentId: "info", bookingMode: "MANUELLE", priority: 5 },
+    { departmentId: "gea", bookingMode: "INTERDITE", priority: 0 },
+  ];
+  const p = { role: "enseignant", typeSalle: "SALLE_TD", liens, departementsDemandeur: ["info"] };
+  it("suit le mode de réservation du département du demandeur", () => {
+    expect(modeValidation(p)).toMatchObject({ mode: "manuelle", priorite: 5 });
+    expect(modeValidation({ ...p, departementsDemandeur: ["mmi"] })).toMatchObject({ mode: "automatique", priorite: 10 });
+    expect(modeValidation({ ...p, departementsDemandeur: ["gea"] }).mode).toBe("interdite");
   });
-  it("automatique pour le gestionnaire", () => {
-    expect(modeValidation({ ...p, role: "gestionnaire" })).toBe("automatique");
+  it("prend la règle la plus favorable quand le demandeur a plusieurs départements", () => {
+    expect(modeValidation({ ...p, departementsDemandeur: ["gea", "info"] }).mode).toBe("manuelle");
+  });
+  it("manuelle pour un département sans règle sur la salle, automatique sans règle du tout", () => {
+    expect(modeValidation({ ...p, departementsDemandeur: ["rt"] }).mode).toBe("manuelle");
+    expect(modeValidation({ ...p, liens: [] }).mode).toBe("automatique");
+  });
+  it("amphithéâtre : validation manuelle selon le paramètre", () => {
+    expect(modeValidation({ ...p, departementsDemandeur: ["mmi"], typeSalle: "AMPHI", amphiValidationManuelle: true }).mode).toBe("manuelle");
+    expect(modeValidation({ ...p, departementsDemandeur: ["mmi"], typeSalle: "AMPHI", amphiValidationManuelle: false }).mode).toBe("automatique");
+  });
+  it("gestionnaire, direction et administrateur valident toujours ; le chef de département valide sa salle", () => {
+    expect(modeValidation({ ...p, role: "gestionnaire", departementsDemandeur: ["gea"] }).mode).toBe("automatique");
+    expect(modeValidation({ ...p, role: "chef-departement", departementsDemandeur: ["info"] }).mode).toBe("automatique");
+    expect(modeValidation({ ...p, role: "chef-departement", departementsDemandeur: ["gea"] }).mode).toBe("interdite");
+  });
+  it("droits de validation par salle", () => {
+    expect(peutValiderSalle("gestionnaire", "x", [])).toBe(true);
+    expect(peutValiderSalle("responsable-edt", "mmi", ["mmi", "info"])).toBe(true);
+    expect(peutValiderSalle("chef-departement", "gea", ["mmi"])).toBe(false);
+    expect(peutValiderSalle("enseignant", "mmi", ["mmi"])).toBe(false);
+  });
+});
+
+describe("règles paramétrables", () => {
+  it("complète les paramètres absents par les valeurs par défaut", () => {
+    expect(normaliserRegles(undefined)).toEqual(REGLES_PAR_DEFAUT);
+    expect(normaliserRegles({ dureeMaxMinutes: 120, objetMin: "x" }).dureeMaxMinutes).toBe(120);
+    expect(normaliserRegles({ dureeMaxMinutes: 120, objetMin: "x" }).objetMin).toBe(REGLES_PAR_DEFAUT.objetMin);
+  });
+  it("applique la durée maximale et le préavis du paramètre", () => {
+    const maintenant = h("2026-10-01", "09:00");
+    const base = { date: "2026-10-01", debut: "09:30", fin: "11:30", objet: "Réunion de projet", effectif: 10 };
+    const r = { ...REGLES_PAR_DEFAUT, dureeMaxMinutes: 60, preavisMinutes: 120 };
+    const erreurs = validerDemande(base, { capacite: 30 }, maintenant, r).erreurs.join(" ");
+    expect(erreurs).toContain("1 h");
+    expect(erreurs).toContain("préavis");
+  });
+  it("analyse la saisie d'administration", () => {
+    const ok = analyserReglesSalles({ ouvertureMinutes: "08:00", fermetureMinutes: "19:00", dureeMaxMinutes: "240", preavisMinutes: "60", occurrencesMax: "10", objetMin: "5", objetMax: "200", amphiValidationManuelle: "on" });
+    expect(ok.valeur).toMatchObject({ ouvertureMinutes: 480, fermetureMinutes: 1140, amphiValidationManuelle: true });
+    expect(analyserReglesSalles({ ouvertureMinutes: "20:00", fermetureMinutes: "08:00", dureeMaxMinutes: "240", preavisMinutes: "0", occurrencesMax: "10", objetMin: "5", objetMax: "200" }).erreurs.join(" ")).toContain("fermeture");
   });
 });

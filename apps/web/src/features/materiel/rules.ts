@@ -21,7 +21,24 @@ export interface CategoryRule {
   windows: Window[];
   /** Nombre maximal d'éléments de cette famille dans un même emprunt. */
   maxItemsPerLoan: number;
+  /** Plafond d'éléments d'un même type (même désignation) dans un emprunt ; null = pas de plafond. */
+  maxItemsPerType: number | null;
+  /** Unité de réservation : demi-journées entières, créneau de retrait ou libre. */
+  bookingUnit: BookingUnit;
   requiresValidation: boolean;
+}
+
+export type BookingUnit = "DEMI_JOURNEE" | "CRENEAU" | "LIBRE";
+
+export const BOOKING_UNIT_LABELS: Record<BookingUnit, string> = {
+  DEMI_JOURNEE: "Par demi-journée",
+  CRENEAU: "Par créneau de retrait",
+  LIBRE: "Durée libre",
+};
+
+/** Type d'un exemplaire : sa désignation sans le numéro d'ordre (« Batterie de rechange n°3 » devient « Batterie de rechange »). */
+export function itemType(label: string): string {
+  return label.replace(/\s*n°\s*\d+\s*$/i, "").trim() || label;
 }
 
 /** Jour fermé au prêt (fermeture, vacances, jour férié), dates AAAA-MM-JJ incluses. */
@@ -47,6 +64,8 @@ export type ViolationCode =
   | "notice"
   | "duration"
   | "max_items"
+  | "max_per_type"
+  | "unit"
   | "overdue"
   | "conflict"
   | "unavailable";
@@ -123,9 +142,16 @@ function ceilToStep(date: Date): Date {
 }
 
 /** Retrait possible : dans un créneau de chaque famille et hors fermeture. */
-function slotAllowed(date: Date, rules: CategoryRule[], closures: Closure[], tz: string): boolean {
+function slotAllowed(date: Date, rules: CategoryRule[], closures: Closure[], tz: string, role: "start" | "end" = "start"): boolean {
   if (closureAt(date, closures, tz)) return false;
-  return rules.every((r) => isInWindows(date, r.windows, tz));
+  return rules.every((r) => isInWindows(date, r.windows, tz) && (r.bookingUnit !== "DEMI_JOURNEE" || onHalfDayBoundary(date, r.windows, role, tz)));
+}
+
+/** Réservation par demi-journée : le retrait tombe au début d'une demi-journée, le retour à sa fin. */
+export function onHalfDayBoundary(date: Date, windows: Window[], role: "start" | "end", tz: string = DEFAULT_TZ): boolean {
+  if (windows.length === 0) return true;
+  const p = zonedParts(date, tz);
+  return windows.some((w) => w.weekdays.includes(p.weekday) && p.minutes === (role === "start" ? w.start : w.end));
 }
 
 /** Premier instant de retrait qui respecte délai, créneaux et fermetures. */
@@ -153,6 +179,8 @@ export interface RequestInput {
   rules: CategoryRule[];
   /** Nombre d'éléments demandés par famille. */
   counts: Record<string, number>;
+  /** Nombre d'éléments demandés par famille puis par type (désignation sans numéro d'ordre). */
+  typeCounts?: Record<string, Record<string, number>>;
   closures: Closure[];
   tz?: string;
 }
@@ -218,6 +246,16 @@ export function validateRequest(input: RequestInput): Violation[] {
     }
   }
 
+  for (const r of rules) {
+    if (r.bookingUnit !== "DEMI_JOURNEE") continue;
+    if (!onHalfDayBoundary(start, r.windows, "start", tz)) {
+      out.push({ code: "unit", message: `« ${r.categoryName} » se réserve par demi-journée : le retrait a lieu au début d’une demi-journée.` });
+    }
+    if (!onHalfDayBoundary(end, r.windows, "end", tz)) {
+      out.push({ code: "unit", message: `« ${r.categoryName} » se réserve par demi-journée : le retour a lieu à la fin d’une demi-journée.` });
+    }
+  }
+
   const hours = (end.getTime() - start.getTime()) / HOUR;
   for (const r of rules) {
     if (hours > r.maxDurationHours + 1e-9) {
@@ -241,6 +279,21 @@ export function validateRequest(input: RequestInput): Violation[] {
     }
   }
 
+  for (const r of rules) {
+    if (r.maxItemsPerType === null) continue;
+    for (const [type, n] of Object.entries(input.typeCounts?.[r.categoryId] ?? {})) {
+      if (n > r.maxItemsPerType) {
+        out.push({
+          code: "max_per_type",
+          message:
+            r.maxItemsPerType === 1
+              ? `« ${r.categoryName} » : un seul « ${type} » par emprunt.`
+              : `« ${r.categoryName} » : ${r.maxItemsPerType} « ${type} » au plus par emprunt, vous en avez choisi ${n}.`,
+        });
+      }
+    }
+  }
+
   return dedupe(out);
 }
 
@@ -254,12 +307,17 @@ function dedupe(list: Violation[]): Violation[] {
 }
 
 /** Cohérence d'une règle saisie par un gestionnaire (spécification : durée max supérieure au créneau minimal). */
-export function checkRuleConsistency(rule: Pick<CategoryRule, "maxDurationHours" | "minNoticeHours" | "windows" | "maxItemsPerLoan">): string[] {
+export function checkRuleConsistency(
+  rule: Pick<CategoryRule, "maxDurationHours" | "minNoticeHours" | "windows" | "maxItemsPerLoan"> & { maxItemsPerType?: number | null },
+): string[] {
   const errors: string[] = [];
   if (rule.maxDurationHours < 1) errors.push("La durée maximale doit être d'au moins 1 h.");
   if (rule.maxDurationHours > 30 * 24) errors.push("La durée maximale ne peut pas dépasser 30 jours.");
   if (rule.minNoticeHours < 0 || rule.minNoticeHours > 14 * 24) errors.push("Le délai minimum doit être compris entre 0 et 14 jours.");
   if (rule.maxItemsPerLoan < 1) errors.push("Au moins un élément par emprunt doit être autorisé.");
+  if (rule.maxItemsPerType != null && (rule.maxItemsPerType < 1 || rule.maxItemsPerType > rule.maxItemsPerLoan)) {
+    errors.push("Le plafond par type doit être compris entre 1 et le nombre d'éléments par emprunt.");
+  }
   if (rule.windows.length === 0) errors.push("Aucun créneau de retrait n'est défini.");
   return errors;
 }
@@ -293,7 +351,7 @@ export function suggestSlots(input: SlotSuggestionInput): Interval[] {
     const ok =
       !sameAsAsked &&
       slotAllowed(wanted.start, input.rules, input.closures, tz) &&
-      slotAllowed(wanted.end, input.rules, input.closures, tz) &&
+      slotAllowed(wanted.end, input.rules, input.closures, tz, "end") &&
       input.busyByItem.every((busy) => isFree(busy, wanted));
     if (ok) {
       const last = found[found.length - 1];
@@ -309,14 +367,26 @@ export function suggestSlots(input: SlotSuggestionInput): Interval[] {
 }
 
 /** Créneaux de retrait d'une journée (pas de 30 min) pour un ensemble de règles, utilisés par les listes d'heures. */
-export function dayTimeOptions(dateKey: string, rules: CategoryRule[], closures: Closure[], tz: string = DEFAULT_TZ): number[] {
+export function dayTimeOptions(
+  dateKey: string,
+  rules: CategoryRule[],
+  closures: Closure[],
+  tz: string = DEFAULT_TZ,
+  role: "start" | "end" = "start",
+): number[] {
   const midday = dateKeyToUtc(dateKey, 12 * 60, tz);
   if (closureAt(midday, closures, tz)) return [];
   const weekday = zonedParts(midday, tz).weekday;
-  const windowsSets = rules.map((r) => r.windows);
   const out: number[] = [];
   for (let m = 0; m < 1440; m += STEP_MINUTES) {
-    const ok = windowsSets.every((ws) => ws.length === 0 || ws.some((w) => w.weekdays.includes(weekday) && m >= w.start && m <= w.end));
+    const ok = rules.every(
+      (r) =>
+        r.windows.length === 0 ||
+        r.windows.some(
+          (w) =>
+            w.weekdays.includes(weekday) && m >= w.start && m <= w.end && (r.bookingUnit !== "DEMI_JOURNEE" || m === (role === "start" ? w.start : w.end)),
+        ),
+    );
     if (ok) out.push(m);
   }
   return out;
@@ -355,16 +425,20 @@ export function suggestAroundSession(opts: {
   let end = ceilToStep(new Date(opts.sessionEnd.getTime() + 30 * 60_000));
   const limit = end.getTime() + 5 * 24 * HOUR;
   while (end.getTime() <= limit) {
-    if (slotAllowed(end, opts.rules, opts.closures, tz)) return { start, end };
+    if (slotAllowed(end, opts.rules, opts.closures, tz, "end")) return { start, end };
     end = new Date(end.getTime() + STEP_MINUTES * 60_000);
   }
   return null;
 }
 
 /** Résumé lisible d'une règle de prêt (tout vient de la base). */
-export function ruleSummary(rule: Pick<CategoryRule, "maxDurationHours" | "minNoticeHours" | "maxItemsPerLoan">): string {
+export function ruleSummary(
+  rule: Pick<CategoryRule, "maxDurationHours" | "minNoticeHours" | "maxItemsPerLoan"> & Partial<Pick<CategoryRule, "maxItemsPerType" | "bookingUnit">>,
+): string {
   const items = rule.maxItemsPerLoan === 1 ? "1 élément au plus par emprunt" : `${rule.maxItemsPerLoan} éléments au plus par emprunt`;
-  return `Durée maximale : ${formatDuration(rule.maxDurationHours)} · Demande ${formatNotice(rule.minNoticeHours)} à l’avance · ${items}`;
+  const perType = rule.maxItemsPerType ? ` · ${rule.maxItemsPerType} au plus d’un même type` : "";
+  const unit = rule.bookingUnit ? ` · ${BOOKING_UNIT_LABELS[rule.bookingUnit]}` : "";
+  return `Durée maximale : ${formatDuration(rule.maxDurationHours)} · Demande ${formatNotice(rule.minNoticeHours)} à l’avance · ${items}${perType}${unit}`;
 }
 
 /** Résumé des créneaux de retrait : « du lundi au vendredi, de 9 h à 17 h ». */

@@ -47,3 +47,10 @@
 
 ## Schéma consolidé (vague 3) : correspondances
 Voir le commit « Schéma consolidé ». Matériel : LoanStatus.ANNULE + cancelledAt/cancelReason, Loan.projectKind, CourseEquipmentNeed, EquipmentCategory.pickupRoomId/pickupLocation (copiés sur Loan), LoanRule.bookingUnit/maxItemsPerType. Prévisionnel : Course.status (BROUILLON, A_VALIDER, VALIDEE, VERROUILLEE) + submittedAt/validatedAt/lockedAt…, TeacherConstraint (TRANSMISE, PARTIELLE, scope, retained*, transmitted*), ConstraintWindow, ServiceReduction, CourseStaff.coTeaching. EDT : IcsFeed (epoch, revokedAt). Cours : CourseSpace.status/sourceSpaceId/archivedAt, CoursePage.publishAt, CoursePageAudience, Session.coursePageId, PageVisibility DEPARTEMENTS/GROUPES. Scolarité : Justification (reasonCode, category, document*, complementRequest), Absence.kind/lateMinutes/justificationId, SessionAttendance, MakeUpRequest, JuryLock, JuryDecision.code, Accommodation, GradeStatus.ABSENT_JUSTIFIE, OrganizationSetting.version + SettingRevision. Salles : RoomBooking.attendance/refusalReason/decidedById/seriesId, RoomDepartment.bookingMode/priority, RoomBlock, Site/SiteTravel. Administration : IntegrationConnector.
+
+## Vague 4 : restes
+- EDT : moveValidationThreshold (réglage rules) à exposer dans l'administration ; seed des demandes de déplacement ; contraintes de portée restreinte non traduites pour le solveur ; brouillon v1 du seed jugé non conforme (3 violations) par le vérificateur ; replanification, simulation, rattrapages non faits.
+- Matériel : type d'exemplaire déduit de la désignation sans « n°k » (à confirmer).
+- Salles/admin : ajouter gestionnaire aux rôles d'administration (blocages de salle) ; module notifications nécessaire (décisions de réservation, séances impactées par un blocage) ; salle d'un autre département sans règle = validation manuelle (à confirmer).
+- Prévisionnel : secrétariat et vacataires absents du registre pour ce module ; lien Evaluation ↔ ProgressionItem ; déclaration « sans contrainte ».
+- Scolarité : recours du chef de département sur un justificatif ; notification de publication programmée (tâche planifiée).

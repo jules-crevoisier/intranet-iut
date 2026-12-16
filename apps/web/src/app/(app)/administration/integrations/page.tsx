@@ -5,5 +5,5 @@ import { ContenuIntegrations } from "@/features/administration/sections/integrat
 export const metadata: Metadata = { title: "Intégrations" };
 
 export default function Page() {
-  return <PageAdmin section="integrations" titre="Intégrations" description="Connecteurs prévus et champs de configuration : aucun n’est encore configuré." contenu={ContenuIntegrations} />;
+  return <PageAdmin section="integrations" titre="Intégrations" description="Configuration des connecteurs (SSO, scolarité, emploi du temps…). Aucun secret en clair : seulement une référence de secret." contenu={ContenuIntegrations} />;
 }

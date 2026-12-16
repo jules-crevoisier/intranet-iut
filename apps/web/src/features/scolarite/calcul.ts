@@ -4,7 +4,7 @@
  */
 import type { ReglesScolarite } from "./regles";
 
-export type StatutNote = "NOTE" | "ABSENT" | "DISPENSE" | "DEFAILLANT";
+export type StatutNote = "NOTE" | "ABSENT" | "ABSENT_JUSTIFIE" | "DISPENSE" | "DEFAILLANT";
 export interface Note {
   statut: StatutNote;
   valeur: number | null;
@@ -46,6 +46,9 @@ function noteSur20(e: EvaluationCalcul, absenceEvaluation: "zero" | "ignorer"): 
       return absenceEvaluation === "zero"
         ? { valeur: 0, manquante: false, defaillant: false }
         : { valeur: null, manquante: true, defaillant: false };
+    case "ABSENT_JUSTIFIE":
+      // Absence justifiée : la note n'entre pas dans la moyenne, qui reste provisoire jusqu'au rattrapage.
+      return { valeur: null, manquante: true, defaillant: false };
     case "DISPENSE":
       return { valeur: null, manquante: false, defaillant: false };
     case "DEFAILLANT":

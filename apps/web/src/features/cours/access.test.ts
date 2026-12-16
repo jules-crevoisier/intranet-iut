@@ -1,23 +1,58 @@
 import { describe, expect, it } from "vitest";
-import { canManage, canReadPage, canReadSpace, versionStatus, type CourseRef, type Viewer } from "./access";
+import { canManage, canReadPage, canReadSpace, isLive, publicationLabel, type CourseRef, type Viewer } from "./access";
 import { resolveSessionPage } from "./seance";
 import { makeSnippet } from "./search";
 import { validateTitle } from "./validation";
 
-const course: CourseRef = { id: "c1", code: "R1.01", academicYearId: "y2026", programId: "p1" };
-const oldCourse: CourseRef = { id: "c0", code: "R1.01", academicYearId: "y2025", programId: "p1" };
+const course: CourseRef = { id: "c1", code: "R1.01", departmentId: "d1", academicYearId: "y2026", programId: "p1" };
+const oldCourse: CourseRef = { id: "c0", code: "R1.01", departmentId: "d1", academicYearId: "y2025", programId: "p1" };
 
-const student: Viewer = { userId: "s", dbRole: "ETUDIANT", staffCourseIds: [], staffCodes: [], enrollments: [{ academicYearId: "y2026", programId: "p1" }] };
-const otherStudent: Viewer = { ...student, enrollments: [{ academicYearId: "y2026", programId: "p2" }] };
-const teacher: Viewer = { userId: "t", dbRole: "ENSEIGNANT", staffCourseIds: ["c1"], staffCodes: ["R1.01"], enrollments: [] };
-const outsider: Viewer = { userId: "t2", dbRole: "ENSEIGNANT", staffCourseIds: [], staffCodes: [], enrollments: [] };
+const student: Viewer = { userId: "s", dbRole: "ETUDIANT", scopeId: "d1", staffCourseIds: [], staffCodes: [], enrollments: [{ academicYearId: "y2026", programId: "p1" }], departmentIds: ["d1"], groupIds: ["g1"] };
+const otherStudent: Viewer = { ...student, enrollments: [{ academicYearId: "y2026", programId: "p2" }], departmentIds: ["d2"], groupIds: ["g9"] };
+const teacher: Viewer = { userId: "t", dbRole: "ENSEIGNANT", scopeId: "d1", staffCourseIds: ["c1"], staffCodes: ["R1.01"], enrollments: [], departmentIds: ["d1"], groupIds: [] };
+const outsider: Viewer = { ...teacher, userId: "t2", staffCourseIds: [], staffCodes: [] };
+const chef: Viewer = { ...teacher, userId: "c", dbRole: "CHEF_DEPARTEMENT", staffCourseIds: [], staffCodes: [] };
+const chefAutre: Viewer = { ...chef, scopeId: "d2", departmentIds: ["d2"] };
+const secretariat: Viewer = { ...chef, userId: "sec", dbRole: "SECRETARIAT" };
 
 describe("accès aux cours", () => {
-  it("déduit le statut de version de l'année", () => {
-    const now = new Date("2026-09-01");
-    expect(versionStatus(new Date("2026-09-01"), now)).toBe("ACTIVE");
-    expect(versionStatus(new Date("2025-09-01"), now)).toBe("ARCHIVEE");
-    expect(versionStatus(new Date("2027-09-01"), now)).toBe("A_VENIR");
+  it("une publication programmée reste invisible des lecteurs jusqu'à sa date, pas de l'équipe", () => {
+    const now = new Date("2026-10-01T10:00:00Z");
+    const later = new Date("2026-10-15T08:00:00Z");
+    const page = { published: true, visibility: "INSCRITS" as const, publishAt: later };
+    expect(isLive(page, now)).toBe(false);
+    expect(isLive(page, new Date("2026-10-16T00:00:00Z"))).toBe(true);
+    expect(canReadPage(student, course, "ACTIVE", page, now)).toBe(false);
+    expect(canReadPage(student, course, "ACTIVE", page, new Date("2026-10-16T00:00:00Z"))).toBe(true);
+    expect(canReadPage(teacher, course, "ACTIVE", page, now)).toBe(true);
+    expect(publicationLabel(page, now)).toBe("programmee");
+    expect(publicationLabel({ published: false, publishAt: null }, now)).toBe("brouillon");
+  });
+
+  it("le public « départements » et « groupes » restreint la lecture", () => {
+    const dep = { published: true, visibility: "DEPARTEMENTS" as const, audienceDepartmentIds: ["d1"] };
+    expect(canReadPage(student, course, "ACTIVE", dep)).toBe(true);
+    expect(canReadPage(otherStudent, course, "ACTIVE", dep)).toBe(false);
+    const grp = { published: true, visibility: "GROUPES" as const, audienceGroupIds: ["g1"] };
+    expect(canReadPage(student, course, "ACTIVE", grp)).toBe(true);
+    expect(canReadPage(otherStudent, course, "ACTIVE", grp)).toBe(false);
+    expect(canReadPage(student, course, "ACTIVE", { published: true, visibility: "GROUPES" })).toBe(false);
+  });
+
+  it("chef de département : lit les brouillons et édite dans son département seulement", () => {
+    const draft = { published: false, visibility: "INSCRITS" as const };
+    expect(canReadPage(chef, course, "ACTIVE", draft)).toBe(true);
+    expect(canManage(chef, course, "ACTIVE")).toBe(true);
+    expect(canManage(chef, course, "ARCHIVEE")).toBe(false);
+    expect(canManage(chefAutre, course, "ACTIVE")).toBe(false);
+    expect(canReadPage(chefAutre, course, "ACTIVE", draft)).toBe(false);
+    expect(canReadSpace(chef, course, "A_VENIR")).toBe(true);
+  });
+
+  it("le secrétariat lit le publié ouvert à tous, sans éditer", () => {
+    expect(canReadPage(secretariat, course, "ACTIVE", { published: true, visibility: "ORGANISATION" })).toBe(true);
+    expect(canReadPage(secretariat, course, "ACTIVE", { published: false, visibility: "ORGANISATION" })).toBe(false);
+    expect(canManage(secretariat, course, "ACTIVE")).toBe(false);
   });
 
   it("l'étudiant ne lit que le publié de sa promotion, jamais un brouillon ni le contenu de l'équipe", () => {

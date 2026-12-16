@@ -6,7 +6,7 @@ import { Chargement } from "@/features/administration/commun/Chargement";
 import { Tableau } from "@/features/administration/commun/Tableau";
 import { Filtres } from "@/features/salles/Filtres";
 import { SallesNav } from "@/features/salles/SallesNav";
-import { chargerSalles } from "@/features/salles/data";
+import { chargerSalles, chargerSites } from "@/features/salles/data";
 import { libelleEquipement, libellesType } from "@/features/salles/libelles";
 import { assertModuleEnabled } from "@/modules/guard";
 import { getModule } from "@/modules/registry";
@@ -39,25 +39,28 @@ const un = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 async function Parc({ searchParams }: { searchParams: Params }) {
   const [ctx, p] = await Promise.all([getContext(), searchParams]);
   if (!getModule("salles").roles.includes(ctx.role)) return <AccesRefuse />;
-  const toutes = await chargerSalles(ctx);
+  const [toutes, { sites }] = await Promise.all([chargerSalles(ctx), chargerSites(ctx)]);
   const q = (un(p.q) ?? "").trim().toLowerCase();
   const type = un(p.type);
   const cap = Number(un(p.capacite)) || 0;
   const eq = un(p.equipement);
   const pmr = un(p.pmr) === "1";
+  const site = un(p.site);
   const salles = toutes.filter(
     (s) =>
       (!q || `${s.code} ${s.nom}`.toLowerCase().includes(q)) &&
       (!type || type === "tous" || s.type === type) &&
       s.capacite >= cap &&
       (!eq || eq === "tous" || s.equipements.includes(eq)) &&
-      (!pmr || s.pmr),
+      (!pmr || s.pmr) &&
+      (!site || site === "tous" || s.site?.id === site),
   );
   return (
     <>
       <Filtres
         action="/salles"
-        valeurs={{ q, type, capacite: un(p.capacite), equipement: eq, pmr }}
+        valeurs={{ q, type, capacite: un(p.capacite), equipement: eq, pmr, site }}
+        sites={sites.map((x) => ({ id: x.id, label: x.nom }))}
         equipements={toutes.flatMap((s) => s.equipements)}
       />
       <p role="status" className="text-fg-muted">
@@ -75,6 +78,7 @@ async function Parc({ searchParams }: { searchParams: Params }) {
         }
         colonnes={[
           { id: "salle", titre: "Salle", entete: true, cellule: (s) => <Link href={`/salles/${s.id}`}>{s.code} – {s.nom}</Link> },
+          { id: "site", titre: "Site", cellule: (s) => (s.site ? `${s.site.nom}${s.batiment ? `, bâtiment ${s.batiment}` : ""}` : (s.batiment ? `Bâtiment ${s.batiment}` : "Non renseigné")) },
           { id: "type", titre: "Type", cellule: (s) => libellesType[s.type] ?? s.type },
           { id: "cap", titre: "Places", alignDroite: true, cellule: (s) => s.capacite },
           { id: "eq", titre: "Équipements", cellule: (s) => (s.equipements.length ? s.equipements.map(libelleEquipement).join(", ") : "Aucun") },

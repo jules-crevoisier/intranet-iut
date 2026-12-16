@@ -6,10 +6,10 @@ import { Chargement } from "@/features/administration/commun/Chargement";
 import { Tableau } from "@/features/administration/commun/Tableau";
 import { BoutonsReservation } from "@/features/salles/BoutonsReservation";
 import { SallesNav } from "@/features/salles/SallesNav";
-import { annulerReservation, refuserReservation, validerReservation } from "@/features/salles/actions";
+import { annulerReservation, annulerSerie, refuserReservation, validerReservation, validerSerie } from "@/features/salles/actions";
 import { chargerReservations, type ReservationVue } from "@/features/salles/data";
 import { libellesStatutReservation, tonsStatutReservation } from "@/features/salles/libelles";
-import { peutValider } from "@/features/salles/regles";
+import { estRoleDepartement, peutValider } from "@/features/salles/regles";
 import { formaterJour, formaterPlage } from "@/features/salles/temps";
 import { assertModuleEnabled } from "@/modules/guard";
 import { getModule } from "@/modules/registry";
@@ -51,15 +51,22 @@ async function Reservations() {
   const attente = miennes.filter((r) => r.statut === "DEMANDEE");
   const passees = miennes.filter((r) => !aVenir.includes(r) && !attente.includes(r));
 
-  const colonnes = (actions: boolean) => [
+  const colonnes = (actions: boolean, motif = false) => [
     { id: "date", titre: "Date et heure", entete: true, cellule: (r: ReservationVue) => `${formaterJour(r.debut)}, ${formaterPlage(r.debut, r.fin)}` },
     { id: "salle", titre: "Salle", cellule: (r: ReservationVue) => r.salle },
     { id: "objet", titre: "Objet", cellule: (r: ReservationVue) => r.objet },
+    { id: "eff", titre: "Effectif", alignDroite: true, cellule: (r: ReservationVue) => r.effectif ?? "Non précisé" },
+    { id: "serie", titre: "Série", cellule: (r: ReservationVue) => (r.serieId ? `Hebdomadaire, ${r.serieRestantes} à venir` : "Ponctuelle") },
     {
       id: "statut",
       titre: "Statut",
       cellule: (r: ReservationVue) => <StatusBadge tone={tonsStatutReservation[r.statut] ?? "neutral"}>{libellesStatutReservation[r.statut] ?? r.statut}</StatusBadge>,
     },
+    ...(motif
+      ? [
+          { id: "motif", titre: "Motif", cellule: (r: ReservationVue) => (r.motif ? `${r.motif}${r.decideur ? ` (${r.decideur})` : ""}` : "Aucun") },
+        ]
+      : []),
     ...(actions
       ? [
           {
@@ -67,7 +74,12 @@ async function Reservations() {
             titre: "Actions",
             cellule: (r: ReservationVue) =>
               (r.statut === "DEMANDEE" || r.statut === "CONFIRMEE") && r.fin > maintenant ? (
-                <BoutonsReservation salle={r.salle} objet={r.objet} annuler={annulerReservation.bind(null, r.id)} />
+                <BoutonsReservation
+                  salle={r.salle}
+                  objet={r.objet}
+                  annuler={annulerReservation.bind(null, r.id)}
+                  annulerSerie={r.serieId && r.serieRestantes > 1 ? annulerSerie.bind(null, r.serieId) : undefined}
+                />
               ) : null,
           },
         ]
@@ -91,6 +103,10 @@ async function Reservations() {
           <h2 id="validation" className="text-lg font-semibold">
             File de validation ({aValider.length})
           </h2>
+          <p className="max-w-3xl text-fg-muted">
+            Triée par priorité du département du demandeur sur la salle, puis par date.
+            {estRoleDepartement(ctx.role) ? " Vous ne voyez que les salles de votre département." : ""}
+          </p>
           <Tableau
             legende="Demandes de réservation à traiter"
             lignes={aValider}
@@ -99,12 +115,25 @@ async function Reservations() {
               { id: "date", titre: "Date et heure", entete: true, cellule: (r) => `${formaterJour(r.debut)}, ${formaterPlage(r.debut, r.fin)}` },
               { id: "salle", titre: "Salle", cellule: (r) => r.salle },
               { id: "objet", titre: "Objet", cellule: (r) => r.objet },
+              { id: "eff", titre: "Effectif", alignDroite: true, cellule: (r) => r.effectif ?? "Non précisé" },
               { id: "dem", titre: "Demandeur", cellule: (r) => r.demandeur },
+              { id: "prio", titre: "Priorité du demandeur", alignDroite: true, cellule: (r) => r.priorite },
+              {
+                id: "conflit",
+                titre: "Conflit",
+                cellule: (r) => (r.conflit ? <StatusBadge tone="danger">{`Conflit : ${r.conflit}`}</StatusBadge> : "Aucun conflit"),
+              },
               {
                 id: "actions",
                 titre: "Décision",
                 cellule: (r) => (
-                  <BoutonsReservation salle={r.salle} objet={r.objet} valider={validerReservation.bind(null, r.id)} refuser={refuserReservation.bind(null, r.id)} />
+                  <BoutonsReservation
+                    salle={r.salle}
+                    objet={r.objet}
+                    valider={validerReservation.bind(null, r.id)}
+                    validerSerie={r.serieId && r.serieRestantes > 1 ? validerSerie.bind(null, r.serieId) : undefined}
+                    refuser={refuserReservation.bind(null, r.id)}
+                  />
                 ),
               },
             ]}
@@ -129,7 +158,7 @@ async function Reservations() {
             <Tableau legende="Réservations en attente" lignes={attente} colonnes={colonnes(true)} vide={vide} />
           </TabPanel>
           <TabPanel id="passees">
-            <Tableau legende="Réservations passées, refusées ou annulées" lignes={passees} colonnes={colonnes(false)} vide={vide} />
+            <Tableau legende="Réservations passées, refusées ou annulées" lignes={passees} colonnes={colonnes(false, true)} vide={vide} />
           </TabPanel>
         </Tabs>
       </section>

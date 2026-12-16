@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useActionState, useState, useTransition } from "react";
-import { Button, ConfirmDialog, Dialog, Select, TextArea } from "@/ui";
+import { Button, ConfirmDialog, DatePicker, Dialog, Select, TextArea } from "@/ui";
 import {
   enregistrerDecisionJury,
   publierJury,
@@ -69,16 +69,51 @@ export function JuryActions({
         onOpenChange={setVerrou}
         onConfirm={() => lance(() => verrouillerJury(periodId, programId))}
       />
-      <ConfirmDialog
-        title="Publier les résultats ?"
-        description="Chaque étudiant ayant une décision est prévenu et la voit dans Mon semestre."
-        confirmLabel="Publier"
-        destructive={false}
-        isOpen={pub}
-        onOpenChange={setPub}
-        onConfirm={() => lance(() => publierJury(periodId, programId))}
-      />
+      {pub ? <PublicationJury periodId={periodId} programId={programId} isOpen onOpenChange={setPub} /> : null}
     </div>
+  );
+}
+
+function PublicationJury({ periodId, programId, isOpen, onOpenChange }: { periodId: string; programId: string; isOpen: boolean; onOpenChange: (o: boolean) => void }) {
+  const router = useRouter();
+  const [etat, action, enCours] = useActionState(publierJury, null as ResultatAction | null);
+  const e = etat?.erreurs ?? {};
+  return (
+    <Dialog
+      title="Publier les résultats"
+      description="Les étudiants ayant une décision la voient dans Mon semestre. Laissez la date vide pour publier tout de suite (ils sont alors prévenus), ou programmez la publication."
+      isOpen={isOpen}
+      onOpenChange={(o) => {
+        onOpenChange(o);
+        if (!o && etat?.ok) router.refresh();
+      }}
+    >
+      {({ close }) =>
+        etat?.ok ? (
+          <div className="flex flex-col gap-4">
+            <FormMessage etat={etat} />
+            <div className="flex justify-end">
+              <Button onPress={close}>Fermer</Button>
+            </div>
+          </div>
+        ) : (
+          <form action={action} className="flex flex-col gap-4">
+            <input type="hidden" name="periodId" value={periodId} />
+            <input type="hidden" name="programId" value={programId} />
+            <DatePicker name="quand" label="Publication programmée (facultatif)" granularity="minute" hourCycle={24} description="Heure de Paris." isInvalid={!!e.quand} errorMessage={e.quand} />
+            <FormMessage etat={etat} />
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button variant="secondary" onPress={close}>
+                Annuler
+              </Button>
+              <Button type="submit" isDisabled={enCours}>
+                Publier
+              </Button>
+            </div>
+          </form>
+        )
+      }
+    </Dialog>
   );
 }
 

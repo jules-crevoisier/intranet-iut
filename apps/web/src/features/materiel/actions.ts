@@ -2,12 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { getContext, inTenant } from "@/server/context";
-import { isManager, isStudent, isTeacher, NOT_ALLOWED } from "./access";
+import { canDeclareNeed, isFormationLead, isManager, isStudent, NOT_ALLOWED, sessionScope } from "./access";
 import { loadBlockedItemIds, loadBusy, loadCatalog, loadClosures, TZ } from "./data";
-import { feasibility, needKey, parseNeedId } from "./needs";
-import { encodeProject, validateProject, type ProjectKind } from "./project";
-import { isFree, suggestSlots, validateRequest, type CategoryRule } from "./rules";
-import { CANCEL_NOTE, isOperable, itemName } from "./states";
+import { feasibility, needLink } from "./needs";
+import { validateProject, type ProjectKind } from "./project";
+import { isFree, itemType, suggestSlots, validateRequest, type CategoryRule } from "./rules";
+import { isOperable, itemName } from "./states";
 import { addDaysKey, formatDateTime, zonedParts } from "./tz";
 import { asDate, asIdList, asString, audit, fail, managerIds, notifyUsers, type ActionResult } from "./write-support";
 
@@ -28,7 +28,7 @@ function refresh() {
 /** Crée une demande d'emprunt (ou un emprunt validé automatiquement si la règle ne demande pas de validation). */
 export async function createLoanAction(input: unknown): Promise<ActionResult<{ loanId: string; status: string }>> {
   const ctx = await getContext();
-  if (isTeacher(ctx)) {
+  if (!isStudent(ctx) && (canDeclareNeed(ctx) || ctx.role === "chef-departement")) {
     return fail("Les enseignants n’empruntent pas : déclarez un besoin de cours, ce sont les étudiants qui empruntent.", "forbidden");
   }
   if (!isStudent(ctx)) return fail(NOT_ALLOWED, "forbidden");
@@ -53,7 +53,7 @@ export async function createLoanAction(input: unknown): Promise<ActionResult<{ l
     if (late) return fail("Vous avez un emprunt en retard : rapportez-le avant d’en demander un nouveau.", "overdue", { loanId: late.id });
 
     const catalog = await loadCatalog(tx, ctx);
-    const items = catalog.flatMap((c) => c.items.map((i) => ({ ...i, rule: c.rule, categoryName: c.name })));
+    const items = catalog.flatMap((c) => c.items.map((i) => ({ ...i, rule: c.rule, categoryName: c.name, place: c.place })));
     const chosen = itemIds.map((id) => items.find((i) => i.id === id));
     if (chosen.some((c) => !c)) return fail("Un des éléments choisis n’existe plus ou n’est pas ouvert à votre département.", "invalid");
     const picked = chosen as NonNullable<(typeof chosen)[number]>[];
@@ -62,10 +62,22 @@ export async function createLoanAction(input: unknown): Promise<ActionResult<{ l
 
     const rules = [...new Map(picked.map((i) => [i.rule!.categoryId, i.rule as CategoryRule])).values()];
     const counts: Record<string, number> = {};
-    for (const i of picked) counts[i.categoryId] = (counts[i.categoryId] ?? 0) + 1;
+    const typeCounts: Record<string, Record<string, number>> = {};
+    for (const i of picked) {
+      counts[i.categoryId] = (counts[i.categoryId] ?? 0) + 1;
+      const perCat = (typeCounts[i.categoryId] ??= {});
+      const t = itemType(i.label);
+      perCat[t] = (perCat[t] ?? 0) + 1;
+    }
+    // Un emprunt a un seul lieu de retrait (copié sur le prêt).
+    const places = [...new Map(picked.map((i) => [i.place.label, i.place])).values()];
+    if (places.length > 1) {
+      return fail(`Ces familles se retirent à des endroits différents (${places.map((p) => p.label).join(" ; ")}) : faites un emprunt par lieu.`, "rules");
+    }
+    const place = places[0]!;
 
     const closures = await loadClosures(tx, ctx, addDaysKey(zonedParts(now, TZ).dateKey, -1), addDaysKey(zonedParts(end, TZ).dateKey, 1));
-    const violations = validateRequest({ start, end, now, rules, counts, closures, tz: TZ });
+    const violations = validateRequest({ start, end, now, rules, counts, typeCounts, closures, tz: TZ });
     if (violations.length > 0) return fail(violations[0]!.message, "rules", { messages: violations.map((v) => v.message) });
 
     // Verrou sur les exemplaires : le premier enregistré l'emporte.
@@ -83,16 +95,25 @@ export async function createLoanAction(input: unknown): Promise<ActionResult<{ l
     }
 
     let sessionId: string | null = null;
+    let linkedNeedId: string | null = null;
     if (needId) {
-      const ids = parseNeedId(needId);
-      const setting = ids
-        ? await tx.organizationSetting.findFirst({ where: { organizationId: ctx.organizationId, key: needKey(ids.sessionId, ids.categoryId) }, select: { value: true } })
-        : null;
-      if (ids && setting) {
-        const deadline = asDate((setting.value as { deadline?: unknown } | null)?.deadline);
-        if (deadline && deadline < now) return fail(`La date limite d’emprunt pour cette séance était le ${formatDateTime(deadline, TZ)}.`, "rules");
-        sessionId = ids.sessionId;
-      }
+      const myGroups = await tx.enrollmentGroup.findMany({
+        where: { organizationId: ctx.organizationId, enrollment: { studentId: ctx.userId, status: "INSCRIT" } },
+        select: { groupId: true },
+      });
+      const need = await tx.courseEquipmentNeed.findFirst({
+        where: {
+          id: needId,
+          organizationId: ctx.organizationId,
+          session: { status: { not: "ANNULEE" }, groups: { some: { groupId: { in: myGroups.map((g) => g.groupId) } } } },
+        },
+        select: { id: true, sessionId: true, categoryId: true, deadline: true },
+      });
+      if (!need) return fail("Ce besoin de cours est introuvable ou ne concerne pas vos groupes.", "notfound");
+      if (need.deadline < now) return fail(`La date limite d’emprunt pour cette séance était le ${formatDateTime(need.deadline, TZ)}.`, "rules");
+      if (!picked.some((i) => i.categoryId === need.categoryId)) return fail("Choisissez au moins un exemplaire de la famille demandée pour la séance.", "invalid");
+      sessionId = need.sessionId;
+      linkedNeedId = need.id;
     }
 
     const needsValidation = rules.some((r) => r.requiresValidation);
@@ -104,8 +125,12 @@ export async function createLoanAction(input: unknown): Promise<ActionResult<{ l
         status,
         plannedStart: start,
         plannedEnd: end,
-        projectReason: encodeProject(projectKind as ProjectKind, motif),
+        projectKind: projectKind as ProjectKind,
+        projectReason: motif,
+        pickupRoomId: place.roomId,
+        pickupLocation: place.location,
         sessionId,
+        needId: linkedNeedId,
         decisionNote: needsValidation ? null : "Validation automatique (la règle de prêt ne demande pas de validation).",
         items: { create: picked.map((i) => ({ organizationId: ctx.organizationId, itemId: i.id })) },
       },
@@ -134,10 +159,15 @@ export async function cancelLoanAction(loanId: unknown): Promise<ActionResult> {
     const loan = await tx.loan.findFirst({ where: { id, organizationId: ctx.organizationId }, select: { id: true, borrowerId: true, status: true } });
     if (!loan) return fail("Cet emprunt est introuvable.", "notfound");
     if (loan.borrowerId !== ctx.userId && !isManager(ctx)) return fail(NOT_ALLOWED, "forbidden");
+    const byBorrower = loan.borrowerId === ctx.userId;
     if (loan.status !== "DEMANDE" && loan.status !== "VALIDE") return fail("Seul un emprunt non retiré peut être annulé.", "invalid");
     const done = await tx.loan.updateMany({
       where: { id, organizationId: ctx.organizationId, status: { in: ["DEMANDE", "VALIDE"] } },
-      data: { status: "REFUSE", decisionNote: `${CANCEL_NOTE}.` },
+      data: {
+        status: "ANNULE",
+        cancelledAt: new Date(),
+        cancelReason: byBorrower ? "Annulé par l’emprunteur." : "Annulé par le gestionnaire.",
+      },
     });
     if (done.count === 0) return fail("L’emprunt a changé d’état entre-temps : actualisez la page.", "invalid");
     await audit(tx, ctx, "loan.cancel", "Loan", id, { previous: loan.status });
@@ -343,7 +373,7 @@ export async function reportIncidentAction(input: unknown): Promise<ActionResult
           ? await tx.loanItem.findFirst({ where: { organizationId: ctx.organizationId, loanId, itemId, loan: { borrowerId: ctx.userId } }, select: { id: true } })
           : null;
         if (!own) return fail("Vous pouvez signaler un problème uniquement sur le matériel de vos emprunts.", "forbidden");
-      } else if (!isTeacher(ctx)) return fail(NOT_ALLOWED, "forbidden");
+      } else if (!canDeclareNeed(ctx)) return fail(NOT_ALLOWED, "forbidden");
     }
     const incident = await tx.equipmentIncident.create({
       data: { organizationId: ctx.organizationId, itemId, loanId, reportedById: ctx.userId, kind, description },
@@ -478,9 +508,11 @@ export async function saveItemAction(input: unknown): Promise<ActionResult> {
 
 /* ------------------------------ Enseignant : besoins de cours ------------------------------ */
 
-export async function declareNeedAction(input: unknown): Promise<ActionResult<{ warning: string | null; required: number; available: number }>> {
+type DeclareResult = ActionResult<{ needId: string; warning: string | null; required: number; available: number }>;
+
+export async function declareNeedAction(input: unknown): Promise<DeclareResult> {
   const ctx = await getContext();
-  if (!isTeacher(ctx) && !isManager(ctx)) return fail("Seuls les enseignants déclarent un besoin de cours.", "forbidden");
+  if (!canDeclareNeed(ctx)) return fail("Seuls les enseignants et les responsables de formation déclarent un besoin de cours.", "forbidden");
   const raw = (input ?? {}) as Record<string, unknown>;
   const sessionId = asString(raw.sessionId, 64);
   const categoryId = asString(raw.categoryId, 64);
@@ -490,10 +522,10 @@ export async function declareNeedAction(input: unknown): Promise<ActionResult<{ 
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 20) return fail("La quantité par étudiant doit être un entier entre 1 et 20.", "invalid");
   if (!deadline) return fail("La date limite d’emprunt est obligatoire.", "invalid");
 
-  const result = await inTenant(ctx, async (tx): Promise<ActionResult<{ warning: string | null; required: number; available: number }>> => {
+  const result = await inTenant(ctx, async (tx): Promise<DeclareResult> => {
     const now = new Date();
     const session = await tx.session.findFirst({
-      where: { id: sessionId, organizationId: ctx.organizationId, ...(isManager(ctx) ? {} : { teachers: { some: { teacherId: ctx.userId } } }) },
+      where: { id: sessionId, organizationId: ctx.organizationId, ...sessionScope(ctx) },
       select: { id: true, startsAt: true, status: true, course: { select: { title: true } }, groups: { select: { groupId: true } } },
     });
     if (!session) return fail("Séance introuvable ou qui ne vous est pas rattachée.", "notfound");
@@ -514,19 +546,18 @@ export async function declareNeedAction(input: unknown): Promise<ActionResult<{ 
     const operable = cat.items.filter((i) => i.operable).length;
     const f = feasibility(operable, studentIds.length, quantity);
 
-    const key = needKey(sessionId, categoryId);
-    const value = { sessionId, categoryId, quantity, deadline: deadline.toISOString(), instruction, declaredById: ctx.userId, declaredAt: now.toISOString() };
-    const existed = await tx.organizationSetting.findFirst({ where: { organizationId: ctx.organizationId, key }, select: { id: true } });
-    await tx.organizationSetting.upsert({
-      where: { scopeId_key: { scopeId: ctx.organizationId, key } },
-      create: { organizationId: ctx.organizationId, scopeId: ctx.organizationId, key, value },
-      update: { value },
+    const existed = await tx.courseEquipmentNeed.findUnique({ where: { sessionId_categoryId: { sessionId, categoryId } }, select: { id: true } });
+    const need = await tx.courseEquipmentNeed.upsert({
+      where: { sessionId_categoryId: { sessionId, categoryId } },
+      create: { organizationId: ctx.organizationId, sessionId, categoryId, quantityPerStudent: quantity, deadline, instruction: instruction || null, declaredById: ctx.userId },
+      update: { quantityPerStudent: quantity, deadline, instruction: instruction || null },
+      select: { id: true },
     });
-    await audit(tx, ctx, existed ? "need.update" : "need.declare", "Session", sessionId, { categoryId, quantity, deadline: deadline.toISOString() });
+    await audit(tx, ctx, existed ? "need.update" : "need.declare", "CourseEquipmentNeed", need.id, { sessionId, categoryId, quantity, deadline: deadline.toISOString() });
     await notifyUsers(tx, ctx.organizationId, studentIds, {
       title: `Matériel à emprunter pour « ${session.course.title} »`,
       body: `${cat.name}, ${quantity} par étudiant, avant le ${formatDateTime(deadline, TZ)}.`,
-      link: `/materiel/emprunter?besoin=${sessionId}.${categoryId}`,
+      link: needLink(need.id),
     });
     let warning: string | null = null;
     if (!f.enough) {
@@ -537,61 +568,58 @@ export async function declareNeedAction(input: unknown): Promise<ActionResult<{ 
         link: "/materiel/gestion",
       });
     }
-    return { ok: true, warning, required: f.required, available: f.available };
+    return { ok: true, needId: need.id, warning, required: f.required, available: f.available };
   });
   if (result.ok) refresh();
   return result;
 }
 
-export async function removeNeedAction(sessionId: unknown, categoryId: unknown): Promise<ActionResult> {
+export async function removeNeedAction(needId: unknown): Promise<ActionResult> {
   const ctx = await getContext();
-  if (!isTeacher(ctx) && !isManager(ctx)) return fail(NOT_ALLOWED, "forbidden");
-  const sid = asString(sessionId, 64);
-  const cid = asString(categoryId, 64);
+  if (!canDeclareNeed(ctx)) return fail(NOT_ALLOWED, "forbidden");
+  const id = asString(needId, 64);
   const result = await inTenant(ctx, async (tx): Promise<ActionResult> => {
-    const key = needKey(sid, cid);
-    const row = await tx.organizationSetting.findFirst({ where: { organizationId: ctx.organizationId, key }, select: { id: true, value: true } });
+    const row = await tx.courseEquipmentNeed.findFirst({
+      where: { id, organizationId: ctx.organizationId, session: sessionScope(ctx) },
+      select: { id: true, sessionId: true, categoryId: true, declaredById: true },
+    });
     if (!row) return fail("Ce besoin n’existe plus.", "notfound");
-    const author = (row.value as { declaredById?: unknown } | null)?.declaredById;
-    if (author !== ctx.userId && !isManager(ctx)) return fail(NOT_ALLOWED, "forbidden");
-    await tx.organizationSetting.delete({ where: { id: row.id } });
-    await audit(tx, ctx, "need.remove", "Session", sid, { categoryId: cid });
+    if (row.declaredById !== ctx.userId && !isFormationLead(ctx)) return fail(NOT_ALLOWED, "forbidden");
+    await tx.courseEquipmentNeed.delete({ where: { id } });
+    await audit(tx, ctx, "need.remove", "CourseEquipmentNeed", id, { sessionId: row.sessionId, categoryId: row.categoryId });
     return { ok: true };
   });
   if (result.ok) refresh();
   return result;
 }
 
-/** Relance en un clic des étudiants du groupe qui n'ont pas encore emprunté pour la séance. */
-export async function remindStudentsAction(sessionId: unknown, categoryId: unknown): Promise<ActionResult<{ reminded: number }>> {
+/** Relance en un clic des étudiants du groupe qui n'ont pas encore emprunté pour le besoin. */
+export async function remindStudentsAction(needId: unknown): Promise<ActionResult<{ reminded: number }>> {
   const ctx = await getContext();
-  if (!isTeacher(ctx) && !isManager(ctx)) return fail(NOT_ALLOWED, "forbidden");
-  const sid = asString(sessionId, 64);
-  const cid = asString(categoryId, 64);
+  if (!canDeclareNeed(ctx)) return fail(NOT_ALLOWED, "forbidden");
+  const id = asString(needId, 64);
   const result = await inTenant(ctx, async (tx): Promise<ActionResult<{ reminded: number }>> => {
-    const session = await tx.session.findFirst({
-      where: { id: sid, organizationId: ctx.organizationId, ...(isManager(ctx) ? {} : { teachers: { some: { teacherId: ctx.userId } } }) },
-      select: { id: true, startsAt: true, course: { select: { title: true } }, groups: { select: { groupId: true } } },
+    const need = await tx.courseEquipmentNeed.findFirst({
+      where: { id, organizationId: ctx.organizationId, session: sessionScope(ctx) },
+      select: { id: true, session: { select: { id: true, course: { select: { title: true } }, groups: { select: { groupId: true } } } } },
     });
-    if (!session) return fail("Séance introuvable.", "notfound");
-    const need = await tx.organizationSetting.findFirst({ where: { organizationId: ctx.organizationId, key: needKey(sid, cid) }, select: { id: true } });
     if (!need) return fail("Aucun besoin déclaré pour cette séance.", "notfound");
     const members = await tx.enrollmentGroup.findMany({
-      where: { organizationId: ctx.organizationId, groupId: { in: session.groups.map((g) => g.groupId) }, enrollment: { status: "INSCRIT" } },
+      where: { organizationId: ctx.organizationId, groupId: { in: need.session.groups.map((g) => g.groupId) }, enrollment: { status: "INSCRIT" } },
       select: { enrollment: { select: { studentId: true } } },
     });
     const studentIds = [...new Set(members.map((m) => m.enrollment.studentId))];
     const done = await tx.loan.findMany({
-      where: { organizationId: ctx.organizationId, sessionId: sid, borrowerId: { in: studentIds }, NOT: { status: "REFUSE" } },
+      where: { organizationId: ctx.organizationId, needId: id, borrowerId: { in: studentIds }, status: { notIn: ["REFUSE", "ANNULE"] } },
       select: { borrowerId: true },
     });
     const doneIds = new Set(done.map((d) => d.borrowerId));
     const todo = studentIds.filter((s) => !doneIds.has(s));
     await notifyUsers(tx, ctx.organizationId, todo, {
-      title: `Rappel : matériel à emprunter pour « ${session.course.title} »`,
-      link: `/materiel/emprunter?besoin=${sid}.${cid}`,
+      title: `Rappel : matériel à emprunter pour « ${need.session.course.title} »`,
+      link: needLink(id),
     });
-    await audit(tx, ctx, "need.remind", "Session", sid, { categoryId: cid, reminded: todo.length });
+    await audit(tx, ctx, "need.remind", "CourseEquipmentNeed", id, { reminded: todo.length });
     return { ok: true, reminded: todo.length };
   });
   if (result.ok) refresh();

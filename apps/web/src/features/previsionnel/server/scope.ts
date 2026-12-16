@@ -5,15 +5,11 @@ import { parseGrid, type Grid } from "../lib/impact";
 import {
   parseCircuitSettings,
   parseHetdSettings,
-  parseWorkflowMap,
   SETTING_CIRCUIT,
   SETTING_HETD,
-  SETTING_WORKFLOW,
   type CircuitSettings,
   type HetdSettings,
-  type WorkflowMap,
 } from "../lib/settings";
-import { COURSE_LEVEL_LABEL, type CourseLevel } from "../lib/labels";
 
 export interface DeptRef {
   id: string;
@@ -57,13 +53,12 @@ export interface ModuleSettings {
   hetd: HetdSettings;
   circuit: CircuitSettings;
   grid: Grid;
-  workflow: WorkflowMap;
 }
 
 /** Réglages du module : le plus proche du nœud de l'utilisateur l'emporte, sinon l'établissement. */
 export async function loadSettings(tx: TenantTx, ctx: ServerContext, scope: Scope): Promise<ModuleSettings> {
   const rows = await tx.organizationSetting.findMany({
-    where: { organizationId: ctx.organizationId, key: { in: [SETTING_HETD, SETTING_CIRCUIT, SETTING_WORKFLOW, "timeSlots"] } },
+    where: { organizationId: ctx.organizationId, key: { in: [SETTING_HETD, SETTING_CIRCUIT, "timeSlots"] } },
     select: { scopeId: true, key: true, value: true },
   });
   const pick = (key: string): unknown => {
@@ -73,25 +68,9 @@ export async function loadSettings(tx: TenantTx, ctx: ServerContext, scope: Scop
     if (dept) return dept.value;
     return rows.find((r) => r.key === key && r.scopeId === ctx.organizationId)?.value;
   };
-  const workflow: WorkflowMap = {};
-  for (const r of rows) if (r.key === SETTING_WORKFLOW) Object.assign(workflow, parseWorkflowMap(r.value));
   return {
     hetd: parseHetdSettings(pick(SETTING_HETD)),
     circuit: parseCircuitSettings(pick(SETTING_CIRCUIT)),
     grid: parseGrid(pick("timeSlots")),
-    workflow,
   };
-}
-
-/** Niveau d'une fiche : état en base, précisé par le circuit de validation. */
-export function levelOf(status: "BROUILLON" | "VALIDE" | "HORS_SERVICE", workflow: WorkflowMap, courseId: string): CourseLevel {
-  if (status === "HORS_SERVICE") return "HORS_SERVICE";
-  const entry = workflow[courseId];
-  if (entry?.level === "VERROUILLEE" && status === "VALIDE") return "VERROUILLEE";
-  if (entry?.level === "A_VALIDER" && status === "BROUILLON") return "A_VALIDER";
-  return status === "VALIDE" ? "VALIDEE" : "BROUILLON";
-}
-
-export function levelLabel(l: CourseLevel): string {
-  return COURSE_LEVEL_LABEL[l];
 }

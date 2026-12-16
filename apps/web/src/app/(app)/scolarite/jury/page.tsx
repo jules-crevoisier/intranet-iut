@@ -114,7 +114,7 @@ async function Contenu({ searchParams }: { searchParams: SP }) {
       <SemestreSelect options={options.map((o) => ({ id: o.id, label: o.label }))} courant={option.id} chemin="/scolarite/jury" />
       <Card title="Procès-verbal">
         <p className="flex flex-wrap items-center gap-2">
-          {publie ? <StatusBadge tone="success">Résultats publiés le {formaterDateHeure(new Date(t.verrou!.publieLe!))}</StatusBadge> : verrouille ? <StatusBadge tone="info">Verrouillé le {formaterDateHeure(new Date(t.verrou!.verrouilleLe))}, résultats non publiés</StatusBadge> : <StatusBadge tone="neutral">Ouvert : décisions modifiables</StatusBadge>}
+          {publie ? <StatusBadge tone="success">Résultats publiés le {formaterDateHeure(new Date(t.verrou!.publieLe!))}</StatusBadge> : verrouille && t.verrou!.publicationPrevue ? <StatusBadge tone="info">Verrouillé, publication programmée le {formaterDateHeure(new Date(t.verrou!.publicationPrevue))}</StatusBadge> : verrouille ? <StatusBadge tone="info">Verrouillé le {formaterDateHeure(new Date(t.verrou!.verrouilleLe))}, résultats non publiés</StatusBadge> : <StatusBadge tone="neutral">Ouvert : décisions modifiables</StatusBadge>}
         </p>
         {verrouille ? <p className="text-fg-muted">Seul le président du jury peut corriger une décision, avec un motif journalisé.</p> : null}
         <p className="text-fg-muted">Le quorum du jury n’est pas contrôlé dans cette version [à confirmer]. Règles appliquées : version {regles.version}.</p>

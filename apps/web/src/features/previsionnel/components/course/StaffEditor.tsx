@@ -19,6 +19,8 @@ interface Row {
   hoursPtut: string;
   groupsTd: string;
   groupsTp: string;
+  coTeaching: boolean;
+  coTeachingShare: string;
 }
 
 const s = (n: number) => (n ? String(n).replace(".", ",") : "0");
@@ -33,6 +35,7 @@ export function StaffEditor({ course }: { course: CourseDetail }) {
       teacherId: t.teacherId, name: t.name, otherDepartment: t.otherDepartment, lead: t.lead,
       hoursCm: s(t.hours.CM), hoursTd: s(t.hours.TD), hoursTp: s(t.hours.TP), hoursPtut: s(t.hours.PTUT),
       groupsTd: String(t.groupsTd), groupsTp: String(t.groupsTp),
+      coTeaching: t.coTeaching, coTeachingShare: s(t.coTeachingShare),
     })),
   );
   const [input, setInput] = useState("");
@@ -59,7 +62,7 @@ export function StaffEditor({ course }: { course: CourseDetail }) {
       className="flex max-w-4xl flex-col gap-6"
       onSubmit={(e) => {
         e.preventDefault();
-        run(() => saveCourseStaff(course.id, rows.map((r) => ({ teacherId: r.teacherId, lead: r.lead, hoursCm: r.hoursCm, hoursTd: r.hoursTd, hoursTp: r.hoursTp, hoursPtut: r.hoursPtut, groupsTd: r.groupsTd, groupsTp: r.groupsTp }))));
+        run(() => saveCourseStaff(course.id, rows.map((r) => ({ teacherId: r.teacherId, lead: r.lead, hoursCm: r.hoursCm, hoursTd: r.hoursTd, hoursTp: r.hoursTp, hoursPtut: r.hoursPtut, groupsTd: r.groupsTd, groupsTp: r.groupsTp, coTeaching: r.coTeaching, coTeachingShare: r.coTeachingShare }))));
       }}
     >
       <section aria-labelledby="ecart" className="flex flex-col gap-2 rounded-lg border border-border bg-surface-muted p-4">
@@ -99,6 +102,12 @@ export function StaffEditor({ course }: { course: CourseDetail }) {
             <TextField label="Groupes de TD" inputMode="numeric" value={r.groupsTd} onChange={(v) => update(i, { groupsTd: v })} isReadOnly={!editable} />
             <TextField label="Groupes de TP" inputMode="numeric" value={r.groupsTp} onChange={(v) => update(i, { groupsTp: v })} isReadOnly={!editable} />
           </div>
+          <div className="flex flex-wrap items-end gap-4">
+            <Checkbox isSelected={r.coTeaching} onChange={(v) => update(i, { coTeaching: v, coTeachingShare: v && (n(r.coTeachingShare) <= 0 || n(r.coTeachingShare) >= 1) ? "0,5" : r.coTeachingShare })} isDisabled={!editable}>Co-enseignement (séances tenues à plusieurs)</Checkbox>
+            {r.coTeaching ? (
+              <TextField label="Part comptée dans le service" description="0,5 : la moitié des heures. Les heures de la matière restent à répartir en entier." inputMode="decimal" value={r.coTeachingShare} onChange={(v) => update(i, { coTeachingShare: v })} isReadOnly={!editable} isInvalid={!!fieldError(status, `row-${i}`)} className="w-full sm:w-72" />
+            ) : null}
+          </div>
         </fieldset>
       ))}
       {fieldError(status, "lead") ? <p className="font-medium text-danger-fg">{fieldError(status, "lead")}</p> : null}
@@ -116,7 +125,7 @@ export function StaffEditor({ course }: { course: CourseDetail }) {
             onSelectionChange={(k) => {
               const d = course.directory.find((x) => x.id === k);
               if (!d) return;
-              setRows((rs) => [...rs, { teacherId: d.id, name: d.name, otherDepartment: d.otherDepartment ? d.department : null, lead: rs.length === 0, hoursCm: "0", hoursTd: "0", hoursTp: "0", hoursPtut: "0", groupsTd: "0", groupsTp: "0" }]);
+              setRows((rs) => [...rs, { teacherId: d.id, name: d.name, otherDepartment: d.otherDepartment ? d.department : null, lead: rs.length === 0, hoursCm: "0", hoursTd: "0", hoursTp: "0", hoursPtut: "0", groupsTd: "0", groupsTp: "0", coTeaching: false, coTeachingShare: "1" }]);
               setInput("");
             }}
           />

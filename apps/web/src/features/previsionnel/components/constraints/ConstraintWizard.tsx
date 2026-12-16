@@ -4,7 +4,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button, Checkbox, RadioGroup, Select, TextArea, TextField } from "@/ui";
 import { previewConstraintImpact, saveConstraintDraft, submitConstraint, type ConstraintDraft, type ImpactPreview } from "../../actions-contraintes";
-import { CONSTRAINT_KIND_LABEL, CONSTRAINT_RECURRENCE_LABEL, WEEKDAY_LABEL, capitalize } from "../../lib/labels";
+import { CONSTRAINT_KIND_LABEL, CONSTRAINT_RECURRENCE_LABEL, CONSTRAINT_SCOPE_LABEL, SESSION_KIND_LABEL, WEEKDAY_LABEL, capitalize } from "../../lib/labels";
+import { canSubmitIn, todayIso } from "../../lib/windows";
+import type { WindowStateView } from "../../server/windows";
 import { MAX_REASON, MIN_REASON } from "../../lib/constraint-workflow";
 import { timeOptions } from "../../lib/time-options";
 import { fieldError, StatusMessage, useRunner } from "../useRunner";
@@ -22,14 +24,16 @@ const VALUE_KINDS: Record<string, { label: string; hint: string }> = {
   REGROUPEMENT_JOURS: { label: "Nombre de jours sur lesquels regrouper les cours", hint: "Par exemple 2" },
 };
 const TIMES = [{ id: NONE, label: "Non précisée" }, ...timeOptions()];
-const STEPS = ["Type et caractère", "Quand", "Motif", "Impact et envoi"];
+const STEPS = ["Type et caractère", "Quand", "Portée", "Motif", "Impact et envoi"];
+const LAST = STEPS.length - 1;
+const SCOPE_KINDS = ["CM", "TD", "TP", "PTUT"];
 
-export function ConstraintWizard({ periods, initial }: { periods: WizardPeriod[]; initial?: ConstraintDraft }) {
+export function ConstraintWizard({ periods, initial, courses, groups, windows }: { periods: WizardPeriod[]; initial?: ConstraintDraft; courses: { id: string; label: string }[]; groups: { id: string; name: string }[]; windows: WindowStateView[] }) {
   const router = useRouter();
   const { pending, status, run } = useRunner();
   const [step, setStep] = useState(0);
   const [d, setD] = useState<ConstraintDraft>(
-    initial ?? { periodId: periods[0]?.id ?? null, kind: "INDISPONIBILITE", recurrence: "HEBDOMADAIRE", hardness: "DURE", weekdays: [], startMinute: null, endMinute: null, value: null, startsOn: null, endsOn: null, reason: "" },
+    initial ?? { periodId: periods[0]?.id ?? null, kind: "INDISPONIBILITE", recurrence: "HEBDOMADAIRE", hardness: "DURE", weekdays: [], startMinute: null, endMinute: null, value: null, startsOn: null, endsOn: null, reason: "", scope: "TOUTES_MATIERES", courseId: null, sessionKind: null, groupId: null },
   );
   const [preview, setPreview] = useState<ImpactPreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -48,7 +52,7 @@ export function ConstraintWizard({ periods, initial }: { periods: WizardPeriod[]
 
   // Impact en direct : région aria-live, calcul serveur après une courte pause.
   useEffect(() => {
-    if (step < 3) return;
+    if (step < LAST) return;
     let alive = true;
     const t = setTimeout(async () => {
       try {
@@ -73,6 +77,9 @@ export function ConstraintWizard({ periods, initial }: { periods: WizardPeriod[]
 
   const toggleDay = (day: number, on: boolean) => patch({ weekdays: on ? [...new Set([...d.weekdays, day])].sort() : d.weekdays.filter((x) => x !== day) });
   const short = d.reason.trim().length < MIN_REASON;
+  const scope = d.scope ?? "TOUTES_MATIERES";
+  const windowCheck = canSubmitIn(windows.find((w) => w.periodId === d.periodId) ?? null, todayIso());
+  const scopeIncomplete = (scope === "MATIERE" && !d.courseId) || (scope === "TYPE_SEANCE" && !d.sessionKind) || (scope === "GROUPE" && !d.groupId);
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">
@@ -129,6 +136,27 @@ export function ConstraintWizard({ periods, initial }: { periods: WizardPeriod[]
       ) : null}
 
       {step === 2 ? (
+        <div className="flex flex-col gap-5">
+          <RadioGroup
+            label="À quoi s’applique la contrainte"
+            value={scope}
+            onChange={(v) => patch({ scope: v, courseId: null, sessionKind: null, groupId: null })}
+            options={Object.entries(CONSTRAINT_SCOPE_LABEL).map(([value, label]) => ({ value, label, ...(value === "TOUTES_MATIERES" ? { description: "Tous vos enseignements du semestre." } : {}) }))}
+          />
+          {scope === "MATIERE" ? (
+            courses.length ? <Select label="Matière concernée" selectedKey={d.courseId ?? undefined} onSelectionChange={(k) => patch({ courseId: String(k) })} options={courses} isInvalid={!!err("courseId")} errorMessage={err("courseId")} />
+              : <p className="font-medium text-warning-fg">Aucune matière ne vous est répartie pour l’instant : choisissez une autre portée.</p>
+          ) : null}
+          {scope === "TYPE_SEANCE" ? <Select label="Type de séance concerné" selectedKey={d.sessionKind ?? undefined} onSelectionChange={(k) => patch({ sessionKind: String(k) })} options={SCOPE_KINDS.map((k) => ({ id: k, label: SESSION_KIND_LABEL[k]! }))} isInvalid={!!err("sessionKind")} errorMessage={err("sessionKind")} /> : null}
+          {scope === "GROUPE" ? (
+            groups.length ? <Select label="Groupe concerné" selectedKey={d.groupId ?? undefined} onSelectionChange={(k) => patch({ groupId: String(k) })} options={groups.map((g) => ({ id: g.id, label: g.name }))} isInvalid={!!err("groupId")} errorMessage={err("groupId")} />
+              : <p className="font-medium text-warning-fg">Aucun groupe n’est défini pour votre département : choisissez une autre portée.</p>
+          ) : null}
+          <p className="text-fg-muted">Une contrainte limitée à une matière, un type de séance ou un groupe ne retire pas de créneaux aux autres enseignements : son impact est calculé sur ce seul périmètre.</p>
+        </div>
+      ) : null}
+
+      {step === 3 ? (
         <div className="flex flex-col gap-3">
           <TextArea
             label="Motif de la demande"
@@ -146,11 +174,12 @@ export function ConstraintWizard({ periods, initial }: { periods: WizardPeriod[]
         </div>
       ) : null}
 
-      {step === 3 ? (
+      {step === LAST ? (
         <div className="flex flex-col gap-5">
           <dl className="grid gap-x-8 gap-y-2 sm:grid-cols-2">
             <div><dt className="text-fg-subtle">Type</dt><dd className="font-medium">{CONSTRAINT_KIND_LABEL[d.kind]}, {d.hardness === "DURE" ? "obligatoire" : "préférence"}</dd></div>
             <div><dt className="text-fg-subtle">Récurrence</dt><dd className="font-medium">{CONSTRAINT_RECURRENCE_LABEL[d.recurrence]}</dd></div>
+            <div><dt className="text-fg-subtle">Portée</dt><dd className="font-medium">{CONSTRAINT_SCOPE_LABEL[scope]}{scope === "MATIERE" ? ` : ${courses.find((c) => c.id === d.courseId)?.label ?? ""}` : scope === "TYPE_SEANCE" ? ` : ${SESSION_KIND_LABEL[d.sessionKind ?? ""] ?? ""}` : scope === "GROUPE" ? ` : ${groups.find((g) => g.id === d.groupId)?.name ?? ""}` : ""}</dd></div>
             <div className="sm:col-span-2"><dt className="text-fg-subtle">Motif</dt><dd>{d.reason}</dd></div>
           </dl>
           <section aria-labelledby="impact" className="flex flex-col gap-2 rounded-lg border border-border bg-surface-muted p-4">
@@ -159,6 +188,7 @@ export function ConstraintWizard({ periods, initial }: { periods: WizardPeriod[]
               {previewError ? <p className="font-medium text-danger-fg">{previewError}</p> : preview ? <ImpactDetails impact={preview.impact} /> : <p className="text-fg-muted">Calcul de l’impact en cours…</p>}
             </div>
           </section>
+          {windowCheck.message ? <p className={windowCheck.allowed ? "font-medium text-warning-fg" : "font-medium text-danger-fg"}>{windowCheck.message}</p> : null}
           <StatusMessage status={status} />
         </div>
       ) : null}
@@ -166,12 +196,12 @@ export function ConstraintWizard({ periods, initial }: { periods: WizardPeriod[]
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
           {step > 0 ? <Button variant="secondary" isDisabled={pending} onPress={() => setStep(step - 1)}>Étape précédente</Button> : null}
-          {step === 3 ? <Button variant="secondary" isDisabled={pending} onPress={() => save(false)}>Enregistrer comme brouillon</Button> : null}
+          {step === LAST ? <Button variant="secondary" isDisabled={pending} onPress={() => save(false)}>Enregistrer comme brouillon</Button> : null}
         </div>
-        {step < 3 ? (
-          <Button isDisabled={step === 2 && short} onPress={() => setStep(step + 1)}>Étape suivante</Button>
+        {step < LAST ? (
+          <Button isDisabled={(step === 2 && scopeIncomplete) || (step === 3 && short)} onPress={() => setStep(step + 1)}>Étape suivante</Button>
         ) : (
-          <Button isDisabled={pending || short} onPress={() => save(true)}>Soumettre la contrainte</Button>
+          <Button isDisabled={pending || short || scopeIncomplete || !windowCheck.allowed} onPress={() => save(true)}>Soumettre la contrainte</Button>
         )}
       </div>
     </div>

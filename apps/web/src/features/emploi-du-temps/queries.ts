@@ -12,6 +12,40 @@ export function isManager(ctx: Pick<ServerContext, "role">): boolean {
   return (MANAGER_ROLES as readonly string[]).includes(ctx.role);
 }
 
+/** Chef de département : valide la première publication et les changements au-delà du seuil. */
+export function isChief(ctx: Pick<ServerContext, "role">): boolean {
+  return ctx.role === "chef-departement";
+}
+
+/** Peut lancer et suivre une génération (responsable de l'emploi du temps, chef de département). */
+export function canGenerate(ctx: Pick<ServerContext, "role">): boolean {
+  return isManager(ctx) || isChief(ctx);
+}
+
+/** Peut consulter les brouillons, leur rapport et leur comparaison (lecture seule hors responsable). */
+export function canReadDrafts(ctx: Pick<ServerContext, "role">): boolean {
+  return canGenerate(ctx) || ctx.role === "responsable-formation" || ctx.role === "direction";
+}
+
+/** Rôles qui voient tous les plannings (groupes, salles, département) et peuvent s'y abonner. */
+export function seesAllPlannings(ctx: Pick<ServerContext, "role">): boolean {
+  return canReadDrafts(ctx) || ctx.role === "gestionnaire" || ctx.role === "secretariat";
+}
+
+/** Seuil par défaut de séances publiées déplacées avant validation du chef (réglage « rules », champ moveValidationThreshold). */
+export const DEFAULT_MOVE_THRESHOLD = 10;
+
+/** Seuil de déplacements d'un planning publié au-delà duquel le chef de département doit valider (réglage du département, sinon de l'établissement). */
+export async function loadMoveThreshold(tx: TenantTx, org: string, departmentId: string): Promise<number> {
+  const rows = await tx.organizationSetting.findMany({ where: { organizationId: org, key: "rules", scopeId: { in: [departmentId, org] } } });
+  const ordered = [...rows.filter((r) => r.scopeId === departmentId), ...rows.filter((r) => r.scopeId !== departmentId)];
+  for (const r of ordered) {
+    const v = (r.value as { moveValidationThreshold?: unknown } | null)?.moveValidationThreshold;
+    if (typeof v === "number" && Number.isInteger(v) && v >= 0) return v;
+  }
+  return DEFAULT_MOVE_THRESHOLD;
+}
+
 const fullName = (u: { firstName: string; lastName: string }) => `${u.firstName} ${u.lastName}`;
 const dateOnly = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -23,6 +57,7 @@ export const sessionInclude = {
   groups: { include: { group: { select: { id: true, name: true } } } },
   teachers: { include: { teacher: { select: { id: true, firstName: true, lastName: true } } } },
   changes: { orderBy: { createdAt: "desc" }, take: 10, include: { author: { select: { firstName: true, lastName: true } } } },
+  equipmentNeeds: { include: { category: { select: { name: true } } }, orderBy: { deadline: "asc" } },
 } satisfies Prisma.SessionInclude;
 
 type SessionRow = Prisma.SessionGetPayload<{ include: typeof sessionInclude }>;
@@ -77,6 +112,15 @@ export function toSessionView(row: SessionRow): SessionView {
     modified: row.changes.some((c) => ["MODIFICATION", "CHANGEMENT_SALLE", "CHANGEMENT_ENSEIGNANT"].includes(c.kind)),
     note: row.note,
     version: row.updatedAt.toISOString(),
+    coursePageId: row.coursePageId,
+    equipmentNeeds: row.equipmentNeeds.map((n) => ({
+      id: n.id,
+      categoryName: n.category.name,
+      quantityPerStudent: n.quantityPerStudent,
+      deadline: n.deadline.toISOString(),
+      instruction: n.instruction,
+    })),
+    pendingMove: null,
     changes,
   };
 }
@@ -106,6 +150,26 @@ export function getFilterOptions(ctx: ServerContext): Promise<FilterOptions> {
     ]);
     return { groups, rooms, teachers: teachers.map((t) => ({ id: t.id, name: fullName(t) })) };
   });
+}
+
+/** Jour (AAAA-MM-JJ, Paris) d'une séance visible : sert à ouvrir la bonne semaine depuis un lien `?seance=`. */
+export function findSessionDay(ctx: ServerContext, sessionId: string, draftId?: string): Promise<string | null> {
+  return inTenant(ctx, async (tx) => {
+    const row = await tx.session.findFirst({
+      where: {
+        id: sessionId,
+        organizationId: ctx.organizationId,
+        ...(draftId ? { draftId } : { status: { in: ["PUBLIEE", "ANNULEE"] }, OR: [{ draftId: null }, { draft: { status: "PUBLIE" } }] }),
+      },
+      select: { startsAt: true },
+    });
+    return row ? parisParts(row.startsAt).ymd : null;
+  });
+}
+
+/** Départements de l'établissement (abonnement ICS d'un département). */
+export function getDepartments(ctx: ServerContext): Promise<{ id: string; name: string }[]> {
+  return inTenant(ctx, (tx) => tx.organization.findMany({ where: { organizationId: ctx.organizationId, kind: "DEPARTEMENT" }, select: { id: true, name: true }, orderBy: { name: "asc" } }));
 }
 
 /** Groupes de l'étudiant (promotion, TD, TP) pour l'année en cours. */
@@ -243,9 +307,11 @@ export function loadWeek(ctx: ServerContext, q: WeekQuery): Promise<WeekData> {
       select: { code: true, startsOn: true },
     });
 
+    const views = rows.map(toSessionView);
+    if (manager || isChief(ctx)) await attachPendingMoves(tx, org, views);
     return {
       monday: q.monday,
-      sessions: rows.map(toSessionView),
+      sessions: views,
       days,
       enterpriseNotice: enterprise.size ? [...enterprise].join(" ") : null,
       trainingWeek: period ? { period: period.code, number: weeksBetween(weekStart(dateOnly(period.startsOn)), q.monday) + 1 } : null,
@@ -255,6 +321,36 @@ export function loadWeek(ctx: ServerContext, q: WeekQuery): Promise<WeekData> {
       noGroup,
     };
   });
+}
+
+/**
+ * Demandes de validation de déplacement en attente (séance publiée, au-delà du seuil) : une demande est
+ * en attente tant qu'aucune validation du chef ne la référence (journal d'audit, requestId).
+ */
+async function attachPendingMoves(tx: TenantTx, org: string, views: SessionView[]): Promise<void> {
+  const ids = views.filter((v) => v.status === "PUBLIEE").map((v) => v.id);
+  if (!ids.length) return;
+  const requests = await tx.auditLog.findMany({
+    where: { organizationId: org, action: "session.move.validation-requested", entityType: "Session", entityId: { in: ids } },
+    orderBy: { createdAt: "desc" },
+  });
+  for (const r of requests) {
+    const view = views.find((v) => v.id === r.entityId);
+    if (!view || view.pendingMove) continue;
+    const answered = await tx.auditLog.count({
+      where: { organizationId: org, action: { in: ["session.move.validated", "session.move.refused", "session.move"] }, entityId: r.entityId, createdAt: { gte: r.createdAt } },
+    });
+    if (answered) continue;
+    const d = asObj(r.details);
+    view.pendingMove = {
+      requestId: r.id,
+      startsAt: str(d.startsAt),
+      endsAt: str(d.endsAt),
+      roomId: typeof d.roomId === "string" ? d.roomId : null,
+      roomName: typeof d.roomName === "string" ? d.roomName : null,
+      reason: str(d.reason),
+    };
+  }
 }
 
 async function getFilterOptionsTx(tx: TenantTx, org: string) {

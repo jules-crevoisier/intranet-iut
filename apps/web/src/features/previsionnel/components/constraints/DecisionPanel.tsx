@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button, Checkbox, ConfirmDialog, Select, TextArea, TextField } from "@/ui";
 import { contestConstraint, instructConstraint, withdrawConstraint, type InstructionInput } from "../../actions-contraintes";
-import { ACTION_LABEL, MAX_REASON, MIN_REASON, type CAction } from "../../lib/constraint-workflow";
+import { ACTION_LABEL, MAX_CONTESTATIONS, MAX_REASON, MIN_REASON, type CAction } from "../../lib/constraint-workflow";
 import { WEEKDAY_LABEL, capitalize } from "../../lib/labels";
 import { timeOptions } from "../../lib/time-options";
 import type { ConstraintView } from "../../server/constraints";
@@ -12,7 +12,7 @@ import { fieldError, StatusMessage, useRunner } from "../useRunner";
 const NONE = "none";
 const TIMES = [{ id: NONE, label: "Non précisée" }, ...timeOptions()];
 type DecisionAction = InstructionInput["action"];
-const DECISIONS: DecisionAction[] = ["ACCEPT_DURE", "ACCEPT_PREFERENCE", "ACCEPT_PARTIAL", "REFUSE", "TRANSMIT"];
+const DECISIONS: DecisionAction[] = ["ACCEPT_DURE", "ACCEPT_PREFERENCE", "ACCEPT_PARTIAL", "REFUSE", "TRANSMIT", "EXPIRE"];
 
 /** Décision motivée de l'instructeur ; retrait et contestation côté enseignant. */
 export function DecisionPanel({ view, overSentence }: { view: ConstraintView; overSentence: string | null }) {
@@ -22,6 +22,7 @@ export function DecisionPanel({ view, overSentence }: { view: ConstraintView; ov
   const [reason, setReason] = useState("");
   const [weight, setWeight] = useState("5");
   const [partialHardness, setPartialHardness] = useState<"DURE" | "PREFERENCE">("PREFERENCE");
+  // La plage retenue part de la demande initiale (jamais modifiée) et doit être plus étroite.
   const [days, setDays] = useState<number[]>(view.weekdays);
   const [start, setStart] = useState(view.startMinute == null ? NONE : String(view.startMinute));
   const [end, setEnd] = useState(view.endMinute == null ? NONE : String(view.endMinute));
@@ -81,7 +82,7 @@ export function DecisionPanel({ view, overSentence }: { view: ConstraintView; ov
           ) : null}
 
           <TextArea
-            label={action === "TRANSMIT" ? "Avis pour le chef de département" : "Motif de la décision"}
+            label={action === "TRANSMIT" ? "Avis pour le chef de département" : action === "EXPIRE" ? "Motif de la clôture" : "Motif de la décision"}
             description={action === "ACCEPT_DURE" ? "Facultatif pour une acceptation sans modification." : `Obligatoire, ${MIN_REASON} caractères au minimum. L’enseignant le lira.`}
             isRequired={action !== "ACCEPT_DURE"}
             rows={4}
@@ -104,7 +105,7 @@ export function DecisionPanel({ view, overSentence }: { view: ConstraintView; ov
           </div>
           {contest ? (
             <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); run(() => contestConstraint(view.id, contestReason)); }}>
-              <TextArea label="Motif de la contestation" description={`Obligatoire, ${MIN_REASON} caractères au minimum. Vous pouvez contester ${3 - view.workflow.contestations} fois.`} isRequired rows={4} value={contestReason} onChange={setContestReason} isInvalid={!!err("reason")} errorMessage={err("reason")} />
+              <TextArea label="Motif de la contestation" description={`Obligatoire, ${MIN_REASON} caractères au minimum. Vous pouvez contester ${MAX_CONTESTATIONS - view.contestationCount} fois.`} isRequired rows={4} value={contestReason} onChange={setContestReason} isInvalid={!!err("reason")} errorMessage={err("reason")} />
               <StatusMessage status={status} />
               <div><Button type="submit" isDisabled={pending}>Envoyer la contestation</Button></div>
             </form>

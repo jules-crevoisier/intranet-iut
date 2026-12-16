@@ -1,7 +1,7 @@
 import { getContext, inTenant } from "@/server/context";
 import { isManager } from "@/features/materiel/access";
-import { loadPickupPlace } from "@/features/materiel/data";
 import { buildIcs } from "@/features/materiel/ics";
+import { placeOf, ROOM_SELECT } from "@/features/materiel/place";
 import { describeProject } from "@/features/materiel/project";
 import { loanCode } from "@/features/materiel/states";
 import { formatDateTime } from "@/features/materiel/tz";
@@ -13,14 +13,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const data = await inTenant(ctx, async (tx) => {
     const loan = await tx.loan.findFirst({
       where: { id, organizationId: ctx.organizationId, ...(isManager(ctx) ? {} : { borrowerId: ctx.userId }) },
-      include: { items: { include: { item: { select: { label: true, inventoryNumber: true } } } } },
+      include: { items: { include: { item: { select: { label: true, inventoryNumber: true } } } }, pickupRoom: ROOM_SELECT },
     });
-    if (!loan) return null;
-    return { loan, place: await loadPickupPlace(tx, ctx) };
+    return loan;
   });
   if (!data) return new Response("Emprunt introuvable.", { status: 404 });
-  const { loan, place } = data;
-  if (loan.status === "REFUSE") return new Response("Cet emprunt est refusé ou annulé : il n’a pas d’événement d’agenda.", { status: 409 });
+  const loan = data;
+  const place = placeOf(loan).label;
+  if (loan.status === "REFUSE" || loan.status === "ANNULE") return new Response("Cet emprunt est refusé ou annulé : il n’a pas d’événement d’agenda.", { status: 409 });
   const origin = new URL(request.url).origin;
   const names = loan.items.map((i) => i.item.label).join(", ");
   const ics = buildIcs([
@@ -34,7 +34,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         `Retrait : ${formatDateTime(loan.plannedStart, "Europe/Paris", true)}`,
         `Retour : ${formatDateTime(loan.plannedEnd, "Europe/Paris", true)}`,
         `Code de retrait : ${loanCode(loan.id)}`,
-        `Projet : ${describeProject(loan.projectReason)}`,
+        `Projet : ${describeProject(loan.projectKind, loan.projectReason)}`,
         loan.status === "DEMANDE" ? "Demande en attente de validation." : "",
       ]
         .filter(Boolean)

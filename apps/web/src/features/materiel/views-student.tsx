@@ -2,16 +2,17 @@ import Link from "next/link";
 import { CalendarPlus, Search } from "lucide-react";
 import { getContext } from "@/server/context";
 import { Card, EmptyState, LinkButton, StatusBadge, Tab, TabList, TabPanel, Tabs, buttonClasses } from "@/ui";
-import { isManager, isStudent, isTeacher } from "./access";
+import { canDeclareNeed, canFollowNeeds, isManager, isStudent } from "./access";
 import { CatalogueFilters } from "./CatalogueFilters";
 import { DAY_STATE_LABELS } from "./availability";
 import { countMyOpenLoans, getCatalogue, getFamily, getLoan, getMyLoans, getStudentNeeds, getWizardData, TZ } from "./data";
 import { LoanWizard } from "./LoanWizard";
 import { CancelLoanButton, HandOutButton, RefuseLoanButton, ReportIncidentButton, ReturnButton, ValidateLoanButton } from "./LoanActions";
+import { needLink } from "./needs";
 import { describeProject } from "./project";
 import { ruleSummary, windowsSummary } from "./rules";
 import { CONDITION_LABELS, conditionTone, loanCode, loanState } from "./states";
-import { LoanStateBadge, PageFrame, Period, Restricted, fullName } from "./shared";
+import { LoanStateBadge, PageFrame, Period, PlaceText, Restricted, fullName } from "./shared";
 import { formatDateTime, formatDayFromKey } from "./tz";
 import { notFound } from "next/navigation";
 
@@ -37,7 +38,7 @@ export async function CatalogueView({ searchParams, action }: { searchParams: SP
       description={
         student
           ? "Choisissez du matériel, vérifiez sa disponibilité et réservez en trois étapes."
-          : isTeacher(ctx)
+          : canDeclareNeed(ctx)
             ? "Consultez le catalogue et déclarez le matériel que vos étudiants doivent emprunter pour une séance."
             : "Catalogue du matériel prêtable."
       }
@@ -50,7 +51,7 @@ export async function CatalogueView({ searchParams, action }: { searchParams: SP
           </h2>
           <ul className="flex flex-col gap-2">
             {needs.map((n) => (
-              <li key={`${n.sessionId}.${n.categoryId}`} className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+              <li key={n.id} className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-col gap-1">
                   <p className="font-medium">
                     {n.categoryName}, {n.quantity} par étudiant
@@ -60,13 +61,18 @@ export async function CatalogueView({ searchParams, action }: { searchParams: SP
                     {n.instruction ? ` Consigne : ${n.instruction}` : ""}
                   </p>
                 </div>
-                {n.alreadyBorrowed ? (
-                  <StatusBadge tone="success">Déjà emprunté</StatusBadge>
-                ) : (
-                  <LinkButton href={`/materiel/emprunter?besoin=${n.sessionId}.${n.categoryId}`} variant="primary">
-                    Emprunter
-                  </LinkButton>
-                )}
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link href={`/cours/seance/${n.sessionId}`} className="rounded-sm underline-offset-[3px] hover:underline">
+                    Voir la séance
+                  </Link>
+                  {n.alreadyBorrowed ? (
+                    <StatusBadge tone="success">Déjà emprunté</StatusBadge>
+                  ) : (
+                    <LinkButton href={needLink(n.id)} variant="primary">
+                      Emprunter
+                    </LinkButton>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
@@ -146,7 +152,7 @@ export async function FamilyView({ id }: { id: string }) {
   const ctx = await getContext();
   const data = await getFamily(ctx, id);
   if (!data) notFound();
-  const { cat, days, incidents, pickupPlace } = data;
+  const { cat, days, incidents, place } = data;
   const student = isStudent(ctx);
   const blocked = new Set(incidents.map((i) => i.itemId));
 
@@ -164,7 +170,7 @@ export async function FamilyView({ id }: { id: string }) {
             <dd>{ruleSummary(cat.rule)}</dd>
             <dt className="font-medium text-fg-muted">Retrait et retour</dt>
             <dd>
-              {windowsSummary(cat.rule.windows)}. {pickupPlace}.
+              {windowsSummary(cat.rule.windows)}. <PlaceText place={place} />.
             </dd>
             <dt className="font-medium text-fg-muted">Validation</dt>
             <dd>{cat.rule.requiresValidation ? "Chaque demande est validée par le gestionnaire." : "Confirmation automatique."}</dd>
@@ -223,7 +229,7 @@ export async function FamilyView({ id }: { id: string }) {
                     <StatusBadge tone={conditionTone(i.condition)}>{CONDITION_LABELS[i.condition] ?? i.condition}</StatusBadge>
                     {!i.operable ? <StatusBadge tone="danger">{blocked.has(i.id) || i.condition === "HORS_SERVICE" ? "Indisponible (panne)" : "Indisponible (maintenance ou archivé)"}</StatusBadge> : null}
                   </div>
-                  {isTeacher(ctx) || isManager(ctx) ? <ReportIncidentButton itemId={i.id} itemName={`${i.label} (réf. ${i.inventoryNumber})`} label="Déclarer une panne" variant="ghost" /> : null}
+                  {canDeclareNeed(ctx) || isManager(ctx) ? <ReportIncidentButton itemId={i.id} itemName={`${i.label} (réf. ${i.inventoryNumber})`} label="Déclarer une panne" variant="ghost" /> : null}
                 </div>
               </li>
             ))}
@@ -239,13 +245,13 @@ export async function FamilyView({ id }: { id: string }) {
 export async function BorrowView({ searchParams }: { searchParams: SP }) {
   const ctx = await getContext();
   const sp = await searchParams;
-  if (isTeacher(ctx)) {
+  if (!isStudent(ctx) && !isManager(ctx) && canFollowNeeds(ctx)) {
     return (
       <PageFrame title="Emprunter du matériel">
         <EmptyState
-          title="Les enseignants n’empruntent pas de matériel"
+          title="Seuls les étudiants empruntent du matériel"
           description="Ce sont les étudiants qui empruntent. Déclarez un besoin de cours : le matériel apparaît sur la séance des étudiants avec un bouton « Emprunter »."
-          action={<LinkButton href="/materiel/besoins" variant="primary">Déclarer un besoin de cours</LinkButton>}
+          action={<LinkButton href="/materiel/besoins" variant="primary">{canDeclareNeed(ctx) ? "Déclarer un besoin de cours" : "Voir les besoins de cours"}</LinkButton>}
         />
       </PageFrame>
     );
@@ -282,10 +288,10 @@ function LoanRow({ l }: { l: MyLoan }) {
         <p className="text-sm text-fg-muted">
           <Period start={l.plannedStart} end={l.plannedEnd} />
         </p>
-        <p className="text-sm text-fg-muted">{describeProject(l.projectReason)}</p>
+        <p className="text-sm text-fg-muted">{describeProject(l.projectKind, l.projectReason)}</p>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-3">
-        <LoanStateBadge status={l.effective} cancelled={l.cancelled} withReserves={l.items.some((i) => i.returnCondition === "DEGRADE" || i.returnCondition === "HORS_SERVICE")} />
+        <LoanStateBadge status={l.effective} withReserves={l.items.some((i) => i.returnCondition === "DEGRADE" || i.returnCondition === "HORS_SERVICE")} />
         <LinkButton href={`/materiel/emprunts/${l.id}`} variant="secondary" aria-label={`Ouvrir l’emprunt : ${names.join(", ")}`}>
           Ouvrir
         </LinkButton>
@@ -349,12 +355,12 @@ export async function LoanDetailView({ id }: { id: string }) {
   const ctx = await getContext();
   const data = await getLoan(ctx, id);
   if (!data) notFound();
-  const { loan, history, pickupPlace, effective, cancelled, withReserves } = data;
+  const { loan, history, place, effective, withReserves } = data;
   const manager = isManager(ctx);
   const own = loan.borrowerId === ctx.userId;
   const names = loan.items.map((i) => i.item.label).join(", ");
   const accessories = [...new Set(loan.items.flatMap((i) => i.item.accessories))];
-  const state = loanState(effective, { cancelled, withReserves });
+  const state = loanState(effective, { withReserves });
   const counterItems = loan.items.map((i) => ({ id: i.itemId, name: `${i.item.label} (réf. ${i.item.inventoryNumber})`, accessories: i.item.accessories }));
 
   return (
@@ -368,7 +374,7 @@ export async function LoanDetailView({ id }: { id: string }) {
         { label: names.length > 40 ? `${names.slice(0, 40)}…` : names, href: `/materiel/emprunts/${loan.id}` },
       ]}
       actions={
-        effective !== "REFUSE" && (own || manager) ? (
+        effective !== "REFUSE" && effective !== "ANNULE" && (own || manager) ? (
           <a href={`/materiel/emprunts/${loan.id}/ics`} download className={buttonClasses("secondary")}>
             <CalendarPlus aria-hidden /> Ajouter à mon agenda
           </a>
@@ -376,14 +382,20 @@ export async function LoanDetailView({ id }: { id: string }) {
       }
     >
       <div className="flex flex-wrap items-center gap-3">
-        <LoanStateBadge status={effective} cancelled={cancelled} withReserves={withReserves} />
+        <LoanStateBadge status={effective} withReserves={withReserves} />
         {effective === "EN_RETARD" ? <span className="font-medium text-danger-fg">Rapportez le matériel dès que possible.</span> : null}
       </div>
 
       {loan.status === "REFUSE" && loan.decisionNote ? (
         <div role="note" className="rounded-lg border border-border bg-danger-soft p-4 text-danger-fg">
-          <p className="font-medium">{cancelled ? "Emprunt annulé" : "Motif du refus"}</p>
+          <p className="font-medium">Motif du refus</p>
           <p>{loan.decisionNote}</p>
+        </div>
+      ) : null}
+      {loan.status === "ANNULE" ? (
+        <div role="note" className="rounded-lg border border-border bg-surface-muted p-4">
+          <p className="font-medium">Emprunt annulé{loan.cancelledAt ? ` le ${formatDateTime(loan.cancelledAt, TZ)}` : ""}</p>
+          {loan.cancelReason ? <p>{loan.cancelReason}</p> : null}
         </div>
       ) : null}
 
@@ -400,18 +412,20 @@ export async function LoanDetailView({ id }: { id: string }) {
             <Period start={loan.plannedStart} end={loan.plannedEnd} />
           </dd>
           <dt className="font-medium text-fg-muted">Lieu de retrait</dt>
-          <dd>{pickupPlace}</dd>
+          <dd>
+            <PlaceText place={place} />
+          </dd>
           <dt className="font-medium text-fg-muted">Code de retrait</dt>
           <dd>
             <span className="font-mono text-lg tracking-wider">{loanCode(loan.id)}</span> <span className="text-sm text-fg-muted">à donner au comptoir</span>
           </dd>
           <dt className="font-medium text-fg-muted">Projet</dt>
-          <dd>{describeProject(loan.projectReason)}</dd>
+          <dd>{describeProject(loan.projectKind, loan.projectReason)}</dd>
           {loan.session ? (
             <>
               <dt className="font-medium text-fg-muted">Séance liée</dt>
               <dd>
-                {loan.session.course.title}, le {formatDateTime(loan.session.startsAt, TZ)}
+                <Link href={`/cours/seance/${loan.session.id}`}>{loan.session.course.title}</Link>, le {formatDateTime(loan.session.startsAt, TZ)}
               </dd>
             </>
           ) : null}

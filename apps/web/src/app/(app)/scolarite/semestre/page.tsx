@@ -5,8 +5,7 @@ import { assertModuleEnabled } from "@/modules/guard";
 import { getContext, inTenant } from "@/server/context";
 import { Card, EmptyState, LinkButton, PageHeader, StatusBadge, type DataColumn } from "@/ui";
 import { moyenneCompetence } from "@/features/scolarite/calcul";
-import { calculerPourEtudiant, chargerSemestre, cleJury, lireRegles, listerSemestres, departementsVisibles } from "@/features/scolarite/data";
-import type { VerrouJury } from "@/features/scolarite/actions";
+import { calculerPourEtudiant, chargerSemestre, decisionsPubliees, departementsVisibles, lireRegles, lireVerrouJury, listerSemestres } from "@/features/scolarite/data";
 import { RecalculerBouton, SemestreSelect } from "@/features/scolarite/JuryClient";
 import { formaterNombre } from "@/features/scolarite/libelles";
 import * as droits from "@/features/scolarite/permissions";
@@ -135,9 +134,9 @@ async function MonSemestre() {
       for (const p of periods) {
         const d = await chargerSemestre(tx, ctx, p.id, i.programId, { etudiantIds: [ctx.userId], publieesSeulement: true });
         const sr = await tx.semesterResult.findUnique({ where: { studentId_periodId: { studentId: ctx.userId, periodId: p.id } }, include: { decisions: { orderBy: { createdAt: "desc" }, take: 1 } } });
-        const verrou = (await tx.organizationSetting.findUnique({ where: { scopeId_key: { scopeId: ctx.organizationId, key: cleJury(p.id, i.programId) } } }))?.value as VerrouJury | undefined;
-        const comment = verrou?.publieLe ? sr?.decisions[0]?.comment : null;
-        const code = comment?.match(/^\[([A-Z0-9]+)\]/)?.[1] ?? null;
+        const verrou = await lireVerrouJury(tx, ctx.organizationId, p.id, i.programId);
+        const dec = decisionsPubliees(verrou) ? sr?.decisions[0] : null;
+        const code = dec ? (dec.code ?? regles.codesJury.find((c) => c.outcome === dec.outcome)?.code ?? null) : null;
         sortie.push({ code: p.code, d, r: calculerPourEtudiant(d, ctx.userId, regles), decision: code ? { code, label: regles.codesJury.find((c) => c.code === code)?.label ?? code } : null });
       }
     }

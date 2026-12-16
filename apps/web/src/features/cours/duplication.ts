@@ -1,3 +1,4 @@
+import type { PageVisibility } from "./access";
 import { descendantIds, type TreePage } from "./tree";
 
 export type DuplicationMode = "tout" | "structure" | "sans-corriges";
@@ -11,7 +12,7 @@ export const duplicationModes: { id: DuplicationMode; label: string; description
 export interface SourcePage extends TreePage {
   slug: string;
   contentMd: string;
-  visibility: "ENSEIGNANTS" | "INSCRITS" | "ORGANISATION";
+  visibility: PageVisibility;
   published: boolean;
 }
 
@@ -35,7 +36,7 @@ const isCorrige = (title: string) => /corrig/i.test(title.normalize("NFD").repla
  * Plan de duplication d'un espace vers une nouvelle année.
  * Règles (COU-CA-03) : toutes les nouvelles pages sont créées en brouillon (l’appelant écrit `published: false`),
  * la source n’est jamais modifiée. Les parents précèdent toujours leurs enfants.
- * Les pages de visibilité « équipe » restent réservées à l'équipe.
+ * Les pages de visibilité « équipe » restent réservées à l'équipe ; un public « groupes » (propre à l'année) revient à « inscrits ».
  */
 export function planDuplication(pages: SourcePage[], mode: DuplicationMode): NewPage[] {
   let kept = pages;
@@ -74,6 +75,6 @@ export function planDuplication(pages: SourcePage[], mode: DuplicationMode): New
     title: p.title,
     position: p.position,
     contentMd: mode === "structure" ? "" : p.contentMd,
-    visibility: p.visibility,
+    visibility: p.visibility === "GROUPES" ? "INSCRITS" : p.visibility,
   }));
 }

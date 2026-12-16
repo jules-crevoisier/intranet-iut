@@ -1,33 +1,37 @@
 import "server-only";
 import type { TenantTx } from "@nexus/db";
 import type { ServerContext } from "@/server/context";
-import { compteurs, dateLimiteDepot, depotEnRetard, dureeHeures, dureeMinutes, typeAbsence, type LigneCompteur } from "./absences";
+import { compteurs, dateLimiteDepot, depotEnRetard, dureeHeures, dureeMinutes, minutesAbsence, type LigneCompteur } from "./absences";
 import {
-  cleAppel,
-  cleRattrapage,
+  calculerPourEtudiant,
+  chargerSemestre,
   departementsVisibles,
   etudiantsEvaluation,
-  lireDossiers,
+  lireVerrouJury,
   nomComplet,
-  type DossierJustificatif,
+  type OptionSemestre,
 } from "./data";
-import { aTiersTemps, detecterConflits } from "./examens";
-import { calculerPourEtudiant, chargerSemestre, cleJury, type OptionSemestre } from "./data";
+import { aTiersTemps, amenagementsValides, detecterConflits, dureeMajoree, majorationTemps, type Amenagement } from "./examens";
 import { proposerDecision, type ResultatUE, type StatutSemestre } from "./calcul";
-import type { VerrouJury } from "./actions";
-import { formaterDate, formaterDateHeure, formaterHeure } from "./libelles";
+import { LIBELLE_AMENAGEMENT, LIBELLE_CATEGORIE_JUSTIFICATIF, formaterDate, formaterDateHeure, formaterHeure } from "./libelles";
 import type { ReglesScolarite } from "./regles";
-import type { Rattrapage } from "./actions";
 
 /* ------------------------------------------------------------------ Absences d'un étudiant */
 
 export type StatutAbsenceAffiche = "NON_JUSTIFIEE" | "DEPOSE" | "COMPLEMENT" | "JUSTIFIEE" | "REFUSEE";
+
+/** État d'un justificatif tel que l'interface le présente (le statut en base distingue accepté et refusé). */
+export type EtatJustificatif = "EN_ATTENTE" | "COMPLEMENT" | "DECIDE";
+const etatJustificatif = (s: "EN_ATTENTE" | "COMPLEMENT_DEMANDE" | "ACCEPTEE" | "REFUSEE"): EtatJustificatif =>
+  s === "EN_ATTENTE" ? "EN_ATTENTE" : s === "COMPLEMENT_DEMANDE" ? "COMPLEMENT" : "DECIDE";
 
 export interface LigneAbsence {
   id: string;
   date: string;
   horaire: string;
   matiere: string;
+  /** Séance concernée (lien vers /cours/seance/<id>). */
+  seanceId: string | null;
   type: "ABSENCE" | "RETARD";
   heures: number;
   minutes: number;
@@ -35,7 +39,7 @@ export interface LigneAbsence {
   motif: string;
   limite: string | null;
   limiteDepassee: boolean;
-  dossierId: string | null;
+  justificationId: string | null;
   complement: string | null;
   aPiece: boolean;
   deposable: boolean;
@@ -45,38 +49,39 @@ export async function absencesEtudiant(tx: TenantTx, ctx: ServerContext, student
   const maintenant = new Date();
   const absences = await tx.absence.findMany({
     where: { organizationId: ctx.organizationId, studentId },
-    include: { session: { include: { course: { select: { code: true, title: true } } } }, justification: true },
+    include: {
+      session: { include: { course: { select: { code: true, title: true } } } },
+      justification: { select: { id: true, status: true, complementRequest: true, decisionNote: true, documentKey: true } },
+    },
     orderBy: { startsAt: "desc" },
   });
-  const dossiers = (await lireDossiers(tx, ctx.organizationId)).filter((d) => d.studentId === studentId);
-  const parAbsence = new Map<string, DossierJustificatif>();
-  for (const d of dossiers) for (const id of d.absenceIds) parAbsence.set(id, d);
 
   const lignes: LigneAbsence[] = absences.map((a) => {
-    const d = parAbsence.get(a.id);
+    const j = a.justification;
     const limite = dateLimiteDepot(a.endsAt, regles.absences.delaiDepotJours);
-    const type = typeAbsence(a.startsAt, a.endsAt, a.session?.startsAt ?? null, a.session?.endsAt ?? null);
     let statut: StatutAbsenceAffiche = "NON_JUSTIFIEE";
     if (a.status === "JUSTIFIEE") statut = "JUSTIFIEE";
-    else if (a.status === "EN_ATTENTE") statut = d?.etat === "COMPLEMENT" ? "COMPLEMENT" : "DEPOSE";
-    else if (a.justification?.status === "REFUSEE") statut = "REFUSEE";
+    else if (a.status === "EN_ATTENTE") statut = j?.status === "COMPLEMENT_DEMANDE" ? "COMPLEMENT" : "DEPOSE";
+    else if (j?.status === "REFUSEE") statut = "REFUSEE";
+    const rouverte = statut === "NON_JUSTIFIEE" || statut === "REFUSEE";
     return {
       id: a.id,
       date: formaterDate(a.startsAt),
       horaire: `${formaterHeure(a.startsAt)}–${formaterHeure(a.endsAt)}`,
       matiere: a.session?.course ? `${a.session.course.code} ${a.session.course.title}` : "Séance non précisée",
-      type,
+      seanceId: a.sessionId,
+      type: a.kind,
       heures: dureeHeures(a.startsAt, a.endsAt),
-      minutes: dureeMinutes(a.startsAt, a.endsAt),
+      minutes: minutesAbsence(a),
       statut,
-      // Seule la décision générique est affichée ; le motif déclaré reste dans le dossier.
-      motif: a.justification?.decisionNote ?? "",
-      limite: statut === "NON_JUSTIFIEE" || statut === "REFUSEE" ? formaterDate(limite) : null,
-      limiteDepassee: (statut === "NON_JUSTIFIEE" || statut === "REFUSEE") && depotEnRetard(a.endsAt, regles.absences.delaiDepotJours, maintenant),
-      dossierId: d?.dossierId ?? null,
-      complement: statut === "COMPLEMENT" ? (d?.complementDemande ?? null) : null,
-      aPiece: !!d?.piece,
-      deposable: statut === "NON_JUSTIFIEE" || statut === "REFUSEE",
+      // Seule la décision générique est affichée ; le motif déclaré reste dans le justificatif.
+      motif: j?.decisionNote ?? "",
+      limite: rouverte ? formaterDate(limite) : null,
+      limiteDepassee: rouverte && depotEnRetard(a.endsAt, regles.absences.delaiDepotJours, maintenant),
+      justificationId: j?.id ?? null,
+      complement: statut === "COMPLEMENT" ? (j?.complementRequest ?? null) : null,
+      aPiece: !!j?.documentKey,
+      deposable: rouverte,
     };
   });
 
@@ -117,17 +122,12 @@ export async function absencesGroupe(tx: TenantTx, ctx: ServerContext, regles: R
         ? { student: { enrollments: { some: { organizationId: ctx.organizationId, program: { departmentId: { in: depts } } } } } }
         : {}),
     },
-    include: { student: { select: { firstName: true, lastName: true } }, session: { select: { startsAt: true, endsAt: true } } },
+    include: { student: { select: { firstName: true, lastName: true } } },
   });
   const parEtudiant = new Map<string, { nom: string; lignes: LigneCompteur[] }>();
   for (const a of absences) {
     const e = parEtudiant.get(a.studentId) ?? { nom: nomComplet(a.student), lignes: [] };
-    e.lignes.push({
-      statut: a.status,
-      heures: dureeHeures(a.startsAt, a.endsAt),
-      type: typeAbsence(a.startsAt, a.endsAt, a.session?.startsAt ?? null, a.session?.endsAt ?? null),
-      minutes: dureeMinutes(a.startsAt, a.endsAt),
-    });
+    e.lignes.push({ statut: a.status, heures: dureeHeures(a.startsAt, a.endsAt), type: a.kind, minutes: minutesAbsence(a) });
     parEtudiant.set(a.studentId, e);
   }
   return [...parEtudiant.entries()]
@@ -138,7 +138,7 @@ export async function absencesGroupe(tx: TenantTx, ctx: ServerContext, regles: R
     .sort((a, b) => b.nonJustifiees - a.nonJustifiees || a.nom.localeCompare(b.nom, "fr"));
 }
 
-/* ------------------------------------------------------------------ File des justificatifs */
+/* ------------------------------------------------------------------ File des justificatifs (secrétariat) */
 
 export interface LigneDossier {
   id: string;
@@ -146,11 +146,13 @@ export interface LigneDossier {
   depot: string;
   depotTri: string;
   motif: string;
+  categorie: string;
   commentaire: string;
-  absences: string[];
+  absences: { id: string; texte: string; seanceId: string | null }[];
   aPiece: boolean;
   pieceNom: string;
-  etat: DossierJustificatif["etat"];
+  etat: EtatJustificatif;
+  decision: "ACCEPTEE" | "REFUSEE" | null;
   complement: string;
   tardif: boolean;
   echeance: string | null;
@@ -158,55 +160,74 @@ export interface LigneDossier {
 }
 
 export async function fileJustificatifs(tx: TenantTx, ctx: ServerContext) {
-  const dossiers = await lireDossiers(tx, ctx.organizationId);
-  const etudiants = await tx.user.findMany({
-    where: { organizationId: ctx.organizationId, id: { in: [...new Set(dossiers.map((d) => d.studentId))] } },
-    select: { id: true, firstName: true, lastName: true },
+  const justifs = await tx.justification.findMany({
+    where: {
+      organizationId: ctx.organizationId,
+      // À traiter, ou décidés avec une pièce encore conservée (les autres n'ont plus rien à gérer).
+      OR: [{ status: { in: ["EN_ATTENTE", "COMPLEMENT_DEMANDE"] } }, { documentKey: { not: null } }],
+    },
+    include: {
+      student: { select: { firstName: true, lastName: true } },
+      absences: { include: { session: { include: { course: { select: { code: true } } } } }, orderBy: { startsAt: "asc" } },
+    },
+    orderBy: { submittedAt: "asc" },
+    take: 400,
   });
-  const noms = new Map(etudiants.map((u) => [u.id, nomComplet(u)]));
-  const abs = await tx.absence.findMany({
-    where: { organizationId: ctx.organizationId, id: { in: dossiers.flatMap((d) => d.absenceIds) } },
-    include: { session: { include: { course: { select: { code: true } } } } },
-  });
-  const parId = new Map(abs.map((a) => [a.id, a]));
-  const lignes: LigneDossier[] = dossiers
-    .map((d) => ({
-      id: d.dossierId,
-      etudiant: noms.get(d.studentId) ?? "Étudiant inconnu",
-      depot: formaterDateHeure(new Date(d.depotLe)),
-      depotTri: d.depotLe,
-      motif: d.motifLabel,
-      commentaire: d.commentaire,
-      absences: d.absenceIds.flatMap((id) => {
-        const a = parId.get(id);
-        return a ? [`${formaterDate(a.startsAt)}, ${formaterHeure(a.startsAt)}–${formaterHeure(a.endsAt)}${a.session?.course ? ` (${a.session.course.code})` : ""}`] : [];
-      }),
-      aPiece: !!d.piece,
-      pieceNom: d.piece?.nom ?? "",
-      etat: d.etat,
-      complement: d.complementDemande ?? "",
-      tardif: d.tardif,
-      echeance: d.supprimerLe ? formaterDate(new Date(d.supprimerLe)) : null,
-      suivi: d.dossierId.slice(0, 8).toUpperCase(),
-    }))
-    .sort((a, b) => a.depotTri.localeCompare(b.depotTri));
+  const lignes: LigneDossier[] = justifs.map((j) => ({
+    id: j.id,
+    etudiant: nomComplet(j.student),
+    depot: formaterDateHeure(j.submittedAt),
+    depotTri: j.submittedAt.toISOString(),
+    motif: j.reasonLabel ?? "Motif effacé",
+    categorie: LIBELLE_CATEGORIE_JUSTIFICATIF[j.category] ?? j.category,
+    commentaire: j.comment ?? "",
+    absences: j.absences.map((a) => ({
+      id: a.id,
+      texte: `${formaterDate(a.startsAt)}, ${formaterHeure(a.startsAt)}–${formaterHeure(a.endsAt)}${a.kind === "RETARD" ? ` (retard de ${minutesAbsence(a)} min)` : ""}${a.session?.course ? ` (${a.session.course.code})` : ""}`,
+      seanceId: a.sessionId,
+    })),
+    aPiece: !!j.documentKey,
+    pieceNom: j.documentName ?? "",
+    etat: etatJustificatif(j.status),
+    decision: j.status === "ACCEPTEE" || j.status === "REFUSEE" ? j.status : null,
+    complement: j.complementRequest ?? "",
+    tardif: j.late,
+    echeance: j.documentDeleteAt ? formaterDate(j.documentDeleteAt) : null,
+    suivi: j.id.slice(0, 8).toUpperCase(),
+  }));
   return lignes;
 }
 
-/** Dossiers d'un étudiant, pour qu'il consulte et supprime ses propres pièces. */
-export async function mesDossiers(tx: TenantTx, ctx: ServerContext): Promise<{ id: string; suivi: string; depot: string; etat: DossierJustificatif["etat"]; aPiece: boolean; pieceNom: string; complement: string; motif: string }[]> {
-  return (await lireDossiers(tx, ctx.organizationId))
-    .filter((d) => d.studentId === ctx.userId)
-    .map((d) => ({
-      id: d.dossierId,
-      suivi: d.dossierId.slice(0, 8).toUpperCase(),
-      depot: formaterDateHeure(new Date(d.depotLe)),
-      etat: d.etat,
-      aPiece: !!d.piece,
-      pieceNom: d.piece?.nom ?? "",
-      complement: d.complementDemande ?? "",
-      motif: d.motifLabel,
-    }));
+export interface SuiviJustificatif {
+  id: string;
+  suivi: string;
+  depot: string;
+  etat: EtatJustificatif;
+  decision: "ACCEPTEE" | "REFUSEE" | null;
+  aPiece: boolean;
+  pieceNom: string;
+  complement: string;
+  motif: string;
+}
+
+/** Justificatifs d'un étudiant, pour qu'il suive leur traitement et supprime ses propres pièces. */
+export async function mesJustificatifs(tx: TenantTx, ctx: ServerContext): Promise<SuiviJustificatif[]> {
+  const rows = await tx.justification.findMany({
+    where: { organizationId: ctx.organizationId, studentId: ctx.userId },
+    orderBy: { submittedAt: "desc" },
+    take: 100,
+  });
+  return rows.map((j) => ({
+    id: j.id,
+    suivi: j.id.slice(0, 8).toUpperCase(),
+    depot: formaterDateHeure(j.submittedAt),
+    etat: etatJustificatif(j.status),
+    decision: j.status === "ACCEPTEE" || j.status === "REFUSEE" ? j.status : null,
+    aPiece: !!j.documentKey,
+    pieceNom: j.documentName ?? "",
+    complement: j.complementRequest ?? "",
+    motif: j.reasonLabel ?? "",
+  }));
 }
 
 /* ------------------------------------------------------------------ Appel */
@@ -234,17 +255,17 @@ export async function seancesAppel(tx: TenantTx, ctx: ServerContext, tous: boole
     orderBy: { startsAt: "desc" },
     take: 40,
   });
-  const marqueurs = await tx.organizationSetting.findMany({
-    where: { organizationId: ctx.organizationId, scopeId: ctx.organizationId, key: { in: seances.map((s) => cleAppel(s.id)) } },
-    select: { key: true },
+  const clotures = await tx.sessionAttendance.findMany({
+    where: { organizationId: ctx.organizationId, sessionId: { in: seances.map((s) => s.id) } },
+    select: { sessionId: true },
   });
-  const clos = new Set(marqueurs.map((m) => m.key));
+  const clos = new Set(clotures.map((c) => c.sessionId));
   return seances.map((s) => ({
     id: s.id,
     titre: `${s.course.code} ${s.course.title} (${s.kind})`,
     quand: `${formaterDate(s.startsAt)}, ${formaterHeure(s.startsAt)}–${formaterHeure(s.endsAt)}`,
     groupes: s.groups.map((g) => g.group.name).join(", ") || "Aucun groupe affecté",
-    clos: clos.has(cleAppel(s.id)),
+    clos: clos.has(s.id),
     annulee: s.status === "ANNULEE",
   }));
 }
@@ -256,7 +277,7 @@ export interface EtudiantAppel {
   statut: "PRESENT" | "ABSENT" | "RETARD";
   minutes: number;
   justifie: boolean;
-  /** Absence déjà enregistrée par un autre biais (justificatif) : affichée en lecture. */
+  /** Information utile à l'appel (alternance, aménagement horaire, ajout hors liste). */
   note: string;
 }
 
@@ -264,10 +285,10 @@ export async function detailAppel(tx: TenantTx, ctx: ServerContext, sessionId: s
   const s = await tx.session.findFirst({
     where: { id: sessionId, organizationId: ctx.organizationId },
     include: {
-      course: { select: { code: true, title: true } },
+      course: { select: { id: true, code: true, title: true } },
       groups: { include: { group: { select: { id: true, name: true } } } },
       teachers: { select: { teacherId: true } },
-      room: { select: { name: true } },
+      room: { select: { id: true, name: true } },
     },
   });
   if (!s) return null;
@@ -280,7 +301,7 @@ export async function detailAppel(tx: TenantTx, ctx: ServerContext, sessionId: s
             select: {
               studentId: true,
               regime: true,
-              accommodations: true,
+              accommodations: { select: { kind: true, extraTimeRatio: true, validFrom: true, validUntil: true } },
               student: { select: { firstName: true, lastName: true, studentProfile: { select: { studentNumber: true } } } },
             },
           },
@@ -295,21 +316,22 @@ export async function detailAppel(tx: TenantTx, ctx: ServerContext, sessionId: s
     if (dejaVus.has(id)) return;
     dejaVus.add(id);
     const a = parEtudiant.get(id);
-    const minutes = a ? dureeMinutes(a.startsAt, a.endsAt) : 0;
-    const duree = dureeMinutes(s.startsAt, s.endsAt);
     etudiants.push({
       id,
       nom,
       numero,
-      statut: !a ? "PRESENT" : minutes > 0 && minutes < duree ? "RETARD" : "ABSENT",
-      minutes: a && minutes < duree ? minutes : 10,
+      statut: !a ? "PRESENT" : a.kind === "RETARD" ? "RETARD" : "ABSENT",
+      minutes: a?.kind === "RETARD" ? (a.lateMinutes ?? minutesAbsence(a)) : 10,
       justifie: a?.status === "JUSTIFIEE",
       note: info,
     });
   };
   for (const i of inscrits) {
     const e = i.enrollment;
-    ajouter(e.studentId, nomComplet(e.student), e.student.studentProfile?.studentNumber ?? "", e.regime === "ALTERNANCE" ? "Alternant : les semaines en entreprise ne comptent pas comme absences IUT." : "");
+    const infos: string[] = [];
+    if (e.regime === "ALTERNANCE") infos.push("Alternant : les semaines en entreprise ne comptent pas comme absences IUT.");
+    if (amenagementsValides(e.accommodations, s.startsAt).some((a) => a.kind === "AMENAGEMENT_HORAIRE")) infos.push("Aménagement horaire en vigueur.");
+    ajouter(e.studentId, nomComplet(e.student), e.student.studentProfile?.studentNumber ?? "", infos.join(" "));
   }
   // Étudiants ajoutés hors liste lors d'un appel précédent.
   const ajoutes = absencesSeance.filter((a) => !dejaVus.has(a.studentId)).map((a) => a.studentId);
@@ -321,16 +343,16 @@ export async function detailAppel(tx: TenantTx, ctx: ServerContext, sessionId: s
     for (const u of us) ajouter(u.id, nomComplet(u), u.studentProfile?.studentNumber ?? "", "Ajouté hors liste du groupe.");
   }
   etudiants.sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
-  const marqueur = await tx.organizationSetting.findUnique({
-    where: { scopeId_key: { scopeId: ctx.organizationId, key: cleAppel(sessionId) } },
-  });
-  const closLe = marqueur ? new Date((marqueur.value as { closLe: string }).closLe) : null;
+  const cloture = await tx.sessionAttendance.findFirst({ where: { organizationId: ctx.organizationId, sessionId } });
+  const closLe = cloture?.closedAt ?? null;
   return {
     id: s.id,
     titre: `${s.course.code} ${s.course.title}`,
+    courseId: s.course.id,
     kind: s.kind,
     quand: `${formaterDate(s.startsAt)}, ${formaterHeure(s.startsAt)}–${formaterHeure(s.endsAt)}`,
     salle: s.room?.name ?? null,
+    salleId: s.room?.id ?? null,
     groupes: s.groups.map((g) => g.group.name),
     annulee: s.status === "ANNULEE",
     brouillon: s.status === "BROUILLON",
@@ -443,11 +465,12 @@ export async function detailEvaluation(tx: TenantTx, ctx: ServerContext, evaluat
   const fenetre = ev.date ? { startsAt: { lt: new Date(ev.date.getTime() + 86_400_000) }, endsAt: { gte: ev.date } } : null;
   const absents = fenetre
     ? await tx.absence.findMany({
-        where: { organizationId: ctx.organizationId, studentId: { in: etudiants.map((e) => e.id) }, status: "NON_JUSTIFIEE", ...fenetre },
-        select: { studentId: true },
+        where: { organizationId: ctx.organizationId, studentId: { in: etudiants.map((e) => e.id) }, kind: "ABSENCE", status: { in: ["NON_JUSTIFIEE", "JUSTIFIEE"] }, ...fenetre },
+        select: { studentId: true, status: true },
       })
     : [];
-  const absentsSet = new Set(absents.map((a) => a.studentId));
+  const nonJustifies = new Set(absents.filter((a) => a.status === "NON_JUSTIFIEE").map((a) => a.studentId));
+  const justifies = new Set(absents.filter((a) => a.status === "JUSTIFIEE").map((a) => a.studentId));
   const logs = await tx.auditLog.findMany({
     where: {
       organizationId: ctx.organizationId,
@@ -495,10 +518,11 @@ export async function detailEvaluation(tx: TenantTx, ctx: ServerContext, evaluat
         studentId: e.id,
         nom: e.nom,
         numero: e.numero,
-        tiersTemps: aTiersTemps(e.amenagements),
+        tiersTemps: aTiersTemps(e.amenagements, ev.date ?? new Date()),
         demissionnaire: e.demissionnaire,
-        absenceNonJustifiee: absentsSet.has(e.id),
-        statut: (n ? n.status : "ATTENTE") as "NOTE" | "ABSENT" | "DISPENSE" | "DEFAILLANT" | "ATTENTE",
+        absenceNonJustifiee: nonJustifies.has(e.id),
+        absenceJustifiee: justifies.has(e.id),
+        statut: (n ? n.status : "ATTENTE") as "NOTE" | "ABSENT" | "ABSENT_JUSTIFIE" | "DISPENSE" | "DEFAILLANT" | "ATTENTE",
         valeur: n && n.status === "NOTE" && n.value !== null ? String(Number(n.value)).replace(".", ",") : "",
         commentaire: n?.comment ?? "",
       };
@@ -509,18 +533,36 @@ export async function detailEvaluation(tx: TenantTx, ctx: ServerContext, evaluat
 
 /* ------------------------------------------------------------------ Calendrier des examens */
 
+export interface AmenagementEpreuve {
+  kind: string;
+  libelle: string;
+  nombre: number;
+  /** Noms des étudiants concernés : réservés aux rôles de gestion, jamais le motif. */
+  noms: string[];
+}
+
 export interface EpreuveAffichee {
   id: string;
   source: "EVALUATION" | "SEANCE";
   titre: string;
   matiere: string;
+  matiereId: string;
+  /** Séance de l'épreuve (lien vers /cours/seance/<id>), salle (lien vers /salles/<id>). */
+  seanceId: string | null;
+  salleId: string | null;
   quand: string;
   quandTri: string;
   groupes: string;
   salle: string;
   duree: string;
-  tiersTemps: number;
-  tiersTempsNoms: string[];
+  amenagements: AmenagementEpreuve[];
+}
+
+function resumerAmenagements(concernes: { nom: string; amenagements: Amenagement[] }[], date: Date, voirNoms: boolean): AmenagementEpreuve[] {
+  const parType = new Map<string, string[]>();
+  for (const c of concernes)
+    for (const kind of new Set(amenagementsValides(c.amenagements, date).map((a) => a.kind))) parType.set(kind, [...(parType.get(kind) ?? []), c.nom]);
+  return [...parType.entries()].map(([kind, noms]) => ({ kind, libelle: LIBELLE_AMENAGEMENT[kind] ?? kind, nombre: noms.length, noms: voirNoms ? noms.sort((a, b) => a.localeCompare(b, "fr")) : [] }));
 }
 
 export async function calendrierExamens(tx: TenantTx, ctx: ServerContext, voirNoms: boolean) {
@@ -545,7 +587,7 @@ export async function calendrierExamens(tx: TenantTx, ctx: ServerContext, voirNo
     },
     include: {
       course: { select: { code: true, title: true } },
-      room: { select: { name: true } },
+      room: { select: { id: true, name: true } },
       groups: { include: { group: { select: { id: true, name: true } } } },
     },
     orderBy: { startsAt: "asc" },
@@ -553,123 +595,125 @@ export async function calendrierExamens(tx: TenantTx, ctx: ServerContext, voirNo
   const lignes: EpreuveAffichee[] = [];
   const conflits = [] as Parameters<typeof detecterConflits>[0];
   for (const e of evals) {
-    const concernes = await etudiantsEvaluation(tx, ctx.organizationId, e);
-    const tt = concernes.filter((c) => !c.demissionnaire && aTiersTemps(c.amenagements));
+    const concernes = (await etudiantsEvaluation(tx, ctx.organizationId, e)).filter((c) => !c.demissionnaire);
+    const date = e.date!;
+    const resume = resumerAmenagements(concernes, date, voirNoms);
     lignes.push({
       id: `e-${e.id}`,
       source: "EVALUATION",
       titre: e.title,
       matiere: `${e.course.code} ${e.course.title}`,
-      quand: formaterDate(e.date!),
-      quandTri: e.date!.toISOString(),
+      matiereId: e.courseId,
+      seanceId: null,
+      salleId: null,
+      quand: formaterDate(date),
+      quandTri: date.toISOString(),
       groupes: e.group?.name ?? "Promotion entière",
       salle: "À planifier",
-      duree: "Durée normale, majorée d’un tiers pour les étudiants concernés",
-      tiersTemps: tt.length,
-      tiersTempsNoms: voirNoms ? tt.map((t) => t.nom) : [],
+      duree: "Durée normale, majorée pour les étudiants en tiers-temps",
+      amenagements: resume,
     });
-    conflits.push({ id: e.id, titre: `${e.title} (${e.course.code})`, date: e.date!.toISOString().slice(0, 10), groupeIds: e.groupId ? [e.groupId] : [], programmeId: e.course.programId });
+    conflits.push({ id: e.id, titre: `${e.title} (${e.course.code})`, date: date.toISOString().slice(0, 10), groupeIds: e.groupId ? [e.groupId] : [], programmeId: e.course.programId });
   }
   for (const s of seances) {
     const groupeIds = s.groups.map((g) => g.groupId);
     const inscrits = groupeIds.length
       ? await tx.enrollment.findMany({
           where: { organizationId: ctx.organizationId, status: { not: "DEMISSIONNAIRE" }, groups: { some: { groupId: { in: groupeIds } } } },
-          select: { accommodations: true, student: { select: { firstName: true, lastName: true } } },
+          select: { accommodations: { select: { kind: true, extraTimeRatio: true, validFrom: true, validUntil: true } }, student: { select: { firstName: true, lastName: true } } },
         })
       : [];
-    const tt = inscrits.filter((i) => aTiersTemps(i.accommodations));
+    const concernes = inscrits.map((i) => ({ nom: nomComplet(i.student), amenagements: i.accommodations }));
     const minutes = dureeMinutes(s.startsAt, s.endsAt);
+    const ratio = concernes.reduce<number | null>((max, c) => {
+      const m = majorationTemps(c.amenagements, s.startsAt);
+      return m === null ? max : Math.max(max ?? 0, m);
+    }, null);
     lignes.push({
       id: `s-${s.id}`,
       source: "SEANCE",
       titre: `Épreuve en séance (${s.kind})`,
       matiere: `${s.course.code} ${s.course.title}`,
+      matiereId: s.courseId,
+      seanceId: s.id,
+      salleId: s.room?.id ?? null,
       quand: `${formaterDate(s.startsAt)}, ${formaterHeure(s.startsAt)}–${formaterHeure(s.endsAt)}`,
       quandTri: s.startsAt.toISOString(),
       groupes: s.groups.map((g) => g.group.name).join(", ") || "Aucun groupe",
       salle: s.room?.name ?? "Salle non attribuée",
-      duree: `${minutes} min${tt.length ? `, ${Math.ceil((minutes * 4) / 3)} min avec tiers-temps` : ""}`,
-      tiersTemps: tt.length,
-      tiersTempsNoms: voirNoms ? tt.map((t) => nomComplet(t.student)) : [],
+      duree: `${minutes} min${ratio !== null ? `, ${dureeMajoree(minutes, ratio)} min avec tiers-temps` : ""}`,
+      amenagements: resumerAmenagements(concernes, s.startsAt, voirNoms),
     });
   }
   lignes.sort((a, b) => a.quandTri.localeCompare(b.quandTri));
   return { lignes, conflits: detecterConflits(conflits) };
 }
 
-/* ------------------------------------------------------------------ Rattrapages */
+/* ------------------------------------------------------------------ Rattrapages (MakeUpRequest) */
 
 export interface LigneRattrapage {
   id: string;
   evaluationId: string;
+  matiereId: string;
   studentId: string;
   etudiant: string;
   evaluation: string;
   matiere: string;
-  etat: Rattrapage["etat"];
+  etat: "DEMANDE" | "ACCEPTE" | "REFUSE";
   motif: string;
   reponse: string;
   automatique: boolean;
   creeLe: string;
+  /** Date de passation fixée avec le secrétariat. */
+  planifieLe: string | null;
 }
 
 export async function listeRattrapages(tx: TenantTx, ctx: ServerContext, filtre: { etudiantId?: string; matiereIds?: string[] | null }): Promise<LigneRattrapage[]> {
-  const rows = await tx.organizationSetting.findMany({
-    where: { organizationId: ctx.organizationId, scopeId: ctx.organizationId, key: { startsWith: "scolarite:rattrapage:" } },
+  const rows = await tx.makeUpRequest.findMany({
+    where: {
+      organizationId: ctx.organizationId,
+      ...(filtre.etudiantId ? { studentId: filtre.etudiantId } : {}),
+      ...(filtre.matiereIds ? { evaluation: { courseId: { in: filtre.matiereIds } } } : {}),
+    },
+    include: {
+      evaluation: { select: { title: true, courseId: true, course: { select: { code: true, title: true } } } },
+      student: { select: { firstName: true, lastName: true } },
+    },
     orderBy: { createdAt: "desc" },
+    take: 300,
   });
-  const demandes = rows.map((r) => r.value as unknown as Rattrapage).filter((d) => !filtre.etudiantId || d.studentId === filtre.etudiantId);
-  if (!demandes.length) return [];
-  const evals = await tx.evaluation.findMany({
-    where: { organizationId: ctx.organizationId, id: { in: [...new Set(demandes.map((d) => d.evaluationId))] } },
-    include: { course: { select: { code: true, title: true } } },
-  });
-  const parId = new Map(evals.map((e) => [e.id, e]));
-  const users = await tx.user.findMany({
-    where: { organizationId: ctx.organizationId, id: { in: [...new Set(demandes.map((d) => d.studentId))] } },
-    select: { id: true, firstName: true, lastName: true },
-  });
-  const noms = new Map(users.map((u) => [u.id, nomComplet(u)]));
-  return demandes
-    .filter((d) => {
-      const e = parId.get(d.evaluationId);
-      return e && (!filtre.matiereIds || filtre.matiereIds.includes(e.courseId));
-    })
-    .map((d) => {
-      const e = parId.get(d.evaluationId)!;
-      return {
-        id: `${d.evaluationId}:${d.studentId}`,
-        evaluationId: d.evaluationId,
-        studentId: d.studentId,
-        etudiant: noms.get(d.studentId) ?? "Étudiant",
-        evaluation: e.title,
-        matiere: `${e.course.code} ${e.course.title}`,
-        etat: d.etat,
-        motif: d.motif,
-        reponse: d.reponse ?? "",
-        automatique: !!d.automatique,
-        creeLe: formaterDate(new Date(d.creeLe)),
-      };
-    });
+  return rows.map((r) => ({
+    id: r.id,
+    evaluationId: r.evaluationId,
+    matiereId: r.evaluation.courseId,
+    studentId: r.studentId,
+    etudiant: nomComplet(r.student),
+    evaluation: r.evaluation.title,
+    matiere: `${r.evaluation.course.code} ${r.evaluation.course.title}`,
+    etat: r.status,
+    motif: r.reason,
+    reponse: r.response ?? "",
+    automatique: r.automatic,
+    creeLe: formaterDate(r.createdAt),
+    planifieLe: r.scheduledAt ? formaterDateHeure(r.scheduledAt) : null,
+  }));
 }
 
-/** Évaluations manquées par l'étudiant, sans demande déjà déposée. */
+/** Évaluations manquées par l'étudiant (absent, absence justifiée, défaillant), sans demande déjà déposée. */
 export async function evaluationsRattrapables(tx: TenantTx, ctx: ServerContext) {
   const notes = await tx.grade.findMany({
-    where: { organizationId: ctx.organizationId, studentId: ctx.userId, status: { in: ["ABSENT", "DEFAILLANT"] } },
+    where: { organizationId: ctx.organizationId, studentId: ctx.userId, status: { in: ["ABSENT", "ABSENT_JUSTIFIE", "DEFAILLANT"] } },
     include: { evaluation: { include: { course: { select: { code: true, title: true } } } } },
   });
-  const existantes = await tx.organizationSetting.findMany({
-    where: { organizationId: ctx.organizationId, scopeId: ctx.organizationId, key: { in: notes.map((n) => cleRattrapage(n.evaluationId, ctx.userId)) } },
-    select: { key: true },
+  const existantes = await tx.makeUpRequest.findMany({
+    where: { organizationId: ctx.organizationId, studentId: ctx.userId, evaluationId: { in: notes.map((n) => n.evaluationId) } },
+    select: { evaluationId: true },
   });
-  const deja = new Set(existantes.map((e) => e.key));
+  const deja = new Set(existantes.map((e) => e.evaluationId));
   return notes
-    .filter((n) => !deja.has(cleRattrapage(n.evaluationId, ctx.userId)))
+    .filter((n) => !deja.has(n.evaluationId))
     .map((n) => ({ id: n.evaluationId, label: `${n.evaluation.title} (${n.evaluation.course.code})${n.evaluation.date ? `, ${formaterDate(n.evaluation.date)}` : ""}` }));
 }
-
 
 /* ------------------------------------------------------------------ Validation et jury */
 
@@ -705,14 +749,13 @@ export async function tableauSemestre(tx: TenantTx, ctx: ServerContext, option: 
   });
   const heures = new Map<string, number>();
   for (const a of absences) heures.set(a.studentId, (heures.get(a.studentId) ?? 0) + dureeHeures(a.startsAt, a.endsAt));
-  const verrou = (await tx.organizationSetting
-    .findUnique({ where: { scopeId_key: { scopeId: ctx.organizationId, key: cleJury(option.periodId, option.programId) } } })
-    .then((s) => (s?.value ?? null) as VerrouJury | null));
+  const verrou = await lireVerrouJury(tx, ctx.organizationId, option.periodId, option.programId);
   const lignes: LigneSemestre[] = d.etudiants.map((e) => {
     const r = calculerPourEtudiant(d, e.id, regles);
     const p = proposerDecision(r);
     const dec = decisions.get(e.id);
-    const code = dec?.comment?.match(/^\[([A-Z0-9]+)\]/)?.[1] ?? null;
+    // Décision enregistrée sans code (ancienne saisie) : on retrouve le premier code qui porte la même décision.
+    const code = dec ? (dec.code ?? regles.codesJury.find((c) => c.outcome === dec.outcome)?.code ?? null) : null;
     const def = code ? regles.codesJury.find((c) => c.code === code) : null;
     return {
       id: e.id,
@@ -727,9 +770,9 @@ export async function tableauSemestre(tx: TenantTx, ctx: ServerContext, option: 
       explication: p.explication,
       decision: code,
       decisionLibelle: def?.label ?? null,
-      decisionMotif: dec?.comment?.replace(/^\[[A-Z0-9]+\]\s*/, "") ?? "",
+      decisionMotif: dec?.comment ?? "",
       heuresNonJustifiees: Math.round((heures.get(e.id) ?? 0) * 100) / 100,
-      amenagements: e.amenagements.length > 0,
+      amenagements: amenagementsValides(e.amenagements, new Date()).length > 0,
     };
   });
   return { lignes, ues: d.ues, verrou };

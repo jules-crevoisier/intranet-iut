@@ -7,7 +7,7 @@ import { Card, EmptyState, PageHeader, Skeleton, SkeletonGroup } from "@/ui";
 import { EdtNav } from "@/features/emploi-du-temps/EdtNav";
 import { IcsLinks, type IcsRow } from "@/features/emploi-du-temps/IcsLinks";
 import { tokenFor } from "@/features/emploi-du-temps/ics-links";
-import { getFilterOptions, getOwnGroupIds, isManager } from "@/features/emploi-du-temps/queries";
+import { getDepartments, getFilterOptions, getOwnGroupIds, seesAllPlannings } from "@/features/emploi-du-temps/queries";
 
 export const metadata: Metadata = { title: "Abonnement au calendrier (ICS) - Emploi du temps" };
 
@@ -16,8 +16,12 @@ async function Links() {
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  const manager = isManager(ctx);
-  const [options, own] = await Promise.all([manager ? getFilterOptions(ctx) : Promise.resolve(null), ctx.role === "etudiant" ? getOwnGroupIds(ctx) : Promise.resolve([] as string[])]);
+  const all = seesAllPlannings(ctx);
+  const [options, departments, own] = await Promise.all([
+    all ? getFilterOptions(ctx) : Promise.resolve(null),
+    all ? getDepartments(ctx) : Promise.resolve([]),
+    ctx.role === "etudiant" ? getOwnGroupIds(ctx) : Promise.resolve([] as string[]),
+  ]);
   const ownGroups = ctx.role === "etudiant" ? (await getFilterOptions(ctx)).groups.filter((g) => own.includes(g.id)) : [];
 
   const wanted: { kind: IcsRow["kind"]; id: string; label: string }[] = [
@@ -25,15 +29,22 @@ async function Links() {
     ...ownGroups.map((g) => ({ kind: "groupe" as const, id: g.id, label: `Groupe ${g.name}` })),
     ...(options ? options.groups.map((g) => ({ kind: "groupe" as const, id: g.id, label: `Groupe ${g.name}` })) : []),
     ...(options ? options.rooms.map((r) => ({ kind: "salle" as const, id: r.id, label: `Salle ${r.name}` })) : []),
+    ...departments.map((d) => ({ kind: "departement" as const, id: d.id, label: `Département ${d.name}` })),
   ];
-  const rows: IcsRow[] = await inTenant(ctx, async (tx) =>
-    Promise.all(wanted.map(async (w) => ({ ...w, url: `${proto}://${host}/emploi-du-temps/ics/${await tokenFor(tx, ctx.organizationId, w.kind, w.id)}.ics` }))),
-  );
+  const rows: IcsRow[] = await inTenant(ctx, async (tx) => {
+    const out: IcsRow[] = [];
+    for (const w of wanted) {
+      const { token, revoked } = await tokenFor(tx, ctx.organizationId, w.kind, w.id);
+      out.push({ ...w, revoked, url: `${proto}://${host}/emploi-du-temps/ics/${token}.ics` });
+    }
+    return out;
+  });
   if (!rows.length) return <EmptyState title="Aucun calendrier disponible" description="Aucun flux n’est ouvert pour votre profil." />;
 
   const mine = rows.filter((r) => r.kind === "personne");
   const groups = rows.filter((r) => r.kind === "groupe");
   const rooms = rows.filter((r) => r.kind === "salle");
+  const depts = rows.filter((r) => r.kind === "departement");
   return (
     <div className="flex flex-col gap-6">
       <Card title="Comment s’abonner">
@@ -60,6 +71,12 @@ async function Links() {
         <section aria-labelledby="ics-salles" className="flex flex-col gap-3">
           <h2 id="ics-salles" className="text-xl font-semibold">Salles</h2>
           <IcsLinks rows={rooms} />
+        </section>
+      ) : null}
+      {depts.length ? (
+        <section aria-labelledby="ics-depts" className="flex flex-col gap-3">
+          <h2 id="ics-depts" className="text-xl font-semibold">Départements</h2>
+          <IcsLinks rows={depts} />
         </section>
       ) : null}
     </div>

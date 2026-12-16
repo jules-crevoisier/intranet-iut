@@ -35,6 +35,7 @@ function CourseRow({ c }: { c: MyCourse }) {
         </p>
       </div>
       {!c.spaceId ? <StatusBadge tone="neutral">Contenu à venir</StatusBadge> : null}
+      {c.spaceStatus === "A_VENIR" ? <StatusBadge tone="info">Version à venir</StatusBadge> : null}
     </li>
   );
 }
@@ -50,6 +51,11 @@ function HitItem({ h }: { h: SearchHit }) {
           <>
             {" "}
             <StatusBadge tone="neutral">Brouillon</StatusBadge>
+          </>
+        ) : h.scheduledFor ? (
+          <>
+            {" "}
+            <StatusBadge tone="info">Programmée pour le {formatDate(h.scheduledFor)}</StatusBadge>
           </>
         ) : null}
       </p>
@@ -78,6 +84,7 @@ function RecentList({ items, empty }: { items: RecentPage[]; empty: string }) {
           </PageLink>
           <span className="text-sm text-fg-muted">
             {p.courseLabel}, modifiée le {formatDate(p.updatedAt)}
+            {p.scheduledFor ? `, publication programmée le ${formatDate(p.scheduledFor)}` : ""}
           </span>
         </li>
       ))}
@@ -97,6 +104,11 @@ export async function Home({ searchParams }: { searchParams: Promise<{ q?: strin
 
   return (
     <div className="flex flex-col gap-6">
+      {ctx.dbRole === "ADMIN" ? (
+        <p>
+          <Link href="/cours/import">Importer des cours depuis BookStack</Link>
+        </p>
+      ) : null}
       <Card title="Rechercher dans les cours">
         <form action="/cours" method="get" role="search" className="flex flex-col gap-4 sm:flex-row sm:items-end">
           <TextField name="q" label="Mot ou expression" defaultValue={data.query} type="search" className="sm:max-w-md" />
@@ -169,7 +181,7 @@ export async function Home({ searchParams }: { searchParams: Promise<{ q?: strin
         <div className="flex flex-col gap-6">
           {data.isTeacher ? (
             <Card title="Brouillons en cours">
-              <RecentList items={data.drafts} empty="Aucun brouillon : toutes vos pages sont publiées." />
+              <RecentList items={data.drafts} empty="Aucun brouillon ni publication programmée : toutes vos pages sont publiées." />
             </Card>
           ) : null}
           <Card title="Récemment modifiés">

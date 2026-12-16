@@ -1,12 +1,7 @@
-/**
- * Besoin de cours : le schéma n'a pas de modèle dédié. Il est stocké dans OrganizationSetting
- * (une ligne par séance et par famille, clé « materiel.besoin.<séance>.<famille> », portée = établissement).
- * Voir le rapport : un modèle CourseMaterialNeed serait préférable.
- */
-
-export const NEED_PREFIX = "materiel.besoin.";
+/** Besoin de cours (modèle CourseEquipmentNeed) : un enseignant déclare le matériel à emprunter pour une séance. */
 
 export interface Need {
+  id: string;
   sessionId: string;
   categoryId: string;
   /** Quantité à emprunter par étudiant. */
@@ -18,42 +13,32 @@ export interface Need {
   declaredAt: string;
 }
 
-export function needKey(sessionId: string, categoryId: string): string {
-  return `${NEED_PREFIX}${sessionId}.${categoryId}`;
-}
-
-export function needIdOf(n: Pick<Need, "sessionId" | "categoryId">): string {
-  return `${n.sessionId}.${n.categoryId}`;
-}
-
-export function parseNeedId(id: string): { sessionId: string; categoryId: string } | null {
-  const i = id.indexOf(".");
-  if (i <= 0 || i === id.length - 1) return null;
-  return { sessionId: id.slice(0, i), categoryId: id.slice(i + 1) };
-}
-
-export function parseNeed(value: unknown): Need | null {
-  if (!value || typeof value !== "object") return null;
-  const v = value as Record<string, unknown>;
-  if (
-    typeof v.sessionId !== "string" ||
-    typeof v.categoryId !== "string" ||
-    typeof v.quantity !== "number" ||
-    typeof v.deadline !== "string" ||
-    typeof v.declaredById !== "string"
-  ) {
-    return null;
-  }
-  if (!Number.isInteger(v.quantity) || v.quantity < 1 || Number.isNaN(Date.parse(v.deadline))) return null;
+/** Convertit une ligne CourseEquipmentNeed en besoin sérialisable. */
+export function toNeed(row: {
+  id: string;
+  sessionId: string;
+  categoryId: string;
+  quantityPerStudent: number;
+  deadline: Date;
+  instruction: string | null;
+  declaredById: string;
+  createdAt: Date;
+}): Need {
   return {
-    sessionId: v.sessionId,
-    categoryId: v.categoryId,
-    quantity: v.quantity,
-    deadline: v.deadline,
-    instruction: typeof v.instruction === "string" ? v.instruction : "",
-    declaredById: v.declaredById,
-    declaredAt: typeof v.declaredAt === "string" ? v.declaredAt : v.deadline,
+    id: row.id,
+    sessionId: row.sessionId,
+    categoryId: row.categoryId,
+    quantity: row.quantityPerStudent,
+    deadline: row.deadline.toISOString(),
+    instruction: row.instruction ?? "",
+    declaredById: row.declaredById,
+    declaredAt: row.createdAt.toISOString(),
   };
+}
+
+/** Lien d'emprunt pour un besoin de cours (lu par l'assistant d'emprunt). */
+export function needLink(needId: string): string {
+  return `/materiel/emprunter?besoin=${needId}`;
 }
 
 /** Faisabilité : stock en service comparé à la quantité totale demandée (non bloquant). */

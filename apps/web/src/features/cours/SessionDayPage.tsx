@@ -1,15 +1,19 @@
 import { ArrowLeft, ArrowRight, CalendarX, PencilLine } from "lucide-react";
 import { getContext } from "@/server/context";
-import { EmptyState, LinkButton, PageHeader, StatusBadge } from "@/ui";
+import { Card, EmptyState, Link, LinkButton, PageHeader, StatusBadge } from "@/ui";
+import { seesDrafts } from "./access";
+import { LinkSessionForm } from "./LinkSessionForm";
 import { Denied, Missing } from "./Denied";
 import { formatDateTime, formatTime, sessionKindLabels } from "./format";
 import { extractMateriel, parseMarkdown } from "./markdown";
 import { PageBody, SommaireBlock } from "./PageReader";
 import { getSessionDay } from "./queries";
+import { buildTree, flattenTree } from "./tree";
 
 /**
  * Cours du jour : /cours/seance/<identifiant de séance>[?page=<identifiant de page>].
- * Sans paramètre, la page est déduite de la progression ; avec `page`, l'enseignant ou le lecteur choisit la page.
+ * La page affichée est celle enregistrée sur la séance (Session.coursePageId) ; le paramètre `page`
+ * permet de consulter une autre page du cours sans modifier le lien.
  */
 export async function SessionDayPage({ params, searchParams }: { params: Promise<{ sessionId: string }>; searchParams: Promise<{ page?: string | string[] }> }) {
   const { sessionId } = await params;
@@ -21,7 +25,7 @@ export async function SessionDayPage({ params, searchParams }: { params: Promise
   if (res.kind === "missing") return <Missing what="Cette séance" />;
   const d = res.data;
   const space = d.space;
-  const isTeam = space?.relation === "equipe";
+  const isTeam = space ? seesDrafts(space.relation) : false;
   const when = `${formatDateTime(d.session.startsAt)} à ${formatTime(d.session.endsAt)}`;
   const kind = sessionKindLabels[d.session.kind] ?? "Séance";
   const materiel = d.page ? extractMateriel(parseMarkdown(d.page.contentMd)) : [];
@@ -59,6 +63,34 @@ export async function SessionDayPage({ params, searchParams }: { params: Promise
         }
       />
 
+      <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+        {d.room ? (
+          <li>
+            Salle : <Link href={`/salles/${d.room.id}`}>{d.room.name}</Link>
+          </li>
+        ) : null}
+        <li>
+          Matière : <Link href={`/previsionnel/matieres/${d.courseId}`}>{d.courseLabel}</Link>
+        </li>
+        {isTeam ? (
+          <li>
+            <Link href={`/materiel/besoins/${d.session.id}`}>Déclarer du matériel pour cette séance</Link>
+          </li>
+        ) : null}
+      </ul>
+      {d.needs.length > 0 ? (
+        <Card title="Matériel à emprunter pour cette séance">
+          <ul className="flex flex-col gap-1.5">
+            {d.needs.map((n) => (
+              <li key={n.id}>
+                <Link href={`/materiel/emprunter?besoin=${n.id}`}>{n.categoryName}</Link>
+                <span className="text-fg-muted"> : à emprunter avant le {formatDateTime(n.deadline)}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
       {!space || !d.page ? (
         <>
         <EmptyState
@@ -67,7 +99,7 @@ export async function SessionDayPage({ params, searchParams }: { params: Promise
           description={
             space
               ? isTeam
-                ? "Choisissez une page du sommaire pour l’afficher, ou ajoutez le bloc « Lier à une séance » dans la page concernée."
+                ? "Associez une page du cours à cette séance ci-dessous, ou choisissez une page du sommaire pour l’afficher."
                 : "L’équipe pédagogique n’a pas encore lié de page à cette séance. Le cours complet reste consultable."
               : "Cette matière n’a pas encore d’espace de cours."
           }
@@ -84,7 +116,7 @@ export async function SessionDayPage({ params, searchParams }: { params: Promise
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-xl font-semibold">{d.page.title}</h2>
             {!d.page.published ? <StatusBadge tone="warning">Brouillon, visible de l’équipe seulement</StatusBadge> : null}
-            {d.pageFromParam ? <StatusBadge tone="info">Page choisie manuellement</StatusBadge> : null}
+            {d.pageSource === "parametre" ? <StatusBadge tone="info">Page choisie dans l’adresse, différente du lien de la séance</StatusBadge> : null}
           </div>
           {materiel.length > 0 ? (
             <p className="text-sm text-fg-muted">
@@ -99,6 +131,17 @@ export async function SessionDayPage({ params, searchParams }: { params: Promise
           </div>
         </>
       )}
+
+      {space?.canManage && space.pages.length > 0 ? (
+        <Card title="Page associée à la séance">
+          <LinkSessionForm
+            sessionId={d.session.id}
+            pages={flattenTree(buildTree(space.pages)).map((p) => ({ id: p.id, label: `${"— ".repeat(p.depth)}${p.title}` }))}
+            linkedPageId={d.linkedPageId}
+            suggestion={d.suggestion}
+          />
+        </Card>
+      ) : null}
     </div>
   );
 }
