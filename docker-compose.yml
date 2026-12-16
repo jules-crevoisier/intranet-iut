@@ -1,6 +1,8 @@
 # Déploiement Dokploy (ou tout hôte Docker) : base PostgreSQL, solveur d'emploi du temps,
 # migrations puis application web. Variables à définir : POSTGRES_PASSWORD, APP_DB_PASSWORD,
 # AUTH_SECRET, SOLVER_API_KEY (valeurs aléatoires, sans caractère spécial).
+# Connexion réelle (facultatif, la démonstration reste le défaut) : AUTH_MODE=sso, CAS_URL (https://cas.exemple.fr/cas)
+# et/ou OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET ; SSO_AUTO_CREATE=1 crée les comptes étudiants et enseignants.
 services:
   db:
     image: postgres:17-alpine
@@ -47,6 +49,12 @@ services:
       DATABASE_URL: postgresql://intranet:${POSTGRES_PASSWORD}@db:5432/intranet
       APP_DATABASE_URL: postgresql://intranet_app:${APP_DB_PASSWORD}@db:5432/intranet
       AUTH_SECRET: ${AUTH_SECRET}
+      AUTH_MODE: ${AUTH_MODE:-demo}
+      CAS_URL: ${CAS_URL:-}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      SSO_AUTO_CREATE: ${SSO_AUTO_CREATE:-}
       SOLVER_URL: http://solver:8000
       SOLVER_API_KEY: ${SOLVER_API_KEY}
     expose:

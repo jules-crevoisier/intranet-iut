@@ -108,7 +108,7 @@ function ProfileMenuInner() {
             ))}
           </MenuSection>
           <Separator className="my-1 h-px bg-border" />
-          <MenuItem href="/connexion" textValue="Se déconnecter" className={itemClass}>
+          <MenuItem href="/api/auth/deconnexion" textValue="Se déconnecter" className={itemClass}>
             <span>Se déconnecter</span>
             <LogOut aria-hidden className="size-4 text-fg-subtle" />
           </MenuItem>
