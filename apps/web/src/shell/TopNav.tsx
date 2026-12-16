@@ -11,7 +11,7 @@ import { isActiveHref, useNavItems } from "./SidebarNav";
 const VISIBLE = 7;
 
 const itemClass =
-  "flex h-10 items-center gap-1.5 rounded-md px-3.5 text-[0.9375rem] text-fg whitespace-nowrap outline-none transition-colors";
+  "flex h-[2.375rem] items-center gap-1.5 rounded-md px-3 text-[0.9375rem] text-fg whitespace-nowrap outline-none transition-colors";
 
 function Items() {
   const pathname = usePathname();
@@ -21,17 +21,17 @@ function Items() {
   const moreActive = more.some((i) => isActiveHref(i.href, pathname));
 
   return (
-    <ul className="flex items-center gap-0.5">
-      {shown.map((item) => {
+    <ul className="flex items-center gap-1">
+      {shown.map((item, index) => {
         const active = isActiveHref(item.href, pathname);
         return (
-          <li key={item.id}>
+          <li key={item.id} className={cn(index === 1 && "ml-1 border-l border-border pl-2")}>
             <Link
               href={item.href}
               aria-current={active ? "page" : undefined}
               className={cn(
                 itemClass,
-                active ? "bg-[#e9e7e1] font-medium" : "data-[hovered]:bg-[#e9e7e1]/60",
+                active ? "bg-surface-hover" : "data-[hovered]:bg-surface-hover",
               )}
             >
               {item.label}
@@ -40,12 +40,12 @@ function Items() {
         );
       })}
       {more.length > 0 ? (
-        <li>
+        <li className="ml-1 border-l border-border pl-2">
           <MenuTrigger>
             <Button
               className={cn(
                 itemClass,
-                moreActive ? "bg-[#e9e7e1] font-medium" : "data-[hovered]:bg-[#e9e7e1]/60",
+                moreActive ? "bg-surface-hover" : "data-[hovered]:bg-surface-hover",
               )}
             >
               Plus

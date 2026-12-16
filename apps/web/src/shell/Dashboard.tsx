@@ -100,7 +100,7 @@ export async function Dashboard() {
   const col3: Block[] = [{ key: "actualites", title: "À la une", node: <AnnouncementsBlock ctx={ctx} /> }, { key: "acces", title: "Accès rapides", node: <QuickLinksBlock ctx={ctx} /> }];
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[16.5rem_minmax(0,1fr)] xl:grid-cols-[17.5rem_minmax(0,1fr)_minmax(0,1fr)]">
+    <div className="nx-home grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[16.5rem_minmax(0,1fr)] xl:grid-cols-[17.5rem_minmax(0,1fr)_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-6 max-lg:order-last lg:row-span-3 xl:row-span-2">
         <ProfileCard />
         {col3.slice(1).map(wrap)}

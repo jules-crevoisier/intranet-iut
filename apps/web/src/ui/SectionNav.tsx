@@ -27,10 +27,10 @@ export function SectionNav({ label, items, className }: { label: string; items: 
                 variant="quiet"
                 aria-current={item.current ? "page" : undefined}
                 className={cn(
-                  "m-0.5 flex min-h-11 items-center gap-2 rounded-md px-4 text-sm whitespace-nowrap no-underline! transition-colors",
+                  "m-0.5 flex min-h-10 items-center gap-2 rounded-md px-4 text-[0.875rem] font-medium whitespace-nowrap no-underline! transition-colors",
                   item.current
-                    ? "bg-[#f1efe9] font-medium text-fg"
-                    : "text-fg data-[hovered]:bg-surface-muted",
+                    ? "bg-surface-hover text-fg"
+                    : "text-fg data-[hovered]:bg-surface-hover",
                 )}
               >
                 {Icon ? <Icon aria-hidden className="size-4 shrink-0" /> : null}

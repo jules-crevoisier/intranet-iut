@@ -52,11 +52,11 @@ export function Dialog({
           sizes[size],
         )}
       >
-        <AriaDialog role={role} className="flex flex-col gap-4 p-6 outline-none">
+        <AriaDialog role={role} className="nx-dialog flex flex-col gap-5 p-6 outline-none">
           {({ close }) => (
             <>
-              <div className="flex flex-col gap-1.5">
-                <Heading slot="title" className="text-lg font-semibold leading-snug">
+              <div className="-mx-6 -mt-6 flex flex-col gap-1.5 border-b border-border px-6 pb-5 pt-6">
+                <Heading slot="title" className="text-[1.375rem] font-medium leading-snug">
                   {title}
                 </Heading>
                 {description ? <p className="text-fg-muted">{description}</p> : null}
@@ -104,7 +104,7 @@ export function ConfirmDialog({
       size="sm"
     >
       {({ close }) => (
-        <div className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <div className="-mx-6 -mb-1 mt-1 flex flex-col-reverse gap-3 border-t border-border px-6 pt-5 sm:flex-row sm:items-center sm:justify-end">
           <Button variant="secondary" autoFocus onPress={close}>
             {cancelLabel}
           </Button>

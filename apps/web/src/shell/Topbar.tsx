@@ -12,7 +12,7 @@ import { ProfileMenu } from "./ProfileMenu";
 import { TopNav } from "./TopNav";
 
 const iconLink =
-  "grid size-10 place-items-center rounded-md text-fg no-underline! data-[hovered]:bg-surface-hover [&_svg]:size-[1.375rem]";
+  "grid size-10 place-items-center rounded-md text-fg no-underline! data-[hovered]:bg-surface-hover [&_svg]:size-5";
 
 /** Barre du haut posée sur le fond : marque, navigation, puis les icônes d'outils. Le rôle de démonstration est dans le menu du profil. */
 export function Topbar() {
@@ -21,7 +21,7 @@ export function Topbar() {
   useCommandPaletteShortcut(toggle);
 
   return (
-    <header className="relative z-40 flex h-15 items-center gap-2 px-4 md:gap-4 md:px-6">
+    <header className="nx-topbar relative z-40 flex h-[var(--topbar-height)] items-center gap-2 border-b border-border bg-surface px-4 md:gap-5 md:px-6">
       {/* usePathname : sous Suspense pour les routes dynamiques (Cache Components). */}
       <Suspense fallback={<span aria-hidden className="size-11 shrink-0 xl:hidden" />}>
         <MobileMenu />
@@ -30,13 +30,13 @@ export function Topbar() {
         href="/"
         variant="quiet"
         aria-label="Ma journée, accueil de l’intranet"
-        className="grid h-10 shrink-0 place-items-center rounded-lg bg-surface px-2.5 data-[hovered]:bg-surface-hover"
+        className="grid h-10 shrink-0 place-items-center rounded-md px-1.5 data-[hovered]:bg-surface-hover"
       >
         <BrandMark className="size-7" />
       </Link>
       <TopNav />
-      <div className="ml-auto flex items-center gap-1 md:gap-3">
-        <IconButton label="Rechercher (Ctrl K)" icon={<Search aria-hidden />} onPress={() => setPaletteOpen(true)} className="text-fg! md:size-10! [&_svg]:size-[1.375rem]!" />
+      <div className="ml-auto flex items-center gap-1 md:gap-2">
+        <IconButton label="Rechercher (Ctrl K)" icon={<Search aria-hidden />} onPress={() => setPaletteOpen(true)} className="text-fg! md:size-10! [&_svg]:size-5!" />
         <Link href="/agenda" variant="quiet" aria-label="Agenda" className={`${iconLink} max-sm:hidden`}>
           <CalendarDays aria-hidden />
         </Link>

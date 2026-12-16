@@ -34,7 +34,7 @@ export function Card({ title, headingLevel = 2, actions, children, className, ic
           {title ? (
             <div className="flex min-w-0 items-center gap-3">
               {icon}
-              <Heading className="text-[1.0625rem] font-normal leading-snug">{title}</Heading>
+              <Heading className="text-[1.0625rem] font-medium leading-snug">{title}</Heading>
             </div>
           ) : (
             <span />

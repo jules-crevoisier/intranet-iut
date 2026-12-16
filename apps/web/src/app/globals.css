@@ -11,20 +11,22 @@
   --band: #142033;
   --bg: #ffffff;
   --surface: #ffffff;
-  --surface-muted: #faf8f4;
-  --surface-hover: #efede8;
-  --border: #e9e7e1;
-  --border-input: #8c887f;
-  --fg: #1d2125;
-  --fg-muted: #565a5f;
-  --fg-subtle: #60646a;
+  --surface-muted: #fcf8f5;
+  --surface-hover: #f5f4f0;
+  --border: #ececea;
+  --border-input: #949494;
+  --fg: #222222;
+  --fg-muted: #5c5b59;
+  --fg-subtle: #707070;
 
-  --accent: #01675c;
-  --accent-hover: #015249;
+  --accent: #00665a;
+  --accent-hover: #00544a;
   --accent-fg: #ffffff;
-  --accent-soft: #e0f1ec;
-  --accent-soft-fg: #014a42;
+  --accent-soft: #d2f2dd;
+  --accent-soft-fg: #054b33;
 
+  --chip: #edece8;
+  --tab-dark: #393a3f;
   --tint-violet: #efebfe;
   --tint-violet-fg: #3d23a8;
   --tint-sky: #e6f1fc;
@@ -40,27 +42,27 @@
   --tint-teal: #def4f2;
   --tint-teal-fg: #0c5a57;
 
-  --success-soft: #d6f3e4;
-  --success-fg: #0b5535;
-  --warning-soft: #fbf0dc;
-  --warning-fg: #774200;
+  --success-soft: #d2f2dd;
+  --success-fg: #054b33;
+  --warning-soft: #fff4d6;
+  --warning-fg: #6b4700;
   --danger: #b42318;
   --danger-hover: #92190f;
   --danger-soft: #fdeaea;
   --danger-fg: #a1170d;
 
-  --overlay: rgb(25 23 31 / 0.45);
+  --overlay: rgb(44 43 48 / 0.82);
   --shadow-pop: none;
   --shadow-raise: none;
 
   --radius-sm: 4px;
   --radius-md: 6px;
-  --radius-lg: 20px;
-  --radius-xl: 24px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
 
   --sidebar-width: 16rem;
   --sidebar-width-collapsed: 4.5rem;
-  --topbar-height: 0px;
+  --topbar-height: 3.75rem;
 }
 
 :root[data-theme="light"] {
@@ -75,6 +77,8 @@
     --surface: #181a1f;
     --surface-muted: #1e2026;
     --surface-hover: #262931;
+    --chip: #2c2f37;
+    --tab-dark: #4a4d55;
     --border: #2c2f37;
     --border-input: #8a8d96;
     --fg: #f1f1ef;
@@ -129,6 +133,8 @@
   --surface: #181a1f;
   --surface-muted: #1e2026;
   --surface-hover: #262931;
+  --chip: #2c2f37;
+  --tab-dark: #4a4d55;
   --border: #2c2f37;
   --border-input: #8a8d96;
   --fg: #f1f1ef;
@@ -168,7 +174,7 @@
 
 /* Mappage vers Tailwind : bg-surface, text-fg-muted, border-border, etc. */
 @theme inline {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --color-canvas: var(--canvas);
   --color-band: var(--band);
   --color-bg: var(--bg);
@@ -186,6 +192,8 @@
   --color-tint-coral-fg: var(--tint-coral-fg);
   --color-tint-teal: var(--tint-teal);
   --color-tint-teal-fg: var(--tint-teal-fg);
+  --color-chip: var(--chip);
+  --color-tab-dark: var(--tab-dark);
   --color-surface: var(--surface);
   --color-surface-muted: var(--surface-muted);
   --color-surface-hover: var(--surface-hover);
@@ -227,8 +235,8 @@ body {
   overflow-x: clip;
   background: var(--canvas);
   color: var(--fg);
-  font-size: 0.9375rem;
-  line-height: 1.55;
+  font-size: 0.875rem;
+  line-height: 1.5;
   
   -webkit-font-smoothing: antialiased;
   min-height: 100dvh;
@@ -236,7 +244,7 @@ body {
 
 h1, h2, h3, h4 {
   color: var(--fg);
-  letter-spacing: -0.022em;
+  letter-spacing: 0;
   text-wrap: balance;
 }
 
@@ -316,6 +324,7 @@ h1, h2, h3, h4 {
 
 /* Fond de l'application : taches de couleur floutées en haut de page (lavande, menthe, crème). */
 .nx-backdrop {
+  display: none;
   position: absolute;
   inset: 0 0 auto 0;
   height: 46rem;
@@ -344,4 +353,9 @@ h1, h2, h3, h4 {
 }
 
 /* Pages intérieures (avec en-tête) : colonne de lecture plus étroite, comme les fiches ; l'accueil garde toute la largeur. */
-main:has(.nx-pagehead) { max-width: 76rem; }
+main:has(.nx-pagehead) { max-width: 80rem; }
+
+/* Accueil : fond flouté coloré sous une barre transparente, cartes plus arrondies (comme l'accueil de la référence). */
+.nx-shell:has(.nx-home) .nx-backdrop { display: block; }
+.nx-shell:has(.nx-home) .nx-topbar { background: transparent; border-color: transparent; }
+.nx-home { --radius-lg: 16px; }

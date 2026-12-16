@@ -11,7 +11,7 @@ import { IconButton } from "@/ui/IconButton";
 export function Notifications() {
   return (
     <DialogTrigger>
-      <IconButton label="Notifications" icon={<Bell aria-hidden />} hideTooltip className="text-fg! md:size-10! [&_svg]:size-[1.375rem]!" />
+      <IconButton label="Notifications" icon={<Bell aria-hidden />} hideTooltip className="text-fg! md:size-10! [&_svg]:size-5!" />
       <Popover
         placement="bottom end"
         offset={8}

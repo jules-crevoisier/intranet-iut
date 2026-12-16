@@ -29,7 +29,7 @@ function first(keys: Selection): string | undefined {
 }
 
 const triggerClass = "flex min-h-11 items-center gap-2 rounded-md px-1.5 data-[hovered]:bg-surface-hover md:min-h-9";
-const avatarClass = "grid size-8 place-items-center rounded-full bg-[#fdd9d0] text-[0.8125rem] font-semibold text-[#8f2a14]";
+const avatarClass = "grid size-8 place-items-center rounded-full bg-[#ffd2cf] text-[0.75rem] font-medium text-[#222222]";
 
 /** Le nom vient du serveur (compte de démonstration du rôle) : attente sous Suspense. */
 export function ProfileMenu() {
