@@ -5,6 +5,7 @@ import { loadFirstName, today } from "@/server/dashboard";
 import { getEnabledModuleIdsSafe } from "@/server/modules";
 import { Skeleton, SkeletonGroup } from "@/ui/Skeleton";
 import { BlockBoundary } from "./BlockBoundary";
+import { EssentialBlock, type EssentialFlags } from "./EssentialBlock";
 import { AnnouncementsBlock, CampusAgendaBlock, QuickLinksBlock } from "./PortalBlocks";
 import {
   AbsencesBlock,
@@ -102,6 +103,17 @@ export async function Dashboard() {
   const blocks = byRole[ctx.role].filter((x): x is Block => x !== null);
   const sessions = blocks.filter((x) => x.key === "seances");
   const tasks = blocks.filter((x) => x.key !== "seances");
+  const keys = new Set(blocks.map((x) => x.key));
+  const flags: EssentialFlags = {
+    sessions: ctx.role === "etudiant" && keys.has("seances") ? "student" : ctx.role === "enseignant" && keys.has("seances") ? "teacher" : null,
+    myLoans: keys.has("emprunts"),
+    loanQueue: keys.has("file-materiel"),
+    absences: keys.has("absences"),
+    grades: keys.has("notes"),
+    constraints: keys.has("contraintes"),
+    justifications: keys.has("justificatifs"),
+    bookings: keys.has("reservations"),
+  };
   const main: Block[] = [{ key: "actualites", title: "À la une", node: <AnnouncementsBlock ctx={ctx} /> }, ...sessions];
   const side: Block[] = [
     { key: "acces", title: "Accès rapides", node: <QuickLinksBlock ctx={ctx} /> },
@@ -123,6 +135,7 @@ export async function Dashboard() {
         </h1>
         <p className="text-lg font-medium text-fg-muted first-letter:uppercase">{day.label}</p>
       </header>
+      {wrap({ key: "essentiel", title: "L’essentiel du jour", node: <EssentialBlock ctx={ctx} flags={flags} /> })}
       <Layout main={main} side={side} />
     </div>
   );
