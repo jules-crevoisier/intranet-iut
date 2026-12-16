@@ -1,6 +1,7 @@
 "use client";
 
-import { Lock } from "lucide-react";
+import { Check, Lock } from "lucide-react";
+import { cn } from "@/ui/cn";
 import { useState } from "react";
 import { Button, StatusBadge, StatusIcon, Tab, TabList, TabPanel, Tabs } from "@/ui";
 import { COURSE_LEVEL_LABEL, COURSE_LEVEL_TONE } from "../../lib/labels";
@@ -20,42 +21,47 @@ export function CourseWorkspace({ course, initialTab }: { course: CourseDetail; 
   const [tab, setTab] = useState<string>(TABS.includes(initialTab as (typeof TABS)[number]) ? initialTab! : "informations");
   return (
     <div className="flex flex-col gap-6">
-      <section aria-labelledby="etat" className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 id="etat" className="text-lg font-semibold">État de la fiche</h2>
-          <StatusBadge tone={COURSE_LEVEL_TONE[course.level]}>{COURSE_LEVEL_LABEL[course.level]}</StatusBadge>
-        </div>
-        <p className="text-fg-muted">
-          L’enseignant renseigne sa matière, le responsable de formation la valide, le responsable de l’emploi du temps la verrouille avant la génération.
-        </p>
-        {course.circuit.comment ? <p>Dernier commentaire : {course.circuit.comment}</p> : null}
-        <CircuitDates course={course} />
-        {course.perms.reason ? (
-          <p className="flex items-start gap-2 font-medium">
-            <Lock aria-hidden className="mt-0.5 size-4 shrink-0" /> {course.perms.reason}
-          </p>
-        ) : null}
-        <LevelActions course={course} />
-      </section>
-
-      {course.issues.length ? (
-        <section aria-labelledby="incomplet" className="flex flex-col gap-2 rounded-lg border border-border bg-warning-soft p-5 text-warning-fg">
-          <h2 id="incomplet" className="font-semibold">
-            {course.issues.length} point{course.issues.length > 1 ? "s" : ""} à corriger dans cette fiche
-          </h2>
-          <ul className="flex flex-col gap-1">
-            {course.issues.map((i) => (
-              <li key={i.code} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <StatusIcon tone={i.severity === "error" ? "danger" : "warning"} className="size-4" />
-                <span>
-                  <span className="font-medium">{ISSUE_TITLE[i.code]}.</span> {i.message}
-                </span>
-                <Button variant="ghost" className="min-h-9 px-2 underline" onPress={() => setTab(i.tab)}>Aller à l’onglet concerné</Button>
-              </li>
-            ))}
-          </ul>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+        <section aria-labelledby="etat" className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5">
+          <h2 id="etat" className="text-lg font-bold">Avancement de la fiche</h2>
+          <p className="text-sm text-fg-muted">L’enseignant renseigne, le responsable de formation valide, le responsable de l’emploi du temps verrouille.</p>
+          <Circuit level={course.level} />
+          <CircuitDates course={course} />
+          {course.circuit.comment ? <p>Dernier commentaire : {course.circuit.comment}</p> : null}
+          {course.perms.reason ? (
+            <p className="flex items-start gap-2 font-medium">
+              <Lock aria-hidden className="mt-0.5 size-4 shrink-0" /> {course.perms.reason}
+            </p>
+          ) : null}
+          <LevelActions course={course} />
         </section>
-      ) : null}
+
+        {course.issues.length ? (
+          <section aria-labelledby="incomplet" className="flex flex-col gap-2 rounded-lg bg-warning-soft p-5 text-warning-fg">
+            <h2 id="incomplet" className="flex items-center gap-2 text-lg font-bold">
+              <StatusIcon tone="warning" className="size-5" />
+              {course.issues.length} point{course.issues.length > 1 ? "s" : ""} à corriger
+            </h2>
+            <ul className="flex flex-col gap-1">
+              {course.issues.map((i) => (
+                <li key={i.code}>
+                  <Button variant="ghost" className="h-auto min-h-11 w-full justify-start whitespace-normal px-2 py-1.5 text-left font-semibold text-warning-fg underline-offset-2 data-[hovered]:underline" onPress={() => setTab(i.tab)}>
+                    <span>
+                      {ISSUE_TITLE[i.code]}
+                      <span className="block text-sm font-normal">{i.message}</span>
+                    </span>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : (
+          <section aria-label="Contrôle de la fiche" className="flex items-center gap-3 rounded-lg bg-tint-mint p-5 font-bold text-tint-mint-fg">
+            <StatusIcon tone="success" className="size-5" />
+            Aucun point à corriger dans cette fiche.
+          </section>
+        )}
+      </div>
 
       <Tabs selectedKey={tab} onSelectionChange={(k) => setTab(String(k))}>
         <TabList aria-label="Sections de la fiche matière">
@@ -75,6 +81,38 @@ export function CourseWorkspace({ course, initialTab }: { course: CourseDetail; 
   );
 }
 
+const STEPS = [
+  { level: "BROUILLON", label: "Renseignée" },
+  { level: "A_VALIDER", label: "Soumise" },
+  { level: "VALIDEE", label: "Validée" },
+  { level: "VERROUILLEE", label: "Verrouillée" },
+] as const;
+
+/** Circuit de la fiche en quatre étapes : faites (coche), en cours (pastille pleine), à venir. L'état est écrit, pas seulement coloré. */
+function Circuit({ level }: { level: CourseDetail["level"] }) {
+  if (level === "HORS_SERVICE") return <StatusBadge tone="neutral">{COURSE_LEVEL_LABEL[level]}</StatusBadge>;
+  const current = STEPS.findIndex((x) => x.level === level);
+  return (
+    <ol className="grid gap-2 sm:grid-cols-4">
+      {STEPS.map((step, i) => {
+        const done = i < current;
+        const now = i === current;
+        return (
+          <li key={step.level} aria-current={now ? "step" : undefined} className={cn("flex items-center gap-2.5 rounded-md px-3 py-2.5", now ? "bg-accent text-accent-fg" : done ? "bg-tint-mint text-tint-mint-fg" : "bg-surface-muted text-fg-muted")}>
+            <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-extrabold", now ? "bg-white text-accent" : done ? "bg-[#0f7a4a] text-white" : "border border-border-input")}>
+              {done ? <Check aria-hidden className="size-4" /> : i + 1}
+            </span>
+            <span className="text-sm font-bold leading-snug">
+              {step.label}
+              <span className="sr-only">{done ? ", étape faite" : now ? ", étape actuelle" : ", à venir"}</span>
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function CircuitDates({ course }: { course: CourseDetail }) {
   const c = course.circuit;
   const lines = [
@@ -83,5 +121,5 @@ function CircuitDates({ course }: { course: CourseDetail }) {
     c.lockedAt ? `verrouillée le ${formatDateTime(c.lockedAt)}` : null,
   ].filter(Boolean);
   if (!lines.length) return null;
-  return <p className="text-fg-muted">{lines.join(", ")}.</p>;
+  return <p className="text-sm text-fg-muted first-letter:uppercase">{lines.join(", ")}.</p>;
 }
