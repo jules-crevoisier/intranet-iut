@@ -19,9 +19,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           Aller au contenu
         </a>
-        <div className="min-h-dvh pt-[var(--topbar-height)]">
+        <div className="relative isolate min-h-dvh">
+          <div aria-hidden className="nx-backdrop" />
           <Topbar />
-          <main id="contenu" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 py-8 outline-none md:px-8">
+          <main id="contenu" tabIndex={-1} className="mx-auto w-full max-w-[90rem] px-4 py-8 outline-none md:px-6">
             <ModuleRouteGuard>{children}</ModuleRouteGuard>
           </main>
         </div>

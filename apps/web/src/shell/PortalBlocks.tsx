@@ -49,11 +49,11 @@ export async function AnnouncementsBlock({ ctx }: { ctx: ServerContext }) {
   const { rows, total } = await loadAnnouncements(ctx, 3);
   const [first, ...rest] = rows;
   return (
-    <section aria-labelledby="bloc-actualites" className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
+    <section aria-labelledby="bloc-actualites" className="flex flex-col gap-5 rounded-lg border border-border bg-surface p-6">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <CardIcon icon={Newspaper} />
-          <h2 id="bloc-actualites" className="text-[1.0625rem] font-semibold">
+          <h2 id="bloc-actualites" className="text-[1.0625rem] font-normal">
             À la une
           </h2>
         </div>

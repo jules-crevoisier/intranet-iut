@@ -1,4 +1,4 @@
-import { CalendarClock } from "lucide-react";
+import { CircleCheck } from "lucide-react";
 import { CardIcon } from "@/ui/Card";
 import type { ServerContext } from "@/server/context";
 import { countdown, loadUpcomingDeadlines } from "@/server/rendus";
@@ -10,11 +10,11 @@ import { monthShort } from "./couleurs";
 export async function ProchainsRendus({ ctx }: { ctx: ServerContext }) {
   const rows = await loadUpcomingDeadlines(ctx, 4);
   return (
-    <section aria-labelledby="bloc-rendus" className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
+    <section aria-labelledby="bloc-rendus" className="flex flex-col gap-5 rounded-lg border border-border bg-surface p-6">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <CardIcon icon={CalendarClock} />
-          <h2 id="bloc-rendus" className="text-[1.0625rem] font-semibold">
+          <CardIcon icon={CircleCheck} />
+          <h2 id="bloc-rendus" className="text-[1.0625rem] font-normal">
             Prochains rendus
           </h2>
         </div>
@@ -25,23 +25,19 @@ export async function ProchainsRendus({ ctx }: { ctx: ServerContext }) {
       {rows.length === 0 ? (
         <p className="text-fg-muted">Aucun rendu prévu prochainement.</p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col gap-3">
           {rows.map((r) => {
             const [, m, d] = r.ymd.split("-");
             const soon = r.daysLeft <= 3;
             return (
-              <li key={r.id} className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
-                <span className="flex size-11 shrink-0 flex-col items-center justify-center rounded-md bg-surface-muted text-fg">
-                  <span className="text-base font-semibold leading-none">{Number(d)}</span>
-                  <span className="text-[0.6875rem] font-medium uppercase leading-tight text-fg-muted">{monthShort[Number(m) - 1]}</span>
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col">
+              <li key={r.id} className="flex items-center justify-between gap-4 rounded-md border border-border px-5 py-4">
+                <span className="flex min-w-0 flex-col gap-1">
                   <span className="line-clamp-2 font-medium leading-snug">{r.title}</span>
-                  <span className="truncate text-sm text-fg-muted">{r.kindLabel}</span>
+                  <span className="truncate text-[0.8125rem] text-fg-muted">
+                    {r.kindLabel}, à rendre le {Number(d)} {monthShort[Number(m) - 1]}
+                  </span>
                 </span>
-                <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-[0.8125rem] font-semibold", soon ? "bg-[#fde0da] text-[#8f2312]" : "bg-surface-hover text-fg-muted")}>
-                  {countdown(r.daysLeft)}
-                </span>
+                <span className={cn("shrink-0 text-[0.8125rem]", soon ? "font-medium text-danger-fg" : "text-fg")}>{countdown(r.daysLeft)}</span>
               </li>
             );
           })}

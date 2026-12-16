@@ -1,7 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import { getModule, type ModuleId } from "@/modules/registry";
 import { getContext } from "@/server/context";
-import { loadFirstName, today } from "@/server/dashboard";
+import { loadFirstName } from "@/server/dashboard";
 import { getEnabledModuleIdsSafe } from "@/server/modules";
 import { Skeleton, SkeletonGroup } from "@/ui/Skeleton";
 import { BlockBoundary } from "./BlockBoundary";
@@ -52,7 +52,6 @@ export function DashboardSkeleton() {
 export async function Dashboard() {
   const ctx = await getContext();
   const [enabled, firstName] = await Promise.all([getEnabledModuleIdsSafe(), loadFirstName(ctx)]);
-  const day = today();
 
   /** Un bloc n'est proposé que si le module est ouvert à ce rôle et activé en base. */
   const has = (id: ModuleId) => getModule(id).roles.includes(ctx.role) && (!enabled || enabled.includes(id));
@@ -101,19 +100,14 @@ export async function Dashboard() {
   const col3: Block[] = [{ key: "actualites", title: "À la une", node: <AnnouncementsBlock ctx={ctx} /> }, { key: "acces", title: "Accès rapides", node: <QuickLinksBlock ctx={ctx} /> }];
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h1 className="text-2xl font-medium leading-tight md:text-[1.75rem]">{firstName ? `Bonjour ${firstName} !` : "Ma journée"}</h1>
-        <p className="text-fg-muted first-letter:uppercase">{day.label}</p>
-      </header>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-5 lg:row-span-2 xl:row-span-1">
-          <ProfileCard />
-          {col3.slice(1).map(wrap)}
-        </div>
-        <div className="flex min-w-0 flex-col gap-5">{[...col1, ...rendus].map(wrap)}</div>
-        <div className="flex min-w-0 flex-col gap-5 lg:col-start-2 xl:col-start-auto">{[col3[0], ...col2.slice(rendus.length)].map(wrap)}</div>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[16.5rem_minmax(0,1fr)] xl:grid-cols-[17.5rem_minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="flex min-w-0 flex-col gap-6 max-lg:order-last lg:row-span-3 xl:row-span-2">
+        <ProfileCard />
+        {col3.slice(1).map(wrap)}
       </div>
+      <h1 className="self-end px-1 pt-4 text-2xl font-normal leading-tight md:text-[1.625rem] xl:col-span-2">{firstName ? `Bonjour ${firstName} !` : "Ma journée"}</h1>
+      <div className="flex min-w-0 flex-col gap-6">{[...col1, ...rendus].map(wrap)}</div>
+      <div className="flex min-w-0 flex-col gap-6">{[col3[0], ...col2.slice(rendus.length)].map(wrap)}</div>
     </div>
   );
 }

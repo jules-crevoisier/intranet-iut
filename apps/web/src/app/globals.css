@@ -7,23 +7,23 @@
 :root {
   color-scheme: light dark;
 
-  --canvas: #f3f1ed;
+  --canvas: #f5f4f0;
   --band: #142033;
   --bg: #ffffff;
   --surface: #ffffff;
   --surface-muted: #faf8f4;
-  --surface-hover: #f0ede7;
-  --border: #e5e1d9;
+  --surface-hover: #efede8;
+  --border: #e9e7e1;
   --border-input: #8c887f;
   --fg: #1d2125;
   --fg-muted: #565a5f;
   --fg-subtle: #60646a;
 
-  --accent: #0b6b5e;
-  --accent-hover: #08574c;
+  --accent: #01675c;
+  --accent-hover: #015249;
   --accent-fg: #ffffff;
-  --accent-soft: #e1f2ec;
-  --accent-soft-fg: #06493f;
+  --accent-soft: #e0f1ec;
+  --accent-soft-fg: #014a42;
 
   --tint-violet: #efebfe;
   --tint-violet-fg: #3d23a8;
@@ -54,13 +54,13 @@
   --shadow-raise: none;
 
   --radius-sm: 4px;
-  --radius-md: 5px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  --radius-md: 6px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
 
   --sidebar-width: 16rem;
   --sidebar-width-collapsed: 4.5rem;
-  --topbar-height: 3.5rem;
+  --topbar-height: 0px;
 }
 
 :root[data-theme="light"] {
@@ -313,3 +313,35 @@ h1, h2, h3, h4 {
   background: var(--band);
   color: var(--fg);
 }
+
+/* Fond de l'application : taches de couleur floutées en haut de page (lavande, menthe, crème). */
+.nx-backdrop {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 46rem;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(38% 42% at 6% 4%, #d3d7ee 0%, rgb(211 215 238 / 0) 100%),
+    radial-gradient(30% 48% at 0% 38%, #d2e7e2 0%, rgb(210 231 226 / 0) 100%),
+    radial-gradient(34% 40% at 30% 0%, #ecebf6 0%, rgb(236 235 246 / 0) 100%),
+    radial-gradient(40% 36% at 96% 2%, #fcf7ee 0%, rgb(252 247 238 / 0) 100%);
+  filter: blur(24px);
+}
+:root[data-theme="dark"] .nx-backdrop { opacity: 0.12; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .nx-backdrop { opacity: 0.12; } }
+
+/* Navigation du module collée sous l'en-tête de page : elle rejoint le bandeau blanc. */
+.nx-pagehead:has(+ .nx-sectionnav) { border-bottom: 0; padding-bottom: 0.25rem; }
+.nx-pagehead + .nx-sectionnav {
+  margin-top: -1.5rem;
+  margin-inline: calc(50% - 50vw);
+  padding: 0.5rem calc(50vw - 50%) 0.75rem;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--surface);
+}
+
+/* Pages intérieures (avec en-tête) : colonne de lecture plus étroite, comme les fiches ; l'accueil garde toute la largeur. */
+main:has(.nx-pagehead) { max-width: 76rem; }

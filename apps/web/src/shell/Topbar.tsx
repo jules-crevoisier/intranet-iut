@@ -1,8 +1,7 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { CalendarDays, CircleHelp, Search } from "lucide-react";
 import { Suspense, useCallback, useState } from "react";
-import { Button } from "react-aria-components";
 import { IconButton } from "@/ui/IconButton";
 import { Link } from "@/ui/Link";
 import { BrandMark } from "./Brand";
@@ -10,41 +9,41 @@ import { CommandPalette, useCommandPaletteShortcut } from "./CommandPalette";
 import { MobileMenu } from "./MobileMenu";
 import { Notifications } from "./Notifications";
 import { ProfileMenu } from "./ProfileMenu";
-import { RoleSwitcher } from "./RoleSwitcher";
 import { TopNav } from "./TopNav";
 
+const iconLink =
+  "grid size-10 place-items-center rounded-md text-fg no-underline! data-[hovered]:bg-surface-hover [&_svg]:size-[1.375rem]";
+
+/** Barre du haut posée sur le fond : marque, navigation, puis les icônes d'outils. Le rôle de démonstration est dans le menu du profil. */
 export function Topbar() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const toggle = useCallback(() => setPaletteOpen((o) => !o), []);
   useCommandPaletteShortcut(toggle);
 
   return (
-    <header className="fixed inset-x-0 top-0 z-40 flex h-[var(--topbar-height)] items-center gap-2 border-b border-border bg-surface px-3 md:gap-3 md:px-5">
+    <header className="relative z-40 flex h-15 items-center gap-2 px-4 md:gap-4 md:px-6">
       {/* usePathname : sous Suspense pour les routes dynamiques (Cache Components). */}
       <Suspense fallback={<span aria-hidden className="size-11 shrink-0 xl:hidden" />}>
         <MobileMenu />
       </Suspense>
-      <Link href="/" variant="quiet" aria-label="Ma journée, accueil de l’intranet" className="flex min-h-11 shrink-0 items-center rounded-md pr-2">
-        <BrandMark />
+      <Link
+        href="/"
+        variant="quiet"
+        aria-label="Ma journée, accueil de l’intranet"
+        className="grid h-10 shrink-0 place-items-center rounded-lg bg-surface px-2.5 data-[hovered]:bg-surface-hover"
+      >
+        <BrandMark className="size-7" />
       </Link>
       <TopNav />
-      <div className="ml-auto flex items-center gap-1 md:gap-2">
-        <Button
-          onPress={() => setPaletteOpen(true)}
-          aria-keyshortcuts="Control+K"
-          className="hidden min-h-9 items-center gap-2 rounded-md border border-border px-3 text-[0.9375rem] text-fg-subtle data-[hovered]:bg-surface-hover md:flex"
-        >
-          <Search aria-hidden className="size-4 shrink-0" />
-          <span>Rechercher</span>
-          <kbd className="rounded border border-border px-1 text-xs font-sans text-fg-subtle">Ctrl K</kbd>
-        </Button>
-        <span className="md:hidden">
-          <IconButton label="Recherche globale" icon={<Search aria-hidden />} onPress={() => setPaletteOpen(true)} hideTooltip />
-        </span>
-        <span className="hidden lg:block">
-          <RoleSwitcher />
-        </span>
+      <div className="ml-auto flex items-center gap-1 md:gap-3">
+        <IconButton label="Rechercher (Ctrl K)" icon={<Search aria-hidden />} onPress={() => setPaletteOpen(true)} className="text-fg! md:size-10! [&_svg]:size-[1.375rem]!" />
+        <Link href="/agenda" variant="quiet" aria-label="Agenda" className={`${iconLink} max-sm:hidden`}>
+          <CalendarDays aria-hidden />
+        </Link>
         <Notifications />
+        <Link href="/design" variant="quiet" aria-label="Aide et design system" className={`${iconLink} max-sm:hidden`}>
+          <CircleHelp aria-hidden />
+        </Link>
         <ProfileMenu />
       </div>
       <CommandPalette isOpen={paletteOpen} onOpenChange={setPaletteOpen} />

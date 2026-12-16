@@ -5,8 +5,8 @@ import { cn } from "./cn";
 /** Icône dans un cercle fin, devant un titre de carte. */
 export function CardIcon({ icon: Icon, className }: { icon: LucideIcon; className?: string }) {
   return (
-    <span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-full border border-border text-fg-muted", className)}>
-      <Icon className="size-[1.125rem]" strokeWidth={1.75} />
+    <span aria-hidden className={cn("grid size-[2.375rem] shrink-0 place-items-center rounded-[8px] bg-[#f2f1ed] text-[#5f5f5c]", className)}>
+      <Icon className="size-5" strokeWidth={1.6} />
     </span>
   );
 }
@@ -28,13 +28,13 @@ export interface CardProps {
 export function Card({ title, headingLevel = 2, actions, children, className, icon, surface }: CardProps) {
   const Heading = `h${headingLevel}` as const;
   return (
-    <div className={cn("flex flex-col gap-4 rounded-lg p-5", surface ?? "border border-border bg-surface", className)}>
+    <div className={cn("flex flex-col gap-5 rounded-lg p-6", surface ?? "border border-border bg-surface", className)}>
       {title || actions ? (
         <div className="flex items-center justify-between gap-3">
           {title ? (
             <div className="flex min-w-0 items-center gap-3">
               {icon}
-              <Heading className="text-[1.0625rem] font-semibold leading-snug">{title}</Heading>
+              <Heading className="text-[1.0625rem] font-normal leading-snug">{title}</Heading>
             </div>
           ) : (
             <span />

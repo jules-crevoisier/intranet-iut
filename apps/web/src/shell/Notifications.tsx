@@ -11,11 +11,11 @@ import { IconButton } from "@/ui/IconButton";
 export function Notifications() {
   return (
     <DialogTrigger>
-      <IconButton label="Notifications" icon={<Bell aria-hidden />} hideTooltip />
+      <IconButton label="Notifications" icon={<Bell aria-hidden />} hideTooltip className="text-fg! md:size-10! [&_svg]:size-[1.375rem]!" />
       <Popover
         placement="bottom end"
         offset={8}
-        className="z-50 w-[min(22rem,calc(100vw-1.5rem))] rounded-lg border border-border bg-surface data-[entering]:animate-[ui-pop-in_120ms_ease-out]"
+        className="z-50 w-[min(22rem,calc(100vw-1.5rem))] rounded-[10px] border border-border bg-surface data-[entering]:animate-[ui-pop-in_120ms_ease-out]"
       >
         <Dialog aria-label="Centre de notifications" className="flex flex-col gap-1 p-4 outline-none">
           <Heading slot="title" className="text-base font-semibold">

@@ -1,4 +1,4 @@
-import { BookOpen, ClipboardCheck, MapPin, Users } from "lucide-react";
+import { ClipboardCheck } from "lucide-react";
 import type { SessionLine } from "@/server/dashboard";
 import { cn } from "@/ui/cn";
 import { Link } from "@/ui/Link";
@@ -15,70 +15,20 @@ const tint: Record<string, string> = {
   EVALUATION: "bg-tint-rose text-tint-rose-fg",
 };
 const tintOf = (kind: string) => tint[kind] ?? "bg-surface-muted text-fg-muted";
+/** Filet vertical de l'agenda, teinté discrètement par type. */
+const line: Record<string, string> = { CM: "border-[#ddd5fb]", TD: "border-[#cfe3f8]", TP: "border-[#cdebd9]", SAE: "border-[#fcf2b7]", PTUT: "border-[#fcf2b7]", EVALUATION: "border-[#f9d3dc]" };
+const lineOf = (kind: string) => line[kind] ?? "border-[#ebeae5]";
 
 function KindChip({ s, className }: { s: SessionLine; className?: string }) {
   return (
-    <span className={cn("inline-flex h-6 shrink-0 items-center justify-center rounded-full px-2.5 text-xs font-semibold", tintOf(s.kind), className)}>
+    <span className={cn("inline-flex h-5 shrink-0 items-center justify-center rounded px-1.5 text-[0.6875rem] font-semibold", tintOf(s.kind), className)}>
       {s.kindLabel}
     </span>
   );
 }
 
-/** Prochaine séance mise en avant : l'horaire en grand, puis ce qu'il faut savoir pour y aller. */
-function NextSession({ s, links }: { s: SessionLine; links: SessionLinks }) {
-  return (
-    <div className="flex flex-col gap-3 rounded-md border border-border bg-surface-muted p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-medium text-fg-muted">
-          {s.isToday ? "Prochaine séance, aujourd’hui" : `Prochaine séance, ${s.day}`}
-        </p>
-        {s.note ? <StatusBadge tone={s.note.tone}>{s.note.label}</StatusBadge> : null}
-      </div>
-      <div className="flex flex-col gap-1">
-        <p className="text-2xl font-semibold leading-none tabular-nums">{s.range}</p>
-        <h3 className="text-base font-medium leading-snug text-fg">{s.title}</h3>
-      </div>
-      <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.9375rem] text-fg-muted">
-        <li className="flex items-center gap-2">
-          <KindChip s={s} />
-        </li>
-        <li className="flex items-center gap-2">
-          <MapPin aria-hidden className="size-4 opacity-80" />
-          {s.room ?? "Salle à préciser"}
-        </li>
-        {s.groups ? (
-          <li className="flex items-center gap-2">
-            <Users aria-hidden className="size-4 opacity-80" />
-            Groupe {s.groups}
-          </li>
-        ) : null}
-      </ul>
-      <div className="flex flex-wrap gap-2">
-        <Link
-          href={links.session(s.id)}
-          variant="quiet"
-          className="inline-flex min-h-10 items-center gap-2 rounded-md bg-accent px-4 text-sm font-semibold text-accent-fg! no-underline! data-[hovered]:bg-accent-hover"
-        >
-          <BookOpen aria-hidden className="size-4" />
-          Ouvrir le cours du jour
-        </Link>
-        {links.call ? (
-          <Link
-            href={links.call(s.id)}
-            variant="quiet"
-            className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[#c9c4ba] bg-surface px-4 text-sm font-semibold text-fg no-underline data-[hovered]:bg-surface-hover"
-          >
-            <ClipboardCheck aria-hidden className="size-4" />
-            Faire l’appel
-          </Link>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-/** Séances suivantes regroupées par jour. */
-function Upcoming({ rows, links }: { rows: SessionLine[]; links: SessionLinks }) {
+/** Séances regroupées par jour, présentées comme un agenda : horaire, filet, type et salle, intitulé. */
+function Events({ rows, links }: { rows: SessionLine[]; links: SessionLinks }) {
   const days: { day: string; items: SessionLine[] }[] = [];
   for (const s of rows) {
     const last = days.at(-1);
@@ -86,32 +36,38 @@ function Upcoming({ rows, links }: { rows: SessionLine[]; links: SessionLinks })
     else days.push({ day: s.day, items: [s] });
   }
   return (
-    <div className="flex flex-col gap-3">
-      {days.slice(0, 2).map((d) => (
-        <section key={d.day} aria-label={d.day} className="flex flex-col gap-1.5">
-          <h3 className="text-sm font-semibold text-fg-muted first-letter:uppercase">{d.day}</h3>
-          <ul className="flex flex-col">
-            {d.items.map((s) => (
-              <li key={s.id}>
-                <Link
-                  href={links.session(s.id)}
-                  variant="quiet"
-                  className="-mx-3 grid min-h-11 grid-cols-[6.5rem_minmax(0,1fr)] items-stretch gap-3 rounded-md px-3 py-1.5 text-fg no-underline data-[hovered]:bg-surface-hover"
-                >
-                  <span className="whitespace-nowrap pt-0.5 text-sm font-medium tabular-nums text-fg">{s.range}</span>
-                  <span className="flex min-w-0 flex-col border-l-2 border-[#f2c94c] pl-3">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <KindChip s={s} className="h-6 min-w-0 px-2 text-xs" />
-                      <span className="truncate font-medium">{s.title}</span>
+    <div className="flex flex-col gap-4">
+      {days.slice(0, 3).map((d) => (
+        <section key={d.day} aria-label={d.day} className="flex flex-col">
+          <h3 className="pb-1 text-sm text-fg-muted first-letter:uppercase">{d.day}</h3>
+          <ul className="flex flex-col divide-y divide-border">
+            {d.items.map((s) => {
+              const [start, end] = s.range.split(" à ");
+              return (
+                <li key={s.id}>
+                  <Link
+                    href={links.session(s.id)}
+                    variant="quiet"
+                    className="-mx-2 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-4 rounded-md px-2 py-3 text-fg no-underline! data-[hovered]:bg-surface-muted"
+                  >
+                    <span className="flex flex-col gap-1.5 tabular-nums">
+                      <span className="font-medium">{start}</span>
+                      {end ? <span className="text-[0.8125rem] text-fg-muted">{end}</span> : null}
                     </span>
-                    <span className="truncate text-sm text-fg-muted">
-                      {[s.room ?? "Salle à préciser", s.groups ? `groupe ${s.groups}` : null].filter(Boolean).join(" · ")}
-                      {s.note ? ` · ${s.note.label}` : ""}
+                    <span className={cn("flex min-w-0 flex-col gap-1.5 border-l-[3px] pl-4", lineOf(s.kind))}>
+                      <span className="flex min-w-0 items-center gap-2 text-[0.8125rem] text-fg-muted">
+                        <KindChip s={s} />
+                        <span className="truncate">
+                          {[s.room ?? "Salle à préciser", s.groups ? `groupe ${s.groups}` : null].filter(Boolean).join(" · ")}
+                        </span>
+                      </span>
+                      <span className="truncate">{s.title}</span>
+                      {s.note ? <StatusBadge tone={s.note.tone}>{s.note.label}</StatusBadge> : null}
                     </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </section>
       ))}
@@ -120,17 +76,22 @@ function Upcoming({ rows, links }: { rows: SessionLine[]; links: SessionLinks })
 }
 
 export function SessionAgenda({ rows, total, links }: { rows: SessionLine[]; total: number; links: SessionLinks }) {
-  const [first, ...rest] = rows;
+  const first = rows[0];
   if (!first) return null;
   return (
     <div className="flex flex-col gap-4">
-      <NextSession s={first} links={links} />
-      {rest.length > 0 ? <Upcoming rows={rest} links={links} /> : null}
-      {total > rows.length ? (
-        <Link href="/emploi-du-temps" className="self-start font-medium">
-          Voir toute ma semaine ({total} séances à venir)
+      <Events rows={rows} links={links} />
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border pt-4 text-sm">
+        <Link href="/emploi-du-temps" className="font-medium text-accent! no-underline! data-[hovered]:underline!">
+          Voir toute ma semaine{total > rows.length ? ` (${total} séances)` : ""}
         </Link>
-      ) : null}
+        {links.call ? (
+          <Link href={links.call(first.id)} className="inline-flex items-center gap-1.5 font-medium text-accent! no-underline! data-[hovered]:underline!">
+            <ClipboardCheck aria-hidden className="size-4" />
+            Faire l’appel de la prochaine séance
+          </Link>
+        ) : null}
+      </div>
     </div>
   );
 }

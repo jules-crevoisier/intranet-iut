@@ -18,13 +18,16 @@ function Content() {
   if (!identity) return null;
   const [role, ...rest] = identity.detail.split(", ");
   return (
-    <div className="flex flex-col items-center gap-1 text-center">
-      <span aria-hidden className="mb-3 grid size-20 place-items-center rounded-full bg-[#fdd9d0] text-2xl font-medium text-[#8f2a14]">
+    <div className="flex flex-col items-center text-center">
+      <span
+        aria-hidden
+        className="mb-6 grid size-[5.75rem] place-items-center rounded-full border-[5px] border-white bg-[#fcd8d5] text-[2.25rem] font-light text-[#2f2f2f] outline outline-1 outline-[#f1e4e2]"
+      >
         {initialsOf(identity.name)}
       </span>
-      <p className="font-semibold">{identity.name}</p>
-      <p className="text-sm text-fg-muted">{role}</p>
-      {rest.length ? <p className="text-sm text-fg-muted">{rest.join(", ")}</p> : null}
+      <p className="font-medium">{identity.name}</p>
+      <p className="mt-0.5 text-sm text-fg-muted">{role}</p>
+      {rest.length ? <p className="mt-4 text-sm text-fg-muted">{rest.join(", ")}</p> : null}
     </div>
   );
 }
@@ -32,7 +35,7 @@ function Content() {
 /** Carte d'identité de la personne connectée, en tête de la colonne de gauche de l'accueil. */
 export function ProfileCard() {
   return (
-    <section aria-label="Mon profil" className="rounded-lg border border-border bg-surface px-5 py-6">
+    <section aria-label="Mon profil" className="rounded-lg border border-border bg-surface px-6 py-10">
       <Suspense fallback={<Skeleton className="mx-auto h-36 w-40" />}>
         <Content />
       </Suspense>

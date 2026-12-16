@@ -12,7 +12,7 @@ import { cn } from "./cn";
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
 const base =
-  "inline-flex items-center justify-center gap-2 rounded-md px-4 min-h-11 md:min-h-9 text-[0.875rem] font-semibold leading-none whitespace-nowrap select-none cursor-default transition-colors duration-100 data-[disabled]:opacity-50 data-[disabled]:cursor-not-allowed [&_svg]:size-4 [&_svg]:shrink-0";
+  "inline-flex items-center justify-center gap-2 rounded-md px-5 min-h-11 md:min-h-10 text-[0.875rem] font-medium leading-none whitespace-nowrap select-none cursor-default transition-colors duration-100 data-[disabled]:opacity-50 data-[disabled]:cursor-not-allowed [&_svg]:size-4 [&_svg]:shrink-0";
 
 const variants: Record<ButtonVariant, string> = {
   primary:

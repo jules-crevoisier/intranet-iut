@@ -39,7 +39,7 @@ export function FieldErrorText({ errorMessage }: { errorMessage?: string }) {
 }
 
 export const popoverBox =
-  "z-50 min-w-[var(--trigger-width)] max-h-72 overflow-auto rounded-lg border border-border bg-surface p-1 data-[entering]:animate-[ui-pop-in_120ms_ease-out] outline-none";
+  "z-50 min-w-[var(--trigger-width)] max-h-72 overflow-auto rounded-[10px] border border-border bg-surface p-1 data-[entering]:animate-[ui-pop-in_120ms_ease-out] outline-none";
 
 export function optionClasses(isFocused: boolean, isSelected: boolean) {
   return cn(

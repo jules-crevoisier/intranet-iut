@@ -11,7 +11,7 @@ import { isActiveHref, useNavItems } from "./SidebarNav";
 const VISIBLE = 7;
 
 const itemClass =
-  "flex h-9 items-center gap-1.5 rounded-md px-3 text-[0.9375rem] whitespace-nowrap outline-none transition-colors";
+  "flex h-10 items-center gap-1.5 rounded-md px-3.5 text-[0.9375rem] text-fg whitespace-nowrap outline-none transition-colors";
 
 function Items() {
   const pathname = usePathname();
@@ -31,7 +31,7 @@ function Items() {
               aria-current={active ? "page" : undefined}
               className={cn(
                 itemClass,
-                active ? "bg-surface-hover font-semibold text-fg" : "font-medium text-fg-muted data-[hovered]:bg-surface-hover data-[hovered]:text-fg",
+                active ? "bg-[#e9e7e1] font-medium" : "data-[hovered]:bg-[#e9e7e1]/60",
               )}
             >
               {item.label}
@@ -45,13 +45,13 @@ function Items() {
             <Button
               className={cn(
                 itemClass,
-                moreActive ? "bg-surface-hover font-semibold text-fg" : "font-medium text-fg-muted data-[hovered]:bg-surface-hover data-[hovered]:text-fg",
+                moreActive ? "bg-[#e9e7e1] font-medium" : "data-[hovered]:bg-[#e9e7e1]/60",
               )}
             >
               Plus
               <ChevronDown aria-hidden className="size-4" />
             </Button>
-            <Popover placement="bottom start" offset={6} className="z-50 min-w-56 rounded-lg border border-border bg-surface p-1">
+            <Popover placement="bottom start" offset={6} className="z-50 min-w-56 rounded-[10px] border border-border bg-surface p-1">
               <Menu aria-label="Autres modules" className="outline-none">
                 {more.map((item) => {
                   const Icon = item.icon;

@@ -17,7 +17,7 @@ export function EmptyState({ icon: Icon, title, description, action, headingLeve
   return (
     <div className={cn("mx-auto flex max-w-md flex-col items-center gap-4 px-4 py-14 text-center", className)}>
       {Icon ? (
-        <span className="grid size-12 place-items-center rounded-lg border border-border bg-surface text-fg-muted">
+        <span className="grid size-12 place-items-center rounded-[10px] border border-border bg-surface text-fg-muted">
           <Icon aria-hidden className="size-6" strokeWidth={1.5} />
         </span>
       ) : null}

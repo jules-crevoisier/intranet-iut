@@ -116,10 +116,10 @@ export async function SessionsBlock({ ctx, mode, title, links }: { ctx: ServerCo
   const data = await loadSessions(ctx, mode);
   if (mode !== "scope" && data.rows.length > 0) {
     return (
-      <section aria-labelledby="bloc-seances" className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
+      <section aria-labelledby="bloc-seances" className="flex flex-col gap-5 rounded-lg border border-border bg-surface p-6">
         <div className="flex items-center gap-3">
           <CardIcon icon={CalendarDays} />
-          <h2 id="bloc-seances" className="text-[1.0625rem] font-semibold">
+          <h2 id="bloc-seances" className="text-[1.0625rem] font-normal">
             {title}
           </h2>
         </div>
