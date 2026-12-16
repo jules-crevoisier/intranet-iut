@@ -43,7 +43,7 @@ export function Tab({ className, ...props }: TabProps) {
         cn(
           "flex min-h-10 cursor-default items-center rounded-md px-3.5 text-[0.9375rem] font-medium whitespace-nowrap transition-colors md:min-h-8",
           s.isSelected
-            ? "bg-surface text-fg shadow-[0_0_0_1px_var(--border)]"
+            ? "bg-surface text-fg ring-1 ring-border"
             : "text-fg-muted data-[hovered]:text-fg",
           typeof className === "function" ? className(s) : className,
         )

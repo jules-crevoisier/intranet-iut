@@ -15,7 +15,7 @@ export function Notifications() {
       <Popover
         placement="bottom end"
         offset={8}
-        className="z-50 w-[min(22rem,calc(100vw-1.5rem))] rounded-lg border border-border bg-surface shadow-pop data-[entering]:animate-[ui-pop-in_120ms_ease-out]"
+        className="z-50 w-[min(22rem,calc(100vw-1.5rem))] rounded-lg border border-border bg-surface data-[entering]:animate-[ui-pop-in_120ms_ease-out]"
       >
         <Dialog aria-label="Centre de notifications" className="flex flex-col gap-1 p-4 outline-none">
           <Heading slot="title" className="text-base font-semibold">

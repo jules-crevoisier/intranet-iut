@@ -50,8 +50,8 @@
   --danger-fg: #a1170d;
 
   --overlay: rgb(25 23 31 / 0.45);
-  --shadow-pop: 0 12px 32px rgb(25 23 31 / 0.14), 0 2px 6px rgb(25 23 31 / 0.06);
-  --shadow-raise: 0 1px 2px rgb(25 23 31 / 0.06), 0 0 0 1px rgb(25 23 31 / 0.04);
+  --shadow-pop: none;
+  --shadow-raise: none;
 
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -116,8 +116,8 @@
     --danger-fg: #ff9d94;
 
     --overlay: rgb(0 0 0 / 0.6);
-    --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.4);
-    --shadow-raise: 0 1px 2px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.04);
+    --shadow-pop: none;
+    --shadow-raise: none;
   }
 }
 
@@ -162,8 +162,8 @@
   --danger-fg: #ff9d94;
 
   --overlay: rgb(0 0 0 / 0.6);
-  --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.4);
-  --shadow-raise: 0 1px 2px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.04);
+  --shadow-pop: none;
+  --shadow-raise: none;
 }
 
 /* Mappage vers Tailwind : bg-surface, text-fg-muted, border-border, etc. */
@@ -212,8 +212,8 @@
   --radius-md: var(--radius-md);
   --radius-lg: var(--radius-lg);
   --radius-xl: var(--radius-xl);
-  --shadow-pop: var(--shadow-pop);
-  --shadow-raise: var(--shadow-raise);
+  --shadow-pop: none;
+  --shadow-raise: none;
 }
 
 html {

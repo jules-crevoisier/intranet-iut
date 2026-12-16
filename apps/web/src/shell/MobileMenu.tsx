@@ -24,7 +24,7 @@ export function MobileMenu() {
         isDismissable
         className="fixed inset-0 z-50 bg-overlay data-[entering]:animate-[ui-fade-in_150ms_ease-out]"
       >
-        <Modal className="h-full w-[min(20rem,85vw)] bg-surface shadow-pop data-[entering]:animate-[ui-slide-in_180ms_ease-out]">
+        <Modal className="h-full w-[min(20rem,85vw)] bg-surface data-[entering]:animate-[ui-slide-in_180ms_ease-out]">
           <Dialog aria-label="Menu principal" className="flex h-full flex-col gap-6 p-3 outline-none">
             <div className="flex h-11 items-center justify-between pl-2">
               <Brand />

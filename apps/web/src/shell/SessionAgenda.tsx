@@ -57,7 +57,7 @@ function NextSession({ s, links }: { s: SessionLine; links: SessionLinks }) {
         <Link
           href={links.session(s.id)}
           variant="quiet"
-          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-bg px-4 font-semibold text-fg no-underline shadow-raise data-[hovered]:bg-surface-hover"
+          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-bg px-4 font-semibold text-fg no-underline border border-border data-[hovered]:bg-surface-hover"
         >
           <BookOpen aria-hidden className="size-4" />
           Ouvrir le cours du jour
@@ -66,7 +66,7 @@ function NextSession({ s, links }: { s: SessionLine; links: SessionLinks }) {
           <Link
             href={links.call(s.id)}
             variant="quiet"
-            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-bg px-4 font-semibold text-fg no-underline shadow-raise data-[hovered]:bg-surface-hover"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-bg px-4 font-semibold text-fg no-underline border border-border data-[hovered]:bg-surface-hover"
           >
             <ClipboardCheck aria-hidden className="size-4" />
             Faire l’appel

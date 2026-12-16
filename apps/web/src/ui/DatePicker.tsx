@@ -53,7 +53,7 @@ function DatePickerInner<T extends DateValue>({ label, description, errorMessage
       </Group>
       <FieldHelp description={description} />
       <FieldErrorText errorMessage={errorMessage} />
-      <Popover offset={4} className="z-50 rounded-lg border border-border bg-surface p-3 shadow-pop data-[entering]:animate-[ui-pop-in_120ms_ease-out]">
+      <Popover offset={4} className="z-50 rounded-lg border border-border bg-surface p-3 data-[entering]:animate-[ui-pop-in_120ms_ease-out]">
         <Dialog className="outline-none">
           <Calendar className="w-fit">
             <header className="mb-2 flex items-center justify-between gap-2">

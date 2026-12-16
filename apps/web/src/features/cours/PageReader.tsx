@@ -119,11 +119,11 @@ export function SommaireBlock({ space, currentId, sessionId }: { space: SpaceVie
   );
   return (
     <>
-      <details className="rounded-lg bg-surface shadow-raise lg:hidden">
+      <details className="rounded-lg bg-surface border border-border lg:hidden">
         <summary className="flex min-h-11 cursor-pointer items-center px-4 font-bold">Sommaire du cours</summary>
         <div className="px-2 pb-3">{nav}</div>
       </details>
-      <div className="sticky top-20 hidden max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-lg bg-surface p-3 shadow-raise lg:block">
+      <div className="sticky top-20 hidden max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-lg bg-surface p-3 border border-border lg:block">
         <p className="mb-2 px-2 pt-1 text-lg font-bold">Sommaire du cours</p>
         {nav}
       </div>
@@ -173,7 +173,7 @@ export async function PageReader({ params }: { params: Promise<{ spaceId: string
         <aside aria-label="Navigation du cours" className="min-w-0">
           <SommaireBlock space={space} currentId={page.id} />
         </aside>
-        <div className="flex min-w-0 flex-col gap-10 rounded-lg bg-surface p-5 shadow-raise md:p-10">
+        <div className="flex min-w-0 flex-col gap-10 rounded-lg bg-surface p-5 border border-border md:p-10">
           <PageBody page={page} isTeam={isTeam} />
           <PrevNext spaceId={space.space.id} prev={prev} next={next} />
         </div>

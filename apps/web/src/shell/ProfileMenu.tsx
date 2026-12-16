@@ -70,7 +70,7 @@ function ProfileMenuInner() {
       <Popover
         placement="bottom end"
         offset={8}
-        className="z-50 w-[min(18rem,calc(100vw-1.5rem))] rounded-lg border border-border bg-surface p-1 shadow-pop data-[entering]:animate-[ui-pop-in_120ms_ease-out]"
+        className="z-50 w-[min(18rem,calc(100vw-1.5rem))] rounded-lg border border-border bg-surface p-1 data-[entering]:animate-[ui-pop-in_120ms_ease-out]"
       >
         <Menu aria-label="Profil et préférences" className="max-h-[75dvh] overflow-auto outline-none">
           <MenuSection>

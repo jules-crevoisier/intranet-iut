@@ -19,7 +19,7 @@ export function RoleSwitcher() {
       <Popover
         placement="bottom end"
         offset={6}
-        className="z-50 min-w-64 rounded-lg border border-border bg-surface p-1 shadow-pop data-[entering]:animate-[ui-pop-in_120ms_ease-out]"
+        className="z-50 min-w-64 rounded-lg border border-border bg-surface p-1 data-[entering]:animate-[ui-pop-in_120ms_ease-out]"
       >
         <Menu
           aria-label="Rôle de démonstration"

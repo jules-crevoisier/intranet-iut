@@ -10,7 +10,7 @@ import { monthShort, solidOf } from "./couleurs";
 export async function ProchainsRendus({ ctx }: { ctx: ServerContext }) {
   const rows = await loadUpcomingDeadlines(ctx, 5);
   return (
-    <section aria-labelledby="bloc-rendus" className="flex flex-col gap-4 rounded-lg bg-surface p-5 shadow-raise md:p-6">
+    <section aria-labelledby="bloc-rendus" className="flex flex-col gap-4 rounded-lg bg-surface p-5 border border-border md:p-6">
       <div className="flex items-center justify-between gap-3">
         <h2 id="bloc-rendus" className="flex items-center gap-3 text-xl font-bold">
           <IconChip icon={CalendarClock} solid="bg-[#a3218f]" />

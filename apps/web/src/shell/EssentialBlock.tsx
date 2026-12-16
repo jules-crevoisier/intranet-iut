@@ -86,7 +86,7 @@ export async function EssentialBlock({ ctx, flags }: { ctx: ServerContext; flags
   if (pinned[0]) items.push({ key: "annonce", value: String(pinned.length), label: pinned.length > 1 ? "annonces importantes" : `annonce importante : ${pinned[0].title}`, href: pinned.length > 1 ? "/actualites" : `/actualites/${pinned[0].id}` });
 
   return (
-    <section aria-labelledby="bloc-essentiel" className="rounded-[var(--radius-lg)] bg-[linear-gradient(110deg,#3f22c9_0%,#6a2fd1_45%,#b82f78_100%)] p-5 text-white shadow-raise md:p-7">
+    <section aria-labelledby="bloc-essentiel" className="rounded-[var(--radius-lg)] bg-[linear-gradient(110deg,#3f22c9_0%,#6a2fd1_45%,#b82f78_100%)] p-5 text-white md:p-7">
       <h2 id="bloc-essentiel" className="text-lg font-bold text-white!">
         L’essentiel du jour
       </h2>

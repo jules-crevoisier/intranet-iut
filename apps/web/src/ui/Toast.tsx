@@ -35,7 +35,7 @@ export function AppToastRegion() {
       {({ toast }) => (
         <Toast
           toast={toast}
-          className="flex items-start gap-3 rounded-lg border border-border bg-surface p-4 text-fg shadow-pop outline-none data-[animation=entering]:animate-[ui-pop-in_160ms_ease-out]"
+          className="flex items-start gap-3 rounded-lg border border-border bg-surface p-4 text-fg outline-none data-[animation=entering]:animate-[ui-pop-in_160ms_ease-out]"
         >
           <StatusIcon tone={toast.content.tone ?? "info"} className="mt-0.5 size-5" />
           <ToastContent className="flex min-w-0 flex-1 flex-col gap-0.5">

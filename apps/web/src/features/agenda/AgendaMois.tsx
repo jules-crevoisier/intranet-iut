@@ -41,7 +41,7 @@ export async function AgendaMois({ searchParams }: { searchParams: Promise<Recor
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-8 2xl:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)]">
-      <section aria-labelledby="titre-mois" className="flex flex-col gap-4 rounded-lg bg-surface p-4 shadow-raise md:p-6">
+      <section aria-labelledby="titre-mois" className="flex flex-col gap-4 rounded-lg bg-surface p-4 border border-border md:p-6">
         <div className="flex items-center justify-between gap-3">
           <h2 id="titre-mois" className="text-2xl font-extrabold first-letter:uppercase">
             {monthLong[b.month - 1]} {b.year}
@@ -122,7 +122,7 @@ export async function AgendaMois({ searchParams }: { searchParams: Promise<Recor
         ) : (
           <ul className="flex flex-col gap-3">
             {inMonth.map((x) => (
-              <li key={x.id} className="flex gap-3 rounded-lg bg-surface p-4 shadow-raise">
+              <li key={x.id} className="flex gap-3 rounded-lg bg-surface p-4 border border-border">
                 <span aria-hidden className={cn("mt-1 size-3 shrink-0 rounded-full", solidOf(x.kind))} />
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-sm font-bold text-accent-soft-fg first-letter:uppercase">

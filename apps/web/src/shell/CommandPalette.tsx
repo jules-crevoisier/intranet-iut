@@ -83,7 +83,7 @@ function Palette({ isOpen, onOpenChange }: CommandPaletteProps) {
       isDismissable
       className="fixed inset-0 z-50 flex items-start justify-center bg-overlay p-3 pt-[10vh] data-[entering]:animate-[ui-fade-in_120ms_ease-out]"
     >
-      <Modal className="w-full max-w-xl overflow-hidden rounded-lg border border-border bg-surface shadow-pop data-[entering]:animate-[ui-pop-in_140ms_ease-out]">
+      <Modal className="w-full max-w-xl overflow-hidden rounded-lg border border-border bg-surface data-[entering]:animate-[ui-pop-in_140ms_ease-out]">
         <Dialog aria-label="Recherche globale" className="flex max-h-[70dvh] flex-col outline-none">
           <Autocomplete filter={contains}>
             <SearchField aria-label="Rechercher une page ou une action" autoFocus className="group flex items-center gap-3 px-4 py-2">

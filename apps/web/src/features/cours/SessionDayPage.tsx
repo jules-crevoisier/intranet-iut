@@ -85,17 +85,17 @@ export async function SessionDayPage({ params, searchParams }: { params: Promise
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {d.room ? (
-            <Link href={`/salles/${d.room.id}`} variant="quiet" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-bg px-4 font-semibold text-fg! no-underline shadow-raise data-[hovered]:bg-surface-hover">
+            <Link href={`/salles/${d.room.id}`} variant="quiet" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-bg px-4 font-semibold text-fg! no-underline border border-border data-[hovered]:bg-surface-hover">
               <MapPin aria-hidden className="size-4" />
               {d.room.name}
             </Link>
           ) : null}
-          <Link href={`/previsionnel/matieres/${d.courseId}`} variant="quiet" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-bg px-4 font-semibold text-fg! no-underline shadow-raise data-[hovered]:bg-surface-hover">
+          <Link href={`/previsionnel/matieres/${d.courseId}`} variant="quiet" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-bg px-4 font-semibold text-fg! no-underline border border-border data-[hovered]:bg-surface-hover">
             <BookOpen aria-hidden className="size-4" />
             Fiche de la matière
           </Link>
           {isTeam ? (
-            <Link href={`/materiel/besoins/${d.session.id}`} variant="quiet" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-bg px-4 font-semibold text-fg! no-underline shadow-raise data-[hovered]:bg-surface-hover">
+            <Link href={`/materiel/besoins/${d.session.id}`} variant="quiet" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-bg px-4 font-semibold text-fg! no-underline border border-border data-[hovered]:bg-surface-hover">
               <Package aria-hidden className="size-4" />
               Déclarer du matériel
             </Link>
@@ -157,7 +157,7 @@ export async function SessionDayPage({ params, searchParams }: { params: Promise
             <aside aria-label="Navigation du cours" className="min-w-0">
               <SommaireBlock space={space} currentId={d.page.id} sessionId={d.session.id} />
             </aside>
-            <div className="flex min-w-0 flex-col gap-5 rounded-lg bg-surface p-5 shadow-raise md:p-10">
+            <div className="flex min-w-0 flex-col gap-5 rounded-lg bg-surface p-5 border border-border md:p-10">
               <div className="flex flex-wrap items-center gap-3">
                 <h2 className="text-[1.75rem] font-extrabold leading-tight">{d.page.title}</h2>
                 {!d.page.published ? <StatusBadge tone="warning">Brouillon, visible de l’équipe seulement</StatusBadge> : null}

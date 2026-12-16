@@ -19,7 +19,7 @@ export function Tooltip({ content, children, placement = "bottom", delay = 500 }
       <AriaTooltip
         placement={placement}
         offset={6}
-        className="z-[60] max-w-64 rounded-md bg-fg px-2.5 py-1.5 text-sm font-medium leading-snug text-bg shadow-pop data-[entering]:animate-[ui-fade-in_120ms_ease-out]"
+        className="z-[60] max-w-64 rounded-md bg-fg px-2.5 py-1.5 text-sm font-medium leading-snug text-bg data-[entering]:animate-[ui-fade-in_120ms_ease-out]"
       >
         {content}
       </AriaTooltip>
