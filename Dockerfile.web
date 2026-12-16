@@ -1,0 +1,13 @@
+# Image unique de l'intranet : sert à construire et lancer l'application web,
+# et aussi à appliquer les migrations (service « migrate » du docker-compose.yml).
+FROM node:24-slim
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && corepack enable
+WORKDIR /app
+COPY . .
+RUN pnpm install --frozen-lockfile
+RUN pnpm --filter @nexus/web build
+ENV NODE_ENV=production
+EXPOSE 3000
+CMD ["pnpm", "--filter", "@nexus/web", "exec", "next", "start", "-p", "3000", "-H", "0.0.0.0"]
