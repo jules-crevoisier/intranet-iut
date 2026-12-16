@@ -95,51 +95,52 @@ export function HomeGrid({ layout: initial, titles, nodes, profile, heading }: H
           <p className="rounded-lg border-2 border-dashed border-border p-6 text-center text-fg-muted">Déposez un bloc ici, ou utilisez les flèches d’un bloc pour le déplacer dans cette colonne.</p>
         ) : null}
         {list.map((key, i) => (
-          <div key={key} data-block-key={key} className="flex min-w-0 flex-col gap-2">
+          <div key={key} data-block-key={key} className={`flex min-w-0 flex-col gap-2 ${editing ? "rounded-lg border-2 border-dashed border-border p-2" : ""}`}>
             {hint === i && drag ? <div aria-hidden className="h-1.5 rounded-full bg-accent" /> : null}
             {editing ? (
-              <div className="flex flex-wrap items-center gap-1 rounded-md bg-chip px-2 py-1">
-                <span
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData("text/plain", key);
-                    e.dataTransfer.effectAllowed = "move";
-                    setDrag(key);
-                  }}
-                  onDragEnd={() => {
-                    setDrag(null);
-                    setOver(null);
-                  }}
-                  className="inline-flex size-9 cursor-grab items-center justify-center rounded-md text-fg-muted active:cursor-grabbing"
-                  title="Glisser pour déplacer"
-                  aria-hidden
-                >
-                  <GripVertical className="size-5" />
-                </span>
-                <span className="mr-auto min-w-0 flex-1 truncate font-medium">{titles[key]}</span>
-                <IconButton label={`Monter « ${titles[key]} »`} icon={<ArrowUp aria-hidden />} isDisabled={i === 0} onPress={() => commit(shiftBlock(layout, key, -1), `« ${titles[key]} » monté : ${where(key)}.`)} />
-                <IconButton label={`Descendre « ${titles[key]} »`} icon={<ArrowDown aria-hidden />} isDisabled={i === list.length - 1} onPress={() => commit(shiftBlock(layout, key, 1), `« ${titles[key]} » descendu : ${where(key)}.`)} />
-                {zone !== "gauche" ? (
-                  <IconButton
-                    label={`Déplacer « ${titles[key]} » vers ${zone === "centre" ? zoneLabels.gauche.toLowerCase() : zoneLabels.centre.toLowerCase()}`}
-                    icon={<ArrowLeft aria-hidden />}
-                    onPress={() => {
-                      const to = zone === "centre" ? "gauche" : "centre";
-                      commit(moveBlock(layout, key, to), `« ${titles[key]} » déplacé : ${zoneLabels[to].toLowerCase()}.`);
-                    }}
-                  />
-                ) : null}
-                {zone !== "droite" ? (
-                  <IconButton
-                    label={`Déplacer « ${titles[key]} » vers ${zone === "gauche" ? zoneLabels.centre.toLowerCase() : zoneLabels.droite.toLowerCase()}`}
-                    icon={<ArrowRight aria-hidden />}
-                    onPress={() => {
-                      const to = zone === "gauche" ? "centre" : "droite";
-                      commit(moveBlock(layout, key, to), `« ${titles[key]} » déplacé : ${zoneLabels[to].toLowerCase()}.`);
-                    }}
-                  />
-                ) : null}
-                <IconButton label={`Masquer « ${titles[key]} »`} icon={<EyeOff aria-hidden />} onPress={() => commit(hideBlock(layout, key), `« ${titles[key]} » masqué.`)} />
+              <div
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData("text/plain", key);
+                  e.dataTransfer.effectAllowed = "move";
+                  setDrag(key);
+                }}
+                onDragEnd={() => {
+                  setDrag(null);
+                  setOver(null);
+                }}
+                className="flex cursor-grab flex-col gap-1 rounded-md bg-chip px-2 py-1.5 active:cursor-grabbing"
+                title="Glisser pour déplacer"
+              >
+                <div className="flex items-center gap-2">
+                  <GripVertical aria-hidden className="size-5 shrink-0 text-fg-muted" />
+                  <span className="min-w-0 font-medium">{titles[key]}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  <IconButton label={`Monter « ${titles[key]} »`} icon={<ArrowUp aria-hidden />} isDisabled={i === 0} onPress={() => commit(shiftBlock(layout, key, -1), `« ${titles[key]} » monté : ${where(key)}.`)} />
+                  <IconButton label={`Descendre « ${titles[key]} »`} icon={<ArrowDown aria-hidden />} isDisabled={i === list.length - 1} onPress={() => commit(shiftBlock(layout, key, 1), `« ${titles[key]} » descendu : ${where(key)}.`)} />
+                  {zone !== "gauche" ? (
+                    <IconButton
+                      label={`Déplacer « ${titles[key]} » vers ${zone === "centre" ? zoneLabels.gauche.toLowerCase() : zoneLabels.centre.toLowerCase()}`}
+                      icon={<ArrowLeft aria-hidden />}
+                      onPress={() => {
+                        const to = zone === "centre" ? "gauche" : "centre";
+                        commit(moveBlock(layout, key, to), `« ${titles[key]} » déplacé : ${zoneLabels[to].toLowerCase()}.`);
+                      }}
+                    />
+                  ) : null}
+                  {zone !== "droite" ? (
+                    <IconButton
+                      label={`Déplacer « ${titles[key]} » vers ${zone === "gauche" ? zoneLabels.centre.toLowerCase() : zoneLabels.droite.toLowerCase()}`}
+                      icon={<ArrowRight aria-hidden />}
+                      onPress={() => {
+                        const to = zone === "gauche" ? "centre" : "droite";
+                        commit(moveBlock(layout, key, to), `« ${titles[key]} » déplacé : ${zoneLabels[to].toLowerCase()}.`);
+                      }}
+                    />
+                  ) : null}
+                  <IconButton label={`Masquer « ${titles[key]} »`} icon={<EyeOff aria-hidden />} onPress={() => commit(hideBlock(layout, key), `« ${titles[key]} » masqué.`)} />
+                </div>
               </div>
             ) : null}
             <div className={editing ? "pointer-events-none select-none opacity-70" : undefined} {...(editing ? { inert: true } : {})}>
@@ -153,23 +154,24 @@ export function HomeGrid({ layout: initial, titles, nodes, profile, heading }: H
   }
 
   return (
-    <div className="nx-home grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[16.5rem_minmax(0,1fr)] xl:grid-cols-[17.5rem_minmax(0,1fr)_minmax(0,1fr)]">
-      <div className="flex min-w-0 flex-col gap-6 max-lg:order-last lg:row-span-3 xl:row-span-2">
+    <div className="nx-home grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[16.5rem_minmax(0,1fr)] xl:grid-cols-[17.5rem_minmax(0,1fr)]">
+      <div className="flex min-w-0 flex-col gap-6 max-lg:order-last">
         {profile}
         {zoneView("gauche")}
       </div>
-      <div className="flex flex-wrap items-end justify-between gap-3 xl:col-span-2">
-        {heading}
-        <Button variant={editing ? "primary" : "secondary"} onPress={() => setEditing((v) => !v)} aria-pressed={editing}>
-          <LayoutDashboard aria-hidden />
-          {editing ? "Terminer" : "Personnaliser l’accueil"}
-        </Button>
-      </div>
-      <p role="status" aria-live="polite" className="sr-only">
-        {status}
-      </p>
+      <div className="flex min-w-0 flex-col gap-6">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          {heading}
+          <Button variant={editing ? "primary" : "secondary"} onPress={() => setEditing((v) => !v)} aria-pressed={editing}>
+            <LayoutDashboard aria-hidden />
+            {editing ? "Terminer" : "Personnaliser l’accueil"}
+          </Button>
+        </div>
+        <p role="status" aria-live="polite" className="sr-only">
+          {status}
+        </p>
       {editing ? (
-        <section aria-labelledby="edition-accueil" className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5 lg:col-span-2 xl:col-span-3">
+        <section aria-labelledby="edition-accueil" className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5">
           <h2 id="edition-accueil" className="text-base font-semibold">
             Organiser mon accueil
           </h2>
@@ -210,7 +212,8 @@ export function HomeGrid({ layout: initial, titles, nodes, profile, heading }: H
           </div>
         </section>
       ) : null}
-      {ZONES.filter((z) => z !== "gauche").map((z) => zoneView(z))}
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-2">{ZONES.filter((z) => z !== "gauche").map((z) => zoneView(z))}</div>
+      </div>
     </div>
   );
 }
