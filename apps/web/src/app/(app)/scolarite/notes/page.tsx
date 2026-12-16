@@ -112,11 +112,14 @@ async function MesNotes() {
     <PageShell>
       <PageHeader title="Mes notes" description="Notes publiées par évaluation, moyennes par UE et par compétence. Les moyennes sont calculées avec les règles de votre établissement." breadcrumbs={fi} />
       <SousNav role={ctx.dbRole} courant="/scolarite/notes" />
-      <p className="max-w-3xl text-fg-muted">
-        Une moyenne est dite « provisoire » tant que des notes d’une matière ne sont pas publiées. Règles appliquées (MCC, version {periodes.regles.version}) : une UE est validée à partir de {formaterNombre(periodes.regles.seuilUE, 1)} sur 20
-        {periodes.regles.compensation.active ? `, et compensée entre UE du semestre à partir de ${formaterNombre(periodes.regles.compensation.planchUE, 1)} si la moyenne du semestre atteint ${formaterNombre(periodes.regles.seuilSemestre, 1)}` : ""}
-        {periodes.regles.bonificationPlafond > 0 ? `. Bonification : jusqu’à ${formaterNombre(periodes.regles.bonificationPlafond, 1)} ${pluriel(periodes.regles.bonificationPlafond, "point")} par UE` : ""}.
-      </p>
+      <details className="max-w-3xl rounded-md border border-border bg-surface px-4 py-3">
+        <summary className="cursor-pointer font-medium">Comment sont calculées mes moyennes ?</summary>
+        <p className="mt-2 text-fg-muted">
+          Une moyenne est dite « provisoire » tant que des notes d’une matière ne sont pas publiées. Règles appliquées (MCC, version {periodes.regles.version}) : une UE est validée à partir de {formaterNombre(periodes.regles.seuilUE, 1)} sur 20
+          {periodes.regles.compensation.active ? `, et compensée entre UE du semestre à partir de ${formaterNombre(periodes.regles.compensation.planchUE, 1)} si la moyenne du semestre atteint ${formaterNombre(periodes.regles.seuilSemestre, 1)}` : ""}
+          {periodes.regles.bonificationPlafond > 0 ? `. Bonification : jusqu’à ${formaterNombre(periodes.regles.bonificationPlafond, 1)} ${pluriel(periodes.regles.bonificationPlafond, "point")} par UE` : ""}.
+        </p>
+      </details>
       {periodes.sortie.every((p) => p.d.evaluations.length === 0) ? (
         <EmptyState icon={ClipboardList} title="Aucune note publiée" description="Les notes de chaque matière seront publiées par l’enseignant. Vous serez prévenu à chaque publication." />
       ) : null}
@@ -160,36 +163,45 @@ async function MesNotes() {
                     const nom = d.nomsMatieres[m.matiereId] ?? "Matière";
                     const moy = moyenneMatiere(m.matiereId, evs.map((e) => ({ id: e.id, matiereId: e.courseId, poids: e.poids, bareme: e.bareme, note: d.notes.get(ctx.userId)?.get(e.id)?.note ?? null })), periodes.regles.absenceEvaluation);
                     return (
-                      <div key={m.matiereId} className="flex flex-col gap-2">
-                        <h4 className="font-medium">
-                          {nom} <span className="font-normal text-fg-muted">(coefficient {formaterNombre(m.coefficient, 1)} dans l’UE, moyenne {moy.moyenne === null ? "indisponible" : `${formaterNombre(moy.moyenne)}${moy.provisoire ? ", provisoire" : ""}`})</span>
+                      <section key={m.matiereId} aria-label={nom} className="flex flex-col gap-2">
+                        <h4 className="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-medium">
+                          <span>{nom}</span>
+                          <span className="tabular-nums">
+                            {moy.moyenne === null ? "Moyenne indisponible" : `Moyenne ${formaterNombre(moy.moyenne)} sur 20`}
+                          </span>
+                          {moy.provisoire ? <StatusBadge tone="warning">Provisoire</StatusBadge> : null}
+                          <span className="text-sm font-normal text-fg-muted">coefficient {formaterNombre(m.coefficient, 1)} dans l’UE</span>
                         </h4>
                         {evs.length === 0 ? (
                           <p className="text-fg-muted">Les notes de cette matière seront publiées par l’enseignant.</p>
                         ) : (
-                          <Tableau
-                            label={`Notes de ${nom}`}
-                            columns={[
-                              { id: "t", header: "Évaluation", isRowHeader: true, cell: (e) => e.titre },
-                              { id: "d", header: "Date", cell: (e) => (e.date ? formaterDate(e.date) : "—") },
-                              { id: "c", header: "Coefficient", align: "end", cell: (e) => formaterNombre(e.poids, 1) },
-                              {
-                                id: "n",
-                                header: "Note",
-                                align: "end",
-                                cell: (e) => {
-                                  const n = d.notes.get(ctx.userId)?.get(e.id);
-                                  if (!n) return <StatusBadge tone="neutral">Pas de note</StatusBadge>;
-                                  if (n.note.statut === "NOTE") return `${formaterNombre(n.note.valeur)} sur ${e.bareme}`;
-                                  return <StatusBadge tone="warning">{{ ABSENT: "Absent", ABSENT_JUSTIFIE: "Absence justifiée", DISPENSE: "Dispensé", DEFAILLANT: "Défaillant" }[n.note.statut]}</StatusBadge>;
-                                },
-                              },
-                              { id: "k", header: "Commentaire", cell: (e) => d.notes.get(ctx.userId)?.get(e.id)?.commentaire ?? "" },
-                            ]}
-                            rows={evs}
-                          />
+                          <ul className="flex flex-col divide-y divide-border rounded-md border border-border bg-surface-muted">
+                            {evs.map((e) => {
+                              const n = d.notes.get(ctx.userId)?.get(e.id);
+                              return (
+                                <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-3 py-2">
+                                  <span className="min-w-0">
+                                    <span className="font-medium">{e.titre}</span>
+                                    <span className="block text-sm text-fg-muted">
+                                      {e.date ? `${formaterDate(e.date)}, ` : ""}coefficient {formaterNombre(e.poids, 1)}
+                                      {n?.commentaire ? `. ${n.commentaire}` : ""}
+                                    </span>
+                                  </span>
+                                  <span className="tabular-nums">
+                                    {!n ? (
+                                      <StatusBadge tone="neutral">Pas de note</StatusBadge>
+                                    ) : n.note.statut === "NOTE" ? (
+                                      <strong>{formaterNombre(n.note.valeur)} / {e.bareme}</strong>
+                                    ) : (
+                                      <StatusBadge tone="warning">{{ ABSENT: "Absent", ABSENT_JUSTIFIE: "Absence justifiée", DISPENSE: "Dispensé", DEFAILLANT: "Défaillant" }[n.note.statut]}</StatusBadge>
+                                    )}
+                                  </span>
+                                </li>
+                              );
+                            })}
+                          </ul>
                         )}
-                      </div>
+                      </section>
                     );
                   })}
                 </Card>
