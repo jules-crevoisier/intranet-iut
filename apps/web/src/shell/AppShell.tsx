@@ -20,9 +20,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           Aller au contenu
         </a>
         <div className="nx-shell relative isolate min-h-dvh">
-          <div aria-hidden className="nx-backdrop" />
-          <Topbar />
-          <main id="contenu" tabIndex={-1} className="mx-auto w-full max-w-[90rem] px-4 py-8 outline-none md:px-6">
+          <div aria-hidden className="nx-backdrop print:hidden" />
+          <div className="print:hidden">
+            <Topbar />
+          </div>
+          <main id="contenu" tabIndex={-1} className="mx-auto w-full max-w-[90rem] px-4 py-8 outline-none md:px-6 print:max-w-none print:p-0">
             <ModuleRouteGuard>{children}</ModuleRouteGuard>
           </main>
         </div>

@@ -1,4 +1,4 @@
-import { Download, TriangleAlert } from "lucide-react";
+import { Download, FileText, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Card, LinkButton, StatusBadge } from "@/ui";
 import { formatInstant } from "./dates";
@@ -58,9 +58,14 @@ export function ReportView({ draft }: { draft: DraftSummary }) {
         {r.stale ? <StatusBadge tone="warning">Rapport périmé : relancez la vérification</StatusBadge> : null}
         {r.source === "ancien" ? <span className="text-fg-muted">Rapport issu des données de démonstration, sans détail par règle.</span> : null}
         {r.source === "solveur" ? (
-          <LinkButton variant="secondary" href={`/emploi-du-temps/brouillons/${draft.id}/rapport`} download>
-            <Download aria-hidden /> Télécharger en CSV
-          </LinkButton>
+          <>
+            <LinkButton variant="secondary" href={`/emploi-du-temps/brouillons/${draft.id}/rapport`} download>
+              <Download aria-hidden /> Télécharger en CSV
+            </LinkButton>
+            <LinkButton variant="secondary" href={`/emploi-du-temps/brouillons/${draft.id}/rapport/imprimer`}>
+              <FileText aria-hidden /> Version PDF
+            </LinkButton>
+          </>
         ) : null}
       </div>
       {r.source === "solveur" ? <p className="text-fg-muted">Rapport produit par un programme de vérification distinct du solveur : il relit le résultat et recompte chaque règle.</p> : null}
