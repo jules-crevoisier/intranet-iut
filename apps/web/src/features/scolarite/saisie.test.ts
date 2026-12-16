@@ -150,6 +150,13 @@ describe("permissions", () => {
     expect(p.estPresidentJury("ENSEIGNANT")).toBe(false);
   });
   it("l'étudiant ne saisit ni notes ni décisions", () => {
+    expect(p.peutSaisirNotes("CHEF_DEPARTEMENT")).toBe(false);
+    expect(p.peutSaisirNotes("DIRECTION")).toBe(false);
+    expect(p.peutConsulterNotes("CHEF_DEPARTEMENT")).toBe(true);
+    expect(p.peutConsulterNotes("DIRECTION")).toBe(true);
+    expect(p.peutFaireAppel("CHEF_DEPARTEMENT")).toBe(false);
+    expect(p.peutVoirEffectifs("CHEF_DEPARTEMENT")).toBe(true);
+    expect(p.peutVoirEffectifs("ENSEIGNANT")).toBe(false);
     expect(p.peutSaisirNotes("ETUDIANT")).toBe(false);
     expect(p.peutSaisirDecisionJury("ETUDIANT")).toBe(false);
     expect(p.peutPublierNotes("ENSEIGNANT")).toBe(false);

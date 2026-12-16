@@ -18,6 +18,8 @@ export type RoleDb =
 const SECRETARIAT: RoleDb[] = ["SECRETARIAT"];
 const RESPONSABLES: RoleDb[] = ["RESPONSABLE_FORMATION", "CHEF_DEPARTEMENT"];
 const ENSEIGNANTS: RoleDb[] = ["ENSEIGNANT", "VACATAIRE", "RESPONSABLE_FORMATION", "CHEF_DEPARTEMENT"];
+/** Saisie (appel, notes) : l'équipe pédagogique et le secrétariat. Le chef de département et la direction consultent et valident, sans saisir. */
+const SAISIE: RoleDb[] = ["ENSEIGNANT", "VACATAIRE", "RESPONSABLE_FORMATION", "SECRETARIAT"];
 
 export const estEtudiant = (r: RoleDb) => r === "ETUDIANT";
 /** Secrétariat désigné : seul à voir les pièces de justificatif. */
@@ -28,9 +30,15 @@ export const estGestion = (r: RoleDb) => SECRETARIAT.includes(r) || RESPONSABLES
 
 export const peutInstruireJustificatif = estSecretariat;
 export const peutVoirPiece = estSecretariat;
-export const peutFaireAppel = (r: RoleDb) => ENSEIGNANTS.includes(r) || SECRETARIAT.includes(r);
+export const peutFaireAppel = (r: RoleDb) => SAISIE.includes(r);
 export const peutCorrigerAppelClos = estSecretariat;
-export const peutSaisirNotes = (r: RoleDb) => ENSEIGNANTS.includes(r) || SECRETARIAT.includes(r);
+export const peutSaisirNotes = (r: RoleDb) => SAISIE.includes(r);
+/** Consultation des évaluations et des notes : en plus de la saisie, le chef de département, la direction et l'administrateur (lecture seule). */
+export const peutConsulterNotes = (r: RoleDb) => SAISIE.includes(r) || r === "CHEF_DEPARTEMENT" || r === "DIRECTION" || r === "ADMIN";
+/** Voit toutes les évaluations de son périmètre, pas seulement celles de ses matières. */
+export const voitToutesEvaluations = (r: RoleDb) => peutGererToutesMatieres(r) || r === "DIRECTION" || r === "ADMIN";
+/** Liste des étudiants et composition des groupes. */
+export const peutVoirEffectifs = (r: RoleDb) => estGestion(r);
 export const peutPublierNotes = (r: RoleDb) => RESPONSABLES.includes(r) || SECRETARIAT.includes(r);
 export const peutParametrer = (r: RoleDb) => r === "RESPONSABLE_FORMATION" || SECRETARIAT.includes(r) || r === "ADMIN";
 export const peutVoirValidation = estGestion;

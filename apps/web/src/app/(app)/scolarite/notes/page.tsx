@@ -34,14 +34,15 @@ async function Contenu({ searchParams }: { searchParams: SP }) {
   const ctx = await getContext();
   if (droits.estEtudiant(ctx.dbRole)) return <MesNotes />;
   const fi = fil("Évaluations et notes", "/scolarite/notes");
-  if (!droits.peutSaisirNotes(ctx.dbRole))
+  if (!droits.peutConsulterNotes(ctx.dbRole))
     return (
       <PageShell>
         <PageHeader title="Évaluations et notes" breadcrumbs={fi} />
         <AccesRefuse />
       </PageShell>
     );
-  const mine = !droits.peutGererToutesMatieres(ctx.dbRole);
+  const mine = !droits.voitToutesEvaluations(ctx.dbRole);
+  const saisie = droits.peutSaisirNotes(ctx.dbRole);
   const { evals: toutes, matieres } = await inTenant(ctx, async (tx) => ({ evals: await listeEvaluations(tx, ctx, mine), matieres: await matieresGerables(tx, ctx, mine) }));
   const filtre = matiere ? matieres.find((m) => m.id === matiere) : undefined;
   const evals = filtre ? toutes.filter((e) => e.matiereId === filtre.id) : toutes;
@@ -53,8 +54,8 @@ async function Contenu({ searchParams }: { searchParams: SP }) {
     { id: "poids", header: "Coefficient", align: "end", cell: (e) => formaterNombre(e.poids, 1) },
     { id: "notes", header: "Notes saisies", align: "end", cell: (e) => `${e.notes} sur ${e.effectif}` },
     { id: "etat", header: "État", cell: (e) => <BadgeEvaluation etat={e.etat} /> },
-    { id: "action", header: "Saisie", cell: (e) => <LinkButton href={`/scolarite/notes/${e.id}`} variant="secondary">Ouvrir<span className="sr-only"> la saisie de {e.titre}</span></LinkButton> },
-    { id: "gerer", header: "Gérer", cell: (e) => <ModifierEvaluation e={{ id: e.id, titre: e.titre, kind: e.kind, date: e.dateTri.slice(0, 10), bareme: e.bareme, poids: e.poids, notes: e.notes, publiee: e.publiee }} /> },
+    { id: "action", header: saisie ? "Saisie" : "Consultation", cell: (e) => <LinkButton href={`/scolarite/notes/${e.id}`} variant="secondary">{saisie ? "Ouvrir" : "Consulter"}<span className="sr-only"> {saisie ? "la saisie" : "les notes"} de {e.titre}</span></LinkButton> },
+    ...(saisie ? [{ id: "gerer", header: "Gérer", cell: (e: LigneEvaluation) => <ModifierEvaluation e={{ id: e.id, titre: e.titre, kind: e.kind, date: e.dateTri.slice(0, 10), bareme: e.bareme, poids: e.poids, notes: e.notes, publiee: e.publiee }} /> }] : []),
   ];
   return (
     <PageShell>

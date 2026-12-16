@@ -26,7 +26,7 @@ async function Contenu({ params }: { params: Promise<{ evaluationId: string }> }
   const { evaluationId } = await params;
   const ctx = await getContext();
   const fi = [...fil("Évaluations et notes", "/scolarite/notes"), { label: "Saisie", href: `/scolarite/notes/${evaluationId}` }];
-  if (!droits.peutSaisirNotes(ctx.dbRole))
+  if (!droits.peutConsulterNotes(ctx.dbRole))
     return (
       <PageShell>
         <PageHeader title="Saisie de notes" breadcrumbs={fi} />
@@ -48,7 +48,8 @@ async function Contenu({ params }: { params: Promise<{ evaluationId: string }> }
     );
   const { ev, g, regles } = data;
   let lectureSeule: string | null = null;
-  if (regles.modes.notes === "connecte") lectureSeule = "Les notes de ce domaine sont gérées dans l’outil connecté (ScoDoc, Pégase ou Apogée) : la saisie est désactivée ici. Ouvrez l’outil source pour modifier une note.";
+  if (!droits.peutSaisirNotes(ctx.dbRole)) lectureSeule = "Votre profil consulte les notes : la saisie revient à l’équipe pédagogique et au secrétariat.";
+  else if (regles.modes.notes === "connecte") lectureSeule = "Les notes de ce domaine sont gérées dans l’outil connecté (ScoDoc, Pégase ou Apogée) : la saisie est désactivée ici. Ouvrez l’outil source pour modifier une note.";
   else if (!g.ok) lectureSeule = "Vous n’intervenez pas dans cette matière : le tableau est en lecture seule.";
   const tt = ev.lignes.filter((l) => l.tiersTemps).length;
   return (

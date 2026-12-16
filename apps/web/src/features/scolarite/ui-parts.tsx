@@ -36,7 +36,8 @@ export function entreesNav(role: RoleDb): Entree[] {
   if (droits.peutFaireAppel(role)) e.push({ href: "/scolarite/appel", label: "Appel" });
   if (droits.peutVoirAbsencesGroupe(role)) e.push({ href: "/scolarite/absences", label: "Absences" });
   if (droits.estSecretariat(role)) e.push({ href: "/scolarite/justificatifs", label: "Justificatifs" }, { href: "/scolarite/documents", label: "Documents" });
-  if (droits.peutSaisirNotes(role)) e.push({ href: "/scolarite/notes", label: "Évaluations et notes" }, { href: "/scolarite/sae", label: "SAÉ" });
+  if (droits.peutConsulterNotes(role)) e.push({ href: "/scolarite/notes", label: "Évaluations et notes" }, { href: "/scolarite/sae", label: "SAÉ" });
+  if (droits.peutVoirEffectifs(role)) e.push({ href: "/scolarite/effectifs", label: "Effectifs" });
   if (droits.peutVoirValidation(role)) {
     e.push({ href: "/scolarite/semestre", label: "Validation" }, { href: "/scolarite/jury", label: "Jury" });
   }
