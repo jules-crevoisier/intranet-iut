@@ -12,6 +12,7 @@ export interface FamilyFormValue {
   name: string;
   description: string;
   pickupLocation: string;
+  photoUrl: string;
   lent: boolean;
   maxDurationHours: string;
   minNoticeHours: string;
@@ -41,6 +42,7 @@ export const emptyFamily: FamilyFormValue = {
   name: "",
   description: "",
   pickupLocation: "",
+  photoUrl: "",
   lent: true,
   maxDurationHours: "72",
   minNoticeHours: "24",
@@ -87,6 +89,7 @@ export function FamilyFormButton({ value, triggerLabel, ariaLabel, variant = "se
             <TextField label="Nom de la famille" value={v.name} onChange={(x) => set({ name: x })} isRequired description="Par exemple « Caméras », « Trépieds », « Micros »." />
             <TextField label="Description (facultatif)" value={v.description} onChange={(x) => set({ description: x })} />
             <TextField label="Lieu de retrait (facultatif)" value={v.pickupLocation} onChange={(x) => set({ pickupLocation: x })} description="Salle, armoire, bureau du gestionnaire…" />
+            <TextField label="Photo (adresse https, facultatif)" type="url" value={v.photoUrl} onChange={(x) => set({ photoUrl: x })} description="Affichée aux emprunteurs pour reconnaître le matériel." />
             <Checkbox isSelected={v.lent} onChange={(x) => set({ lent: x })} description="Décochée, la famille reste visible à l’inventaire mais ne peut pas être empruntée.">
               Ouverte au prêt
             </Checkbox>

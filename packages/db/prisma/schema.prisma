@@ -1472,6 +1472,8 @@ model EquipmentCategory {
   pickupRoomId   String?
   pickupRoom     Room?    @relation(fields: [pickupRoomId], references: [id], onDelete: SetNull)
   pickupLocation String?
+  /// Adresse (https) d'une photo de la famille, affichée dans l'assistant d'emprunt.
+  photoUrl       String?
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 

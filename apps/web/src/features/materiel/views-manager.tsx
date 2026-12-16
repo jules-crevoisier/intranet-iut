@@ -468,6 +468,7 @@ function familyValue(c: InventoryCategory): FamilyFormValue {
     name: c.name,
     description: c.description ?? "",
     pickupLocation: c.place?.location ?? "",
+    photoUrl: c.photoUrl ?? "",
     lent: r !== null,
     maxDurationHours: String(r?.maxDurationHours ?? 72),
     minNoticeHours: String(r?.minNoticeHours ?? 24),

@@ -322,11 +322,15 @@ export function LoanWizard({ data }: { data: WizardData }) {
                 <p className="text-sm text-fg-muted">
                   {ruleSummary(c.rule)}. Retrait {windowsSummary(c.rule.windows)}.
                 </p>
+                {c.photoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={c.photoUrl} alt="" className="h-24 w-auto max-w-full self-start rounded-md object-cover" loading="lazy" />
+                ) : null}
                 <p className="text-sm text-fg-muted">Lieu de retrait et de retour : {c.place.label}.</p>
                 <ul className="flex flex-col gap-3">
                   {c.items.map((i) => {
                     const st = itemState(i.id, c);
-                    const detail = [`réf. ${i.inventoryNumber}`, CONDITION_LABELS[i.condition] ?? i.condition, i.note].filter(Boolean).join(" · ");
+                    const detail = [`réf. ${i.inventoryNumber}`, CONDITION_LABELS[i.condition] ?? i.condition, i.accessories.length ? `fourni avec : ${i.accessories.join(", ")}` : "", i.note].filter(Boolean).join(" · ");
                     return (
                       <li key={i.id}>
                         <Checkbox

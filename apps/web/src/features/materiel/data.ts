@@ -39,6 +39,7 @@ export interface CategoryInfo {
   id: string;
   name: string;
   description: string | null;
+  photoUrl: string | null;
   departmentId: string | null;
   /** Lieu de retrait de la famille (salle et/ou précision). */
   place: Place;
@@ -74,6 +75,7 @@ export async function loadCatalog(tx: TenantTx, ctx: ServerContext): Promise<Cat
     id: c.id,
     name: c.name,
     description: c.description,
+    photoUrl: c.photoUrl,
     departmentId: c.departmentId,
     place: placeOf(c),
     rule: c.loanRule
@@ -269,6 +271,7 @@ export interface WizardCategory {
   id: string;
   name: string;
   description: string | null;
+  photoUrl: string | null;
   rule: CategoryRule;
   place: Place;
   items: WizardItem[];
@@ -306,6 +309,7 @@ export async function getWizardData(ctx: ServerContext, opts: { needId?: string;
       id: c.id,
       name: c.name,
       description: c.description,
+      photoUrl: c.photoUrl,
       rule: c.rule as CategoryRule,
       place: c.place,
       items: c.items

@@ -66,17 +66,17 @@ async function NavInner() {
       { href: "/materiel/gestion", label: "File des demandes" },
       { href: "/materiel/inventaire", label: "Inventaire" },
       { href: "/materiel/planning", label: "Planning d’occupation" },
-      { href: "/materiel/besoins", label: "Besoins de cours" },
+      { href: "/materiel/besoins", label: "Besoins pour les cours" },
       { href: "/materiel/catalogue", label: "Catalogue" },
     );
   } else if (isStudent(ctx)) {
     links.push(
       { href: "/materiel", label: "Catalogue", exact: true },
-      { href: "/materiel/emprunter", label: "Emprunter" },
+      { href: "/materiel/emprunter", label: "Emprunt individuel" },
       { href: "/materiel/emprunts", label: "Mes emprunts" },
     );
   } else if (canFollowNeeds(ctx)) {
-    links.push({ href: "/materiel", label: "Catalogue", exact: true }, { href: "/materiel/besoins", label: "Besoins de cours" });
+    links.push({ href: "/materiel", label: "Catalogue", exact: true }, { href: "/materiel/besoins", label: "Besoins pour les cours" });
   }
   return <SubNav links={links} />;
 }

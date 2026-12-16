@@ -642,6 +642,8 @@ export async function saveFamilyAction(input: unknown): Promise<ActionResult> {
   const name = asString(raw.name, 80);
   const description = asString(raw.description, 300) || null;
   const pickupLocation = asString(raw.pickupLocation, 120) || null;
+  const photoUrl = asString(raw.photoUrl, 500) || null;
+  if (photoUrl && !/^https:\/\/[^\s]+$/.test(photoUrl)) return fail("L’adresse de la photo doit commencer par https://.", "invalid");
   const lent = raw.lent === true;
   const num = (v: unknown) => (typeof v === "number" ? v : Number(v));
   const maxDurationHours = num(raw.maxDurationHours);
@@ -673,11 +675,11 @@ export async function saveFamilyAction(input: unknown): Promise<ActionResult> {
     if (dup) return fail("Une famille porte déjà ce nom.", "invalid");
     let categoryId = id;
     if (id) {
-      const done = await tx.equipmentCategory.updateMany({ where: { id, organizationId: ctx.organizationId }, data: { name, description, pickupLocation } });
+      const done = await tx.equipmentCategory.updateMany({ where: { id, organizationId: ctx.organizationId }, data: { name, description, pickupLocation, photoUrl } });
       if (done.count === 0) return fail("Famille introuvable.", "notfound");
       await audit(tx, ctx, "family.update", "EquipmentCategory", id, { name });
     } else {
-      const created = await tx.equipmentCategory.create({ data: { organizationId: ctx.organizationId, name, description, pickupLocation }, select: { id: true } });
+      const created = await tx.equipmentCategory.create({ data: { organizationId: ctx.organizationId, name, description, pickupLocation, photoUrl }, select: { id: true } });
       categoryId = created.id;
       await audit(tx, ctx, "family.create", "EquipmentCategory", created.id, { name });
     }
