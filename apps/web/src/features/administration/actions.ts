@@ -18,6 +18,7 @@ import { analyserConfig, analyserReferenceSecret, connecteurs } from "./integrat
 import { chaineVersRacine, dependancesManquantes, libellesModule, modulesOrdonnes, type CleModule } from "./modules-etat";
 import { analyserCreneaux, analyserRegles, analyserVocabulaire } from "./parametres";
 import { compter, pluriel } from "@/lib/pluriel";
+import { analyserConnexion } from "./connexion-sso";
 import { lireAnnuaire, lireRole } from "./import-annuaire";
 
 const roles = ["ETUDIANT", "ENSEIGNANT", "VACATAIRE", "RESPONSABLE_EDT", "RESPONSABLE_FORMATION", "CHEF_DEPARTEMENT", "GESTIONNAIRE", "SECRETARIAT", "DIRECTION", "ADMIN"] as const;
@@ -151,6 +152,22 @@ export async function enregistrerParametre(_p: EtatAction, f: FormData): Promise
       return succes(`Paramètre « ${libellesParametre[cle] ?? cle} » enregistré : version ${r.version} pour l’établissement.`);
     },
     ["/administration/parametres", "/salles"],
+  );
+}
+
+/** Réglages de connexion (CAS, OpenID Connect, création automatique) : paramètre versionné `auth.sso` de l'établissement. */
+export async function enregistrerConnexion(_p: EtatAction, f: FormData): Promise<EtatAction> {
+  const { valeur, erreurs } = analyserConnexion(Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)])));
+  if (!valeur) return { ok: false, message: "Corrigez les champs signalés.", erreurs: Object.values(erreurs) };
+  return executer(
+    "integrations",
+    async (ctx, tx) => {
+      const r = await ecrireParametre(tx, ctx, ctx.organizationId, "auth.sso", valeur, { note: "Réglages de connexion" });
+      if (r.statut === "inchange") return succes("Aucun changement : ces réglages sont déjà en vigueur.");
+      await ecrireAudit(tx, ctx, "setting.update", "OrganizationSetting", null, { cle: "auth.sso", version: r.version, apres: valeur as object });
+      return succes(`Réglages de connexion enregistrés (version ${r.version}). Ils s’appliquent à la prochaine connexion.`);
+    },
+    ["/administration/integrations", "/connexion"],
   );
 }
 

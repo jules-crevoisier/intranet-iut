@@ -1,6 +1,6 @@
 import { inTenant, type ServerContext } from "@/server/context";
 import { Card, Checkbox, StatusBadge, TextArea, TextField } from "@/ui";
-import { creerConnecteur, enregistrerConnecteur, supprimerConnecteur } from "../actions";
+import { enregistrerConnexion, creerConnecteur, enregistrerConnecteur, supprimerConnecteur } from "../actions";
 import { ActionConfirmee } from "../commun/ActionConfirmee";
 import { FormAction } from "../commun/FormAction";
 import { Tableau } from "../commun/Tableau";
@@ -13,6 +13,9 @@ export async function ContenuIntegrations(ctx: ServerContext) {
   const existants = await inTenant(ctx, (tx) =>
     tx.integrationConnector.findMany({ where: { organizationId: ctx.organizationId }, orderBy: [{ kind: "asc" }, { name: "asc" }] }),
   );
+  const reglage = await inTenant(ctx, (tx) => tx.organizationSetting.findFirst({ where: { organizationId: ctx.organizationId, key: "auth.sso" }, select: { value: true } }));
+  const sso = (reglage?.value ?? {}) as { cas?: { url?: string }; oidc?: { issuer?: string; clientId?: string; portees?: string }; creationAuto?: boolean };
+  const modeSso = process.env.AUTH_MODE === "sso";
   const modeleDe = (c: (typeof existants)[number]) => connecteurs.find((m) => m.nom === c.name && m.type === c.kind);
   const disponibles = connecteurs.filter((m) => !existants.some((c) => c.name === m.nom && c.kind === m.type));
   return (
@@ -21,6 +24,24 @@ export async function ContenuIntegrations(ctx: ServerContext) {
         La configuration est enregistrée ici, mais aucun connecteur n’appelle encore de service externe. Aucun secret n’est stocké : indiquez seulement la référence du secret (nom de
         variable d’environnement ou identifiant de coffre), qui n’est jamais réaffichée dans le journal.
       </div>
+
+      <Card title="Connexion des utilisateurs" headingLevel={2} actions={<StatusBadge tone={modeSso ? "success" : "neutral"}>{modeSso ? "Connexion réelle active" : "Mode démonstration"}</StatusBadge>}>
+        <p className="max-w-3xl text-fg-muted">
+          Renseignez le CAS (protocole 3) et/ou un fournisseur OpenID Connect de l’établissement. {modeSso ? "" : "Le mode démonstration reste actif tant que la variable AUTH_MODE n’est pas « sso » sur l’hébergement : ces réglages sont prêts mais sans effet. "}
+          Le secret client OpenID Connect se définit uniquement dans la variable OIDC_CLIENT_SECRET de l’hébergement. Pensez à déclarer l’adresse de Nexus comme service autorisé chez le fournisseur.
+        </p>
+        <FormAction action={enregistrerConnexion} submitLabel="Enregistrer les réglages de connexion">
+          <TextField label="Adresse du CAS" name="casUrl" defaultValue={sso.cas?.url ?? ""} description="Exemple : https://cas.exemple.fr/cas. Laisser vide pour ne pas proposer le CAS." />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <TextField label="Fournisseur OpenID Connect (adresse)" name="oidcIssuer" defaultValue={sso.oidc?.issuer ?? ""} />
+            <TextField label="Identifiant client OpenID Connect" name="oidcClientId" defaultValue={sso.oidc?.clientId ?? ""} />
+          </div>
+          <TextField label="Portées OpenID Connect" name="oidcPortees" defaultValue={sso.oidc?.portees ?? "openid profile email"} />
+          <Checkbox name="creationAuto" value="1" defaultSelected={sso.creationAuto ?? false}>
+            Créer automatiquement les comptes étudiants et enseignants à la première connexion (selon l’affiliation ; le personnel administratif reste à créer par un administrateur)
+          </Checkbox>
+        </FormAction>
+      </Card>
 
       <section aria-labelledby="synthese" className="flex flex-col gap-3">
         <h2 id="synthese" className="text-lg font-semibold">
