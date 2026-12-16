@@ -7,6 +7,7 @@ import { Button, LinkButton, StatusBadge } from "@/ui";
 import { addDays, formatDayLong, formatDayShort, formatRange, formatWeekday, parisParts, weekStart } from "./dates";
 import { layoutLanes } from "./layout";
 import { kindShort, roomLabel } from "./labels";
+import { sessionTintOf } from "@/ui/sessionColors";
 import { SessionDetail, type DetailLinks, type EditorConfig } from "./SessionDetail";
 import { sessionAccessibleName, stateLabels, type DayInfo, type SessionView } from "./types";
 
@@ -124,7 +125,7 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
   const listCls = view === "grille" ? "md:hidden" : "";
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Navigation dans les semaines">
         <LinkButton variant="secondary" href={weekHref(addDays(monday, -7))} aria-label="Semaine précédente">
           <ChevronLeft aria-hidden /> <span className="hidden sm:inline">Semaine précédente</span>
@@ -144,7 +145,10 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
           </LinkButton>
         </div>
       </div>
-      <p className="text-sm text-fg-muted">Raccourcis : Alt + flèche gauche ou droite pour changer de semaine, T pour revenir à aujourd’hui. Dans la grille, les flèches passent d’une séance à l’autre, Entrée ouvre la séance, Échap referme le détail.</p>
+      <details className="text-sm text-fg-muted">
+        <summary className="inline-flex min-h-6 cursor-pointer items-center font-semibold">Raccourcis clavier</summary>
+        <p className="mt-1">Alt + flèche gauche ou droite pour changer de semaine, T pour revenir à aujourd’hui. Dans la grille, les flèches passent d’une séance à l’autre, Entrée ouvre la séance, Échap referme le détail.</p>
+      </details>
 
       {/* Grille (écran large) */}
       <div className={gridCls}>
@@ -158,7 +162,10 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
             <div aria-hidden />
             {shownDays.map((d) => (
               <div key={d.ymd} className="border-l border-border px-2 py-2.5 text-center">
-                <p className="font-semibold">{formatWeekday(d.ymd)}</p>
+                <p className="font-bold">
+                  {formatWeekday(d.ymd)}
+                  {d.ymd === parisParts(new Date()).ymd ? <span className="ml-1.5 rounded-full bg-accent px-2 py-0.5 text-xs font-bold text-accent-fg">Aujourd’hui</span> : null}
+                </p>
                 <p className="text-sm text-fg-muted">{formatDayShort(d.ymd)}</p>
                 {d.notices.map((n) => (
                   <p key={n} className="mt-1 rounded-sm bg-surface-muted px-1.5 py-0.5 text-xs text-fg-muted">
@@ -194,8 +201,8 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
                     onKeyDown={onGridKey}
                     onFocus={() => setFocusId(s.id)}
                     onClick={() => setOpenId(s.id)}
-                    className={`absolute flex min-h-6 flex-col gap-0.5 overflow-hidden rounded-md border bg-surface-muted p-1.5 text-left text-sm leading-tight outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent data-[open=true]:bg-accent-soft hover:bg-surface-hover ${
-                      s.cancelled ? "border-2 border-dashed border-danger-fg" : "border-border-input"
+                    className={`absolute flex min-h-6 flex-col gap-0.5 overflow-hidden rounded-md border p-1.5 text-left text-sm leading-tight outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent hover:brightness-95 data-[open=true]:outline-2 data-[open=true]:outline-accent ${sessionTintOf(s.kind)} ${
+                      s.cancelled ? "border-2 border-dashed border-danger-fg" : "border-transparent"
                     }`}
                     style={{
                       top: (s.startMinute - minStart) * PX_PER_MINUTE + 1,
@@ -204,11 +211,11 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
                       width: `calc(${100 / lanes}% - 4px)`,
                     }}
                   >
-                    <span className={`font-semibold ${s.cancelled ? "line-through" : ""}`}>
-                      {kindShort[s.kind] ?? s.kind} {s.courseTitle}
+                    <span className={`font-bold text-fg ${s.cancelled ? "line-through" : ""}`}>
+                      <span className="font-extrabold">{kindShort[s.kind] ?? s.kind}</span> {s.courseTitle}
                     </span>
-                    <span className="text-fg-muted">{formatRange(s.startMinute, s.endMinute)}</span>
-                    {s.room ? <span className="text-fg-muted">{roomLabel(s.room.name)}</span> : null}
+                    <span className="font-semibold tabular-nums">{formatRange(s.startMinute, s.endMinute)}</span>
+                    {s.room ? <span>{roomLabel(s.room.name)}</span> : null}
                     {stateLabels(s).map((st) => (
                       <span key={st} className="font-medium text-danger-fg">
                         {st}

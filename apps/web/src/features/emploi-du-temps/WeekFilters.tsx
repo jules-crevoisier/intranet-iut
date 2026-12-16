@@ -38,7 +38,7 @@ export function WeekFilters({ basePath, monday, view, values, groups, teachers, 
   const any = Object.values(values).some(Boolean);
 
   return (
-    <form role="search" aria-label="Filtres de l’emploi du temps" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(e) => e.preventDefault()}>
+    <form role="search" aria-label="Filtres de l’emploi du temps" className="flex flex-wrap gap-3 xl:max-w-4xl [&>*]:min-w-52 [&>*]:flex-1" onSubmit={(e) => e.preventDefault()}>
       {groups ? <Select label="Groupe" selectedKey={values.groupe ?? ALL} onSelectionChange={(k) => go("groupe", String(k))} options={withAll("Tous les groupes", groups)} /> : null}
       {teachers ? <Select label="Enseignant" selectedKey={values.enseignant ?? ALL} onSelectionChange={(k) => go("enseignant", String(k))} options={withAll("Tous les enseignants", teachers)} /> : null}
       {rooms ? <Select label="Salle" selectedKey={values.salle ?? ALL} onSelectionChange={(k) => go("salle", String(k))} options={withAll("Toutes les salles", rooms)} /> : null}

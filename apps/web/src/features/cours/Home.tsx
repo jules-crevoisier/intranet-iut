@@ -1,4 +1,5 @@
-import { BookOpen, FileText, Search } from "lucide-react";
+import { BookOpen, ChevronRight, FileText, Search } from "lucide-react";
+import { cn } from "@/ui/cn";
 import type { ReactNode } from "react";
 import { getContext } from "@/server/context";
 import { getModule } from "@/modules/registry";
@@ -15,27 +16,40 @@ function PageLink({ spaceId, id, children }: { spaceId: string; id: string; chil
   );
 }
 
+const PALETTE = ["bg-[#5b3ae0]", "bg-[#1a64b8]", "bg-[#0f7a4a]", "bg-[#c93d14]", "bg-[#b8275e]", "bg-[#0b7072]", "bg-[#a85600]"];
+/** Couleur stable par matière (dérivée du code), comme les vignettes de cours d'une plateforme pédagogique. */
+const courseColor = (code: string) => PALETTE[[...code].reduce((n, ch) => n + ch.charCodeAt(0), 0) % PALETTE.length]!;
+
 function CourseRow({ c }: { c: MyCourse }) {
-  return (
-    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        {c.spaceId ? (
-          <Link href={`/cours/${c.spaceId}`} variant="quiet" className="font-medium">
-            {c.code} {c.title}
-          </Link>
-        ) : (
-          <p className="font-medium">
-            {c.code} {c.title}
-          </p>
-        )}
-        <p className="text-sm text-fg-muted">
-          {c.programName}, {c.periodCode}
-          {c.spaceId ? ` : ${c.publishedCount} page${c.publishedCount > 1 ? "s" : ""} publiée${c.publishedCount > 1 ? "s" : ""}` : ""}
+  const inner = (
+    <>
+      <span aria-hidden className={cn("flex h-12 w-16 shrink-0 items-center justify-center rounded-[10px] text-sm font-extrabold text-white", c.spaceId ? courseColor(c.code) : "bg-[#57536a]")}>
+        {c.code}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="font-bold leading-snug">
+          <span className="sr-only">{c.code} </span>
+          {c.title}
+        </span>
+        <span className="text-sm text-fg-muted">
+          {c.spaceId ? `${c.publishedCount} page${c.publishedCount > 1 ? "s" : ""} publiée${c.publishedCount > 1 ? "s" : ""}` : "Contenu à venir"}
           {c.draftCount > 0 ? `, ${c.draftCount} brouillon${c.draftCount > 1 ? "s" : ""}` : ""}
-        </p>
-      </div>
-      {!c.spaceId ? <StatusBadge tone="neutral">Contenu à venir</StatusBadge> : null}
+          {` · ${c.programName}, ${c.periodCode}`}
+        </span>
+      </span>
       {c.spaceStatus === "A_VENIR" ? <StatusBadge tone="info">Version à venir</StatusBadge> : null}
+      {c.spaceId ? <ChevronRight aria-hidden className="size-5 shrink-0 text-fg-subtle" /> : null}
+    </>
+  );
+  return (
+    <li>
+      {c.spaceId ? (
+        <Link href={`/cours/${c.spaceId}`} variant="quiet" className="-mx-3 flex min-h-16 items-center gap-4 rounded-[var(--radius-md)] px-3 py-2 text-fg no-underline data-[hovered]:bg-surface-hover">
+          {inner}
+        </Link>
+      ) : (
+        <div className="-mx-3 flex min-h-16 items-center gap-4 px-3 py-2 text-fg-muted">{inner}</div>
+      )}
     </li>
   );
 }
@@ -109,9 +123,9 @@ export async function Home({ searchParams }: { searchParams: Promise<{ q?: strin
           <Link href="/cours/import">Importer des cours depuis BookStack</Link>
         </p>
       ) : null}
-      <Card title="Rechercher dans les cours">
-        <form action="/cours" method="get" role="search" className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <TextField name="q" label="Mot ou expression" defaultValue={data.query} type="search" className="sm:max-w-md" />
+      <section aria-label="Rechercher dans les cours" className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4">
+        <form action="/cours" method="get" role="search" aria-label="Rechercher dans les cours" className="flex flex-col gap-4 sm:flex-row sm:items-end">
+          <TextField name="q" label="Rechercher dans tous les cours" defaultValue={data.query} type="search" className="sm:flex-1 sm:max-w-xl" />
           <Checkbox name="archives" value="1" defaultSelected={data.includeArchives}>
             Inclure les archives des années passées
           </Checkbox>
@@ -140,7 +154,7 @@ export async function Home({ searchParams }: { searchParams: Promise<{ q?: strin
         ) : data.query.length > 0 ? (
           <p className="text-fg-muted">Saisissez au moins 2 caractères.</p>
         ) : null}
-      </Card>
+      </section>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Card title={data.periodCode ? `Mes cours du semestre ${data.periodCode}` : "Mes cours du semestre"}>

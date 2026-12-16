@@ -82,7 +82,7 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
 
   const weekTitle = (
     <div className="flex flex-col gap-1" aria-live="polite">
-      <h2 className="text-xl font-semibold">Semaine {civil.week}</h2>
+      <h2 className="text-2xl font-extrabold">Semaine {civil.week}</h2>
       <p className="text-fg-muted">
         Du {formatDayLong(monday)} au {formatDayLong(addDays(monday, 6), true)}
         {data.trainingWeek ? ` · semaine ${data.trainingWeek.number} du semestre ${data.trainingWeek.period}` : ""}
@@ -115,7 +115,8 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
   const allLink = `${basePath}?${new URLSearchParams({ semaine: monday, vue: view, ...(personal ? { tous: "1" } : {}) }).toString()}`;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
       {weekTitle}
 
       <WeekFilters
@@ -128,6 +129,7 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
         teachers={ctx.role === "etudiant" ? undefined : options.teachers.map((t) => ({ id: t.id, label: t.name }))}
         rooms={ctx.role === "etudiant" ? undefined : options.rooms.map((r) => ({ id: r.id, label: r.name }))}
       />
+      </div>
 
       {ctx.role === "enseignant" ? (
         <p className="flex flex-wrap items-center gap-3 text-fg-muted">

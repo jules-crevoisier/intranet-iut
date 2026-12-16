@@ -45,7 +45,7 @@ export function CourseWorkspace({ course, initialTab }: { course: CourseDetail; 
             <ul className="flex flex-col gap-1">
               {course.issues.map((i) => (
                 <li key={i.code}>
-                  <Button variant="ghost" className="h-auto min-h-11 w-full justify-start whitespace-normal px-2 py-1.5 text-left font-semibold text-warning-fg underline-offset-2 data-[hovered]:underline" onPress={() => setTab(i.tab)}>
+                  <Button variant="ghost" className="h-auto min-h-11 w-full justify-start whitespace-normal! leading-snug! min-w-0 px-2 py-1.5 text-left font-semibold text-warning-fg underline-offset-2 data-[hovered]:underline" onPress={() => setTab(i.tab)}>
                     <span>
                       {ISSUE_TITLE[i.code]}
                       <span className="block text-sm font-normal">{i.message}</span>
