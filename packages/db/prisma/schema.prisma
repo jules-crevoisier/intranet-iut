@@ -588,6 +588,7 @@ model User {
   @@unique([organizationId, email])
   @@index([organizationId])
   juryMemberships  JuryMember[]     @relation("JuryMemberUser")
+  officialDocuments OfficialDocument[] @relation("OfficialDocumentStudent")
   examSeats        ExamSeat[]       @relation("ExamSeatStudent")
   examSupervisions ExamSupervisor[] @relation("ExamSupervisorUser")
   examIncidents    ExamIncident[]   @relation("ExamIncidentAuthor")
@@ -2292,4 +2293,27 @@ model JuryMember {
 
   @@unique([periodId, programId, userId])
   @@index([organizationId])
+}
+
+/// Document officiel émis (attestation de scolarité, relevé de notes) : archivé avec les données figées à l'émission, révocable.
+model OfficialDocument {
+  id             String    @id @default(cuid())
+  organizationId String
+  studentId      String
+  student        User      @relation("OfficialDocumentStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  /// ATTESTATION_SCOLARITE ou RELEVE_NOTES.
+  kind           String
+  /// Numéro unique lisible sur le document, ex. ATT-2026-0001.
+  reference      String
+  periodId       String?
+  issuedAt       DateTime  @default(now()) @db.Timestamptz(3)
+  issuedById     String
+  /// Contenu figé à l'émission : le document reste identique même si les données changent ensuite.
+  snapshot       Json
+  revokedAt      DateTime? @db.Timestamptz(3)
+  revokedReason  String?
+  revokedById    String?
+
+  @@unique([organizationId, reference])
+  @@index([organizationId, studentId])
 }
