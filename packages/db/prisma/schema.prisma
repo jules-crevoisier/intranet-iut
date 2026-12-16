@@ -2002,6 +2002,45 @@ model Notification {
   @@index([organizationId, userId, readAt])
 }
 
+/// Annonce de l'établissement, affichée sur l'accueil et dans les actualités.
+model Announcement {
+  id             String    @id @default(cuid())
+  organizationId String
+  /// Null = tout l'établissement ; sinon restreinte à ce nœud (composante, département).
+  scopeId        String?
+  title          String
+  /// Texte brut ; paragraphes séparés par une ligne vide.
+  body           String
+  /// Service émetteur (ex. « Scolarité »).
+  authorLabel    String
+  /// Rôles destinataires ; vide = tout le monde.
+  audience       Role[]
+  pinned         Boolean   @default(false)
+  publishedAt    DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt      DateTime? @db.Timestamptz(3)
+  createdById    String?
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId, publishedAt])
+}
+
+/// Accès rapide vers un outil interne ou externe, affiché sur l'accueil.
+model QuickLink {
+  id             String   @id @default(cuid())
+  organizationId String
+  label          String
+  url            String
+  description    String?
+  /// Rôles destinataires ; vide = tous.
+  audience       Role[]
+  position       Int      @default(0)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId, position])
+}
+
 /// Journal d'audit : en ajout seul (la RLS n'autorise ni UPDATE ni DELETE pour le rôle applicatif).
 model AuditLog {
   id             String   @id @default(cuid())

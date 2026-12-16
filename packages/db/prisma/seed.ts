@@ -6,6 +6,7 @@
 import { fakerFR as faker } from '@faker-js/faker';
 import { createClient } from '../src/index';
 import type { Prisma } from '../src/index';
+import { semerPortail } from './seed-portail';
 
 try {
   process.loadEnvFile('.env');
@@ -970,6 +971,8 @@ async function main() {
       { organizationId: O, actorId: admin.id!, action: 'module.enable', entityType: 'OrganizationModule', details: { module: 'MATERIEL', scope: 'MMI' } },
     ],
   });
+
+  await semerPortail(prisma, orgId);
 
   console.log('Comptes de démonstration (ssoSubject, courriel) :');
   for (const [u, slug, role] of demoAccounts) console.log(`  ${role.padEnd(22)} demo-${slug.padEnd(22)} ${u.email}`);

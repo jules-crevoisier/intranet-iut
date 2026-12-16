@@ -5,6 +5,7 @@ import {
   ChartNoAxesColumn,
   DoorOpen,
   GraduationCap,
+  Newspaper,
   Package,
   Palette,
   Settings,
@@ -37,6 +38,7 @@ export const roleLabels: Record<Role, string> = {
 };
 
 export type ModuleId =
+  | "actualites"
   | "materiel"
   | "cours"
   | "previsionnel"
@@ -72,6 +74,17 @@ export interface ModuleDefinition {
  * `src/app/(app)/<route>/page.tsx`, c'est tout (voir README).
  */
 export const modules: readonly ModuleDefinition[] = [
+  {
+    id: "actualites",
+    label: "Actualités",
+    route: "/actualites",
+    icon: Newspaper,
+    description: "Les annonces de l’établissement : calendrier, consignes, évènements et informations des services.",
+    roles: ["etudiant", "enseignant", "responsable-edt", "responsable-formation", "chef-departement", "gestionnaire", "secretariat", "direction", "administrateur"],
+    dbKeys: [],
+    enabled: true,
+    empty: { title: "Aucune annonce", description: "Les annonces de l’établissement apparaîtront ici." },
+  },
   {
     id: "emploi-du-temps",
     label: "Emploi du temps",
@@ -143,8 +156,8 @@ export const modules: readonly ModuleDefinition[] = [
     label: "Administration",
     route: "/administration",
     icon: Settings,
-    description: "Modules activés, comptes, rôles et paramètres de l’établissement.",
-    roles: ["administrateur", "responsable-edt", "chef-departement"],
+    description: "Modules activés, comptes, rôles, paramètres, annonces et accès rapides de l’établissement.",
+    roles: ["administrateur", "responsable-edt", "chef-departement", "direction", "secretariat"],
     dbKeys: [],
     enabled: true,
     empty: { title: "Rien à configurer pour l’instant", description: "Les paramètres de l’établissement apparaîtront ici." },

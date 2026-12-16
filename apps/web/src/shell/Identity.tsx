@@ -5,6 +5,8 @@ import { createContext, use, useContext, type ReactNode } from "react";
 export interface Identity {
   name: string;
   detail: string;
+  /** Établissement affiché dans le bandeau : la composante (IUT) sinon l'établissement. */
+  campus: string | null;
 }
 
 type IdentityPromise = Promise<Identity | null>;

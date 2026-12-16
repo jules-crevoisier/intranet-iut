@@ -9,7 +9,7 @@ import { MobileMenu } from "./MobileMenu";
 import { Notifications } from "./Notifications";
 import { ProfileMenu } from "./ProfileMenu";
 import { RoleSwitcher } from "./RoleSwitcher";
-import { Brand } from "./Brand";
+import { BandBrand } from "./BandBrand";
 
 export function Topbar() {
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -17,20 +17,22 @@ export function Topbar() {
   useCommandPaletteShortcut(toggle);
 
   return (
-    <header className="sticky top-0 z-20 flex h-[var(--topbar-height)] items-center gap-2 border-b border-border bg-bg/90 px-3 backdrop-blur-md md:gap-3 md:px-6 lg:rounded-t-[var(--radius-xl)]">
+    <header className="on-band fixed inset-x-0 top-0 z-40 flex h-[var(--topbar-height)] items-center gap-2 px-3 md:gap-4 md:px-5">
       {/* usePathname : sous Suspense pour les routes dynamiques (Cache Components). */}
       <Suspense fallback={<span aria-hidden className="size-11 shrink-0 lg:hidden" />}>
         <MobileMenu />
       </Suspense>
-      <Brand className="lg:hidden" />
+      <div className="min-w-0 lg:w-[calc(var(--sidebar-width)-1.25rem)] lg:shrink-0">
+        <BandBrand />
+      </div>
       <Button
         onPress={() => setPaletteOpen(true)}
         aria-keyshortcuts="Control+K"
-        className="ml-auto flex min-h-9 items-center gap-2 rounded-md border border-border-input bg-surface px-3 text-[0.9375rem] text-fg-subtle data-[hovered]:bg-surface-muted md:ml-0 md:w-full md:max-w-md lg:max-w-lg max-md:hidden"
+        className="ml-auto flex min-h-10 items-center gap-2 rounded-full border border-border bg-surface px-4 text-[0.9375rem] text-fg-subtle data-[hovered]:bg-surface-muted md:ml-0 md:w-full md:max-w-md lg:max-w-xl max-md:hidden"
       >
         <Search aria-hidden className="size-4 shrink-0" />
         <span className="flex-1 text-left">Rechercher une page ou une action</span>
-        <kbd className="rounded-sm border border-border px-1.5 text-sm font-sans text-fg-subtle">Ctrl K</kbd>
+        <kbd className="rounded-md border border-border px-1.5 text-sm font-sans text-fg-subtle">Ctrl K</kbd>
       </Button>
       <div className="ml-auto flex items-center gap-1 md:gap-2">
         <span className="md:hidden">

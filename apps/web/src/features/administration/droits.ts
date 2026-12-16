@@ -8,7 +8,9 @@ export type SectionAdmin =
   | "salles"
   | "personnes"
   | "audit"
-  | "integrations";
+  | "integrations"
+  | "annonces"
+  | "liens";
 
 /** Sections du référentiel ouvertes, pour leur département, au responsable de l'emploi du temps et au chef de département. */
 const sectionsReferentielDepartement: readonly SectionAdmin[] = ["calendrier", "groupes", "salles"];
@@ -24,8 +26,13 @@ export function estRoleDepartement(role: string): boolean {
   return rolesDepartement.includes(role);
 }
 
+/** Sections du portail (annonces, liens rapides) : aussi ouvertes à la direction et au secrétariat. */
+const sectionsPortail: readonly SectionAdmin[] = ["annonces", "liens"];
+const rolesPortail: readonly string[] = ["direction", "secretariat"];
+
 export function peutAcceder(role: string, section: SectionAdmin): boolean {
   if (estAdministrateur(role)) return true;
+  if (rolesPortail.includes(role)) return sectionsPortail.includes(section);
   if (estRoleDepartement(role)) return sectionsReferentielDepartement.includes(section);
   return false;
 }

@@ -13,6 +13,8 @@ const sections: { id: SectionAdmin; href: string; libelle: string }[] = [
   { id: "calendrier", href: "/administration/calendrier", libelle: "Calendrier" },
   { id: "groupes", href: "/administration/groupes", libelle: "Groupes" },
   { id: "salles", href: "/administration/salles", libelle: "Salles" },
+  { id: "annonces", href: "/administration/annonces", libelle: "Annonces" },
+  { id: "liens", href: "/administration/liens", libelle: "Liens rapides" },
   { id: "personnes", href: "/administration/personnes", libelle: "Annuaire des personnes" },
   { id: "audit", href: "/administration/audit", libelle: "Journal d’audit" },
   { id: "integrations", href: "/administration/integrations", libelle: "Intégrations" },

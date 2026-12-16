@@ -5,6 +5,7 @@ import { loadFirstName, today } from "@/server/dashboard";
 import { getEnabledModuleIdsSafe } from "@/server/modules";
 import { Skeleton, SkeletonGroup } from "@/ui/Skeleton";
 import { BlockBoundary } from "./BlockBoundary";
+import { AnnouncementsBlock, CampusAgendaBlock, QuickLinksBlock } from "./PortalBlocks";
 import {
   AbsencesBlock,
   BlockSkeleton,
@@ -25,18 +26,20 @@ interface Block {
   node: ReactNode;
 }
 
-function Layout({ blocks }: { blocks: Block[] }) {
-  const wrapped = blocks.map((b) => (
+function wrap(b: Block) {
+  return (
     <BlockBoundary key={b.key} title={b.title}>
       <Suspense fallback={<BlockSkeleton title={b.title} />}>{b.node}</Suspense>
     </BlockBoundary>
-  ));
-  if (wrapped.length <= 1) return <div className="grid grid-cols-[minmax(0,1fr)] gap-6">{wrapped}</div>;
-  const mainCount = wrapped.length > 4 ? 2 : 1;
+  );
+}
+
+/** Accueil en portail : à gauche les actualités et la journée, à droite les accès et les tâches. */
+function Layout({ main, side }: { main: Block[]; side: Block[] }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
-      <div className="flex min-w-0 flex-col gap-8">{wrapped.slice(0, mainCount)}</div>
-      <div className="flex min-w-0 flex-col gap-6">{wrapped.slice(mainCount)}</div>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:gap-8">
+      <div className="flex min-w-0 flex-col gap-10">{main.map(wrap)}</div>
+      <div className="flex min-w-0 flex-col gap-6">{side.map(wrap)}</div>
     </div>
   );
 }
@@ -97,18 +100,22 @@ export async function Dashboard() {
     ],
   };
   const blocks = byRole[ctx.role].filter((x): x is Block => x !== null);
+  const sessions = blocks.filter((x) => x.key === "seances");
+  const tasks = blocks.filter((x) => x.key !== "seances");
+  const main: Block[] = [{ key: "actualites", title: "À la une", node: <AnnouncementsBlock ctx={ctx} /> }, ...sessions];
+  const side: Block[] = [
+    { key: "acces", title: "Accès rapides", node: <QuickLinksBlock ctx={ctx} /> },
+    ...tasks,
+    { key: "agenda", title: "Agenda de l’IUT", node: <CampusAgendaBlock ctx={ctx} /> },
+  ];
 
   return (
     <div className="flex flex-col gap-8">
-      <header className="flex flex-col gap-2 pt-2">
-        <h1 className="text-[2rem] font-bold leading-tight tracking-tight md:text-[2.5rem]">{firstName ? `Bonjour ${firstName}` : "Ma journée"}</h1>
+      <header className="flex flex-col gap-1">
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-tight md:text-[2.125rem]">{firstName ? `Bonjour ${firstName}` : "Ma journée"}</h1>
         <p className="text-lg text-fg-muted first-letter:uppercase">{day.label}</p>
       </header>
-      {blocks.length === 0 ? (
-        <p className="text-fg-muted">Aucun module activé pour votre rôle dans ce département. Contactez l’administrateur de votre établissement.</p>
-      ) : (
-        <Layout blocks={blocks} />
-      )}
+      <Layout main={main} side={side} />
     </div>
   );
 }

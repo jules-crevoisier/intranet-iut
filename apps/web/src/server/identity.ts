@@ -7,6 +7,8 @@ export interface Identity {
   name: string;
   /** Rôle puis rattachement : « Enseignant, département Informatique ». */
   detail: string;
+  /** Établissement affiché dans le bandeau : la composante (IUT) sinon l'établissement. */
+  campus: string | null;
 }
 
 /**
@@ -18,13 +20,14 @@ export async function getIdentitySafe(): Promise<Identity | null> {
   try {
     const ctx = await getContext();
     return await inTenant(ctx, async (tx) => {
-      const [user, scope] = await Promise.all([
+      const [user, scope, campus] = await Promise.all([
         tx.user.findFirst({ where: { organizationId: ctx.organizationId, id: ctx.userId }, select: { firstName: true, lastName: true } }),
         tx.organization.findFirst({ where: { organizationId: ctx.organizationId, id: ctx.scopeId }, select: { name: true, kind: true } }),
+        tx.organization.findFirst({ where: { organizationId: ctx.organizationId, kind: { in: ["COMPOSANTE", "ETABLISSEMENT"] } }, orderBy: { kind: "desc" }, select: { name: true } }),
       ]);
       if (!user) return null;
       const where = scope ? (scope.kind === "DEPARTEMENT" ? `département ${scope.name.replace(/^département\s+/i, "")}` : scope.name) : null;
-      return { name: `${user.firstName} ${user.lastName}`, detail: [roleLabels[ctx.role], where].filter(Boolean).join(", ") };
+      return { name: `${user.firstName} ${user.lastName}`, detail: [roleLabels[ctx.role], where].filter(Boolean).join(", "), campus: campus?.name ?? null };
     });
   } catch {
     return null;
