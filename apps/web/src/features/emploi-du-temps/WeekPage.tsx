@@ -4,7 +4,8 @@ import { getContext, type ServerContext } from "@/server/context";
 import { getModule, type ModuleId } from "@/modules/registry";
 import { Card, EmptyState, LinkButton, Skeleton, SkeletonGroup, StatusIcon } from "@/ui";
 import { addDays, formatDayLong, formatTime, isoWeek, isValidYmd, parisParts, weekStart } from "./dates";
-import { findSessionDay, getFilterOptions, getOwnGroupIds, isChief, isManager, loadWeek } from "./queries";
+import { findSessionDay, getFilterOptions, getOwnGroupIds, isChief, isManager, loadCourseChoices, loadWeek } from "./queries";
+import { AjouterSeance } from "./SeanceManuelle";
 import type { DetailLinks, EditorConfig } from "./SessionDetail";
 import { WeekFilters } from "./WeekFilters";
 import { WeekView } from "./WeekView";
@@ -78,7 +79,9 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
   if (all) params.tous = "1";
 
   const personal = ctx.role === "enseignant" && !all && !filters.groupe && !filters.enseignant && !filters.salle;
-  const editor: EditorConfig | undefined = editorMode && manager ? { rooms: options.rooms } : undefined;
+  // Sur l'emploi du temps publié, le responsable peut déplacer, annuler et ajouter des séances ; sur un brouillon, seulement déplacer.
+  const editor: EditorConfig | undefined = manager && (editorMode || !draftId) ? { rooms: options.rooms, cancellable: !draftId } : undefined;
+  const courseChoices = manager && !draftId ? await loadCourseChoices(ctx) : [];
 
   const weekTitle = (
     <div className="flex flex-col gap-1" aria-live="polite">
@@ -118,6 +121,16 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
       {weekTitle}
+      {manager && !draftId ? (
+        <AjouterSeance
+          choix={{
+            cours: courseChoices,
+            salles: options.rooms.map((r) => ({ id: r.id, label: `${r.name} (${r.capacity} places)` })),
+            groupes: groupOptions,
+            enseignants: options.teachers.map((t) => ({ id: t.id, label: t.name })),
+          }}
+        />
+      ) : null}
 
       <WeekFilters
         basePath={basePath}

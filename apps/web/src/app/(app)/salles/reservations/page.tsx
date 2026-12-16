@@ -6,11 +6,11 @@ import { Chargement } from "@/features/administration/commun/Chargement";
 import { Tableau } from "@/features/administration/commun/Tableau";
 import { BoutonsReservation } from "@/features/salles/BoutonsReservation";
 import { SallesNav } from "@/features/salles/SallesNav";
-import { annulerReservation, annulerSerie, refuserReservation, validerReservation, validerSerie } from "@/features/salles/actions";
+import { annulerReservation, annulerSerie, modifierReservation, refuserReservation, validerReservation, validerSerie } from "@/features/salles/actions";
 import { chargerReservations, type ReservationVue } from "@/features/salles/data";
 import { libellesStatutReservation, tonsStatutReservation } from "@/features/salles/libelles";
 import { estRoleDepartement, peutValider } from "@/features/salles/regles";
-import { formaterJour, formaterPlage } from "@/features/salles/temps";
+import { dateParis, formaterJour, formaterPlage, heureParis } from "@/features/salles/temps";
 import { assertModuleEnabled } from "@/modules/guard";
 import { getModule } from "@/modules/registry";
 import { getContext } from "@/server/context";
@@ -86,6 +86,7 @@ async function Reservations() {
                 <BoutonsReservation
                   salle={r.salle}
                   objet={r.objet}
+                  modifier={{ action: modifierReservation.bind(null, r.id), date: dateParis(r.debut), debut: heureParis(r.debut), fin: heureParis(r.fin), effectif: r.effectif }}
                   annuler={annulerReservation.bind(null, r.id)}
                   annulerSerie={r.serieId && r.serieRestantes > 1 ? annulerSerie.bind(null, r.serieId) : undefined}
                 />

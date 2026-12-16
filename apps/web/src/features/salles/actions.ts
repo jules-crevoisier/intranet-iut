@@ -172,6 +172,74 @@ export async function annulerReservation(id: string): Promise<EtatAction> {
   return r;
 }
 
+/** Modifie une occurrence : créneau, objet, effectif. Le conflit est recalculé en excluant la réservation elle-même. */
+export async function modifierReservation(id: string, _prev: EtatAction, formData: FormData): Promise<EtatAction> {
+  const ctx = await getContext();
+  const brute = {
+    date: texte(formData, "date"),
+    debut: texte(formData, "debut"),
+    fin: texte(formData, "fin"),
+    objet: texte(formData, "objet"),
+    effectif: Number(texte(formData, "effectif")),
+  };
+  const r = await inTenant(ctx, async (tx): Promise<EtatAction> => {
+    const res = await tx.roomBooking.findFirst({ where: { id, organizationId: ctx.organizationId }, include: { room: { include: { departments: true } } } });
+    if (!res) return refus("Réservation introuvable.");
+    const proprietaire = res.bookedById === ctx.userId;
+    if (!proprietaire && !peutValiderSalle(ctx.role, ctx.scopeId, res.room.departments.map((d) => d.departmentId)))
+      return refus("Seul le demandeur ou un responsable de la salle peut modifier cette réservation.");
+    if (res.status !== "DEMANDEE" && res.status !== "CONFIRMEE") return refus("Cette réservation n’est plus modifiable.");
+    if (res.endsAt.getTime() < Date.now()) return refus("Cette réservation est déjà terminée.");
+
+    const parametre = await tx.organizationSetting.findUnique({ where: { scopeId_key: { scopeId: ctx.organizationId, key: CLE_REGLES_SALLES } } });
+    const regles = normaliserRegles(parametre?.value);
+    const { erreurs, demande } = validerDemande(brute, { capacite: res.room.capacity }, new Date(), regles);
+    if (!demande) return refus("La modification n’est pas valide.", erreurs);
+
+    const creneau: Creneau = { salleId: res.roomId, debut: demande.debut, fin: demande.fin };
+    const occupations = await lireOccupations(tx, ctx.organizationId, demande.debut, demande.fin, { salleId: res.roomId, exclureReservation: id });
+    const conflit = trouverConflits(creneau, occupations).find((c) => c.bloquant);
+    if (conflit) {
+      const libres = await alternatives(tx, ctx, res.roomId, res.room.type, res.room.siteId, demande.effectif, demande.debut, demande.fin);
+      const lignes = [`${formaterJour(demande.debut)}, ${formaterPlage(demande.debut, demande.fin)} : salle indisponible (${decrire(conflit.occupation)}).`];
+      if (libres.length) lignes.push(`Salles libres proches : ${libres.join(", ")}.`);
+      return refus("Cette salle est indisponible sur le nouveau créneau.", lignes);
+    }
+
+    const creneauChange = demande.debut.getTime() !== res.startsAt.getTime() || demande.fin.getTime() !== res.endsAt.getTime();
+    // Le demandeur qui déplace une réservation déjà validée repasse par la règle de validation de la salle.
+    let statut = res.status;
+    if (proprietaire && creneauChange && res.status === "CONFIRMEE") {
+      const mem = await tx.membership.findMany({ where: { organizationId: ctx.organizationId, userId: ctx.userId }, select: { scopeId: true } });
+      const decision = modeValidation({
+        role: ctx.role,
+        typeSalle: res.room.type,
+        liens: res.room.departments.map((d) => ({ departmentId: d.departmentId, bookingMode: d.bookingMode, priority: d.priority })),
+        departementsDemandeur: mem.map((m) => m.scopeId),
+        amphiValidationManuelle: regles.amphiValidationManuelle,
+      });
+      if (decision.mode === "interdite") return refus(decision.motif ?? "Réservation interdite sur cette salle.");
+      if (decision.mode === "manuelle") statut = "DEMANDEE";
+    }
+    await tx.roomBooking.update({
+      where: { id },
+      data: {
+        startsAt: demande.debut,
+        endsAt: demande.fin,
+        purpose: demande.objet,
+        attendance: demande.effectif,
+        status: statut,
+        ...(statut !== res.status ? { decidedAt: null, decidedById: null } : {}),
+      },
+    });
+    await ecrireAudit(tx, ctx, "room.booking.update", "RoomBooking", id, { salle: res.room.code, creneauChange, statut });
+    const suite = statut !== res.status ? " Elle repasse en attente de validation." : "";
+    return succes(`Réservation de la salle ${res.room.code} modifiée.${suite}`);
+  });
+  if (r.ok) revalidatePath("/salles", "layout");
+  return r;
+}
+
 /** Annule toutes les occurrences à venir d'une série (RoomBooking.seriesId). */
 export async function annulerSerie(serieId: string): Promise<EtatAction> {
   const ctx = await getContext();

@@ -18,6 +18,7 @@ import { analyserConfig, analyserReferenceSecret, connecteurs } from "./integrat
 import { chaineVersRacine, dependancesManquantes, libellesModule, modulesOrdonnes, type CleModule } from "./modules-etat";
 import { analyserCreneaux, analyserRegles, analyserVocabulaire } from "./parametres";
 import { compter, pluriel } from "@/lib/pluriel";
+import { lireAnnuaire, lireRole } from "./import-annuaire";
 
 const roles = ["ETUDIANT", "ENSEIGNANT", "VACATAIRE", "RESPONSABLE_EDT", "RESPONSABLE_FORMATION", "CHEF_DEPARTEMENT", "GESTIONNAIRE", "SECRETARIAT", "DIRECTION", "ADMIN"] as const;
 type RoleDb = (typeof roles)[number];
@@ -860,6 +861,47 @@ export async function creerPersonne(_p: EtatAction, f: FormData): Promise<EtatAc
       });
       await ecrireAudit(tx, ctx, "user.create", "User", u.id, { role, scopeId });
       return succes(`Compte de ${prenom} ${nom} créé.`);
+    },
+    ["/administration/personnes"],
+  );
+}
+
+/**
+ * Importe un annuaire (CSV : prénom, nom, courriel, rôle). Premier envoi : contrôle seulement, avec un compte rendu.
+ * Second envoi (bouton de confirmation) : création des comptes valides. Les courriels déjà connus sont ignorés.
+ */
+export async function importerPersonnes(_p: EtatAction, f: FormData): Promise<EtatAction> {
+  const scopeId = t(f, "scopeId");
+  const roleDefaut = lireRole(t(f, "role"));
+  const fichier = f.get("fichier");
+  const colle = t(f, "csv");
+  const texte = fichier instanceof File && fichier.size > 0 ? await fichier.text() : colle;
+  if (!scopeId) return refus("Choisissez le rattachement des comptes importés.");
+  if (!texte.trim()) return refus("Collez le contenu du fichier ou choisissez un fichier CSV.");
+  if (texte.length > 400_000) return refus("Le fichier est trop volumineux.");
+  const { lignes, erreurs } = lireAnnuaire(texte, roleDefaut);
+  if (lignes.length === 0) return refus("Aucune ligne valide à importer.", erreurs);
+  const confirmer = f.get("confirmer") === "1";
+  return executer(
+    "personnes",
+    async (ctx, tx) => {
+      if (!(await tx.organization.findFirst({ where: { id: scopeId, organizationId: ctx.organizationId, active: true } }))) return refus("Rattachement introuvable.");
+      const existants = await tx.user.findMany({ where: { organizationId: ctx.organizationId, email: { in: lignes.map((l) => l.email) } }, select: { email: true } });
+      const connus = new Set(existants.map((e) => e.email.toLowerCase()));
+      const nouvelles = lignes.filter((l) => !connus.has(l.email));
+      const ignores = lignes.length - nouvelles.length;
+      const resume = `${compter(nouvelles.length, "compte")} à créer, ${compter(ignores, "courriel déjà utilisé", "courriels déjà utilisés")}, ${compter(erreurs.length, "ligne invalide", "lignes invalides")}.`;
+      if (!confirmer) {
+        if (nouvelles.length === 0) return refus(`Rien à créer. ${resume}`, erreurs);
+        return { ok: false, confirmation: true, message: `${resume} Confirmez pour créer ${compter(nouvelles.length, "compte")}.`, erreurs };
+      }
+      for (const l of nouvelles) {
+        await tx.user.create({
+          data: { organizationId: ctx.organizationId, ssoProvider: "manuel", ssoSubject: l.email, email: l.email, firstName: l.prenom, lastName: l.nom, memberships: { create: { organizationId: ctx.organizationId, scopeId, role: l.role } } },
+        });
+      }
+      await ecrireAudit(tx, ctx, "user.import", "User", null, { crees: nouvelles.length, ignores, invalides: erreurs.length, scopeId });
+      return succes(`${compter(nouvelles.length, "compte créé", "comptes créés")}. ${compter(ignores, "courriel déjà utilisé ignoré", "courriels déjà utilisés ignorés")}, ${compter(erreurs.length, "ligne invalide", "lignes invalides")}.`);
     },
     ["/administration/personnes"],
   );

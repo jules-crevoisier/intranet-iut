@@ -8,6 +8,7 @@ import { refuseMoveAction, validateMoveAction } from "./actions";
 import { formatDayLong, formatDuration, formatInstant, formatRange } from "./dates";
 import { changeKindLabels, kindLabels, roomLabel } from "./labels";
 import { MoveSessionForm, type RoomChoice } from "./MoveSessionForm";
+import { AnnulerSeance } from "./SeanceManuelle";
 import { stateLabels, type SessionView } from "./types";
 
 export interface DetailLinks {
@@ -19,6 +20,8 @@ export interface DetailLinks {
 
 export interface EditorConfig {
   rooms: RoomChoice[];
+  /** Séance publiée : le responsable peut aussi l'annuler. */
+  cancellable?: boolean;
 }
 
 /** Panneau de détail d'une séance. Les liens vers les autres modules sont masqués quand le module est indisponible. */
@@ -204,10 +207,11 @@ export function SessionDetail({
                 <MoveSessionForm session={session} rooms={editor.rooms} published={published} onDone={() => setMoving(false)} />
               </section>
             ) : session.cancelled ? null : (
-              <div>
+              <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" onPress={() => setMoving(true)}>
                   Déplacer vers…
                 </Button>
+                {editor.cancellable && published ? <AnnulerSeance sessionId={session.id} titre={`${session.courseCode} ${session.courseTitle}`} /> : null}
               </div>
             )
           ) : null}

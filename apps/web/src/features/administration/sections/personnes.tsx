@@ -1,7 +1,7 @@
 import { Search } from "lucide-react";
 import { inTenant, type ServerContext } from "@/server/context";
-import { Card, Button, Dialog, DialogTrigger, EmptyState, Select, StatusBadge, TextField } from "@/ui";
-import { ajouterRattachement, basculerPersonne, creerPersonne, modifierPersonne, retirerRattachement } from "../actions";
+import { Card, Button, Dialog, DialogTrigger, EmptyState, Select, StatusBadge, TextArea, TextField } from "@/ui";
+import { ajouterRattachement, basculerPersonne, creerPersonne, importerPersonnes, modifierPersonne, retirerRattachement } from "../actions";
 import { DialogueModifier } from "../commun/DialogueModifier";
 import { ActionConfirmee } from "../commun/ActionConfirmee";
 import { FormAction } from "../commun/FormAction";
@@ -161,6 +161,22 @@ export async function ContenuPersonnes(ctx: ServerContext, p: Recherche) {
             <Select label="Rattachement" name="scopeId" isRequired options={optionsNoeud} />
             <Select label="Rôle" name="role" isRequired options={optionsRole} />
           </div>
+        </FormAction>
+      </Card>
+      <Card title="Importer un annuaire" headingLevel={2}>
+        <FormAction action={importerPersonnes} submitLabel="Vérifier le fichier" confirmLabel="Créer les comptes valides">
+          <p className="max-w-3xl text-fg-muted">
+            Une personne par ligne : prénom, nom, courriel, rôle (facultatif). Séparateur point-virgule, virgule ou tabulation ; l’en-tête est reconnu. Le premier envoi vérifie sans rien créer. 500 personnes au plus.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Select label="Rattachement des comptes" name="scopeId" isRequired options={optionsNoeud} />
+            <Select label="Rôle par défaut (si la colonne est vide)" name="role" options={[{ id: "", label: "Aucun : le rôle est obligatoire dans le fichier" }, ...optionsRole]} defaultSelectedKey="" />
+          </div>
+          <TextArea label="Contenu du fichier" name="csv" rows={5} description="Collez les lignes ici, ou choisissez un fichier ci-dessous." />
+          <label className="flex flex-col gap-1.5">
+            <span className="font-medium">Ou fichier CSV</span>
+            <input type="file" name="fichier" accept=".csv,.txt,text/csv,text/plain" className="min-h-11 rounded-md border border-border-input bg-surface px-3 py-2 md:min-h-[2.625rem]" />
+          </label>
         </FormAction>
       </Card>
     </div>

@@ -99,3 +99,9 @@ export function formaterHeure(instant: Date): string {
 export function formaterPlage(debut: Date, fin: Date): string {
   return `${formaterHeure(debut)} à ${formaterHeure(fin)}`;
 }
+
+/** Heure de Paris au format HH:MM (valeur d'un champ d'heure). */
+export function heureParis(instant: Date): string {
+  const m = minutesParis(instant);
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}

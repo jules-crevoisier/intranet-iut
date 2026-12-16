@@ -696,3 +696,15 @@ export function firstWeekOfDraft(ctx: ServerContext, draftId: string): Promise<s
     return s ? weekStart(parisParts(s.startsAt).ymd) : null;
   });
 }
+
+/** Matières de l'année en cours : choix de l'ajout manuel d'une séance. */
+export function loadCourseChoices(ctx: ServerContext): Promise<{ id: string; label: string }[]> {
+  return inTenant(ctx, async (tx) => {
+    const rows = await tx.course.findMany({
+      where: { organizationId: ctx.organizationId, academicYear: { current: true } },
+      select: { id: true, code: true, title: true },
+      orderBy: { code: "asc" },
+    });
+    return rows.map((c) => ({ id: c.id, label: `${c.code} ${c.title}` }));
+  });
+}
