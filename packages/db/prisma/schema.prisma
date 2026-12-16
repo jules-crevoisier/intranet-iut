@@ -587,6 +587,7 @@ model User {
   @@unique([organizationId, ssoProvider, ssoSubject])
   @@unique([organizationId, email])
   @@index([organizationId])
+  juryMemberships  JuryMember[]     @relation("JuryMemberUser")
   examSeats        ExamSeat[]       @relation("ExamSeatStudent")
   examSupervisions ExamSupervisor[] @relation("ExamSupervisorUser")
   examIncidents    ExamIncident[]   @relation("ExamIncidentAuthor")
@@ -2273,4 +2274,20 @@ model ExamIncident {
 
   @@index([organizationId])
   @@index([planId])
+}
+
+/// Membre convoqué à un jury (semestre et parcours) et sa présence, pour le calcul du quorum.
+model JuryMember {
+  id             String  @id @default(cuid())
+  organizationId String
+  periodId       String
+  programId      String
+  userId         String
+  user           User    @relation("JuryMemberUser", fields: [userId], references: [id], onDelete: Cascade)
+  /// Président du jury : sa présence est exigée pour verrouiller.
+  isPresident    Boolean @default(false)
+  present        Boolean @default(false)
+
+  @@unique([periodId, programId, userId])
+  @@index([organizationId])
 }

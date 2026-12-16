@@ -19,6 +19,7 @@ import {
 } from "./data";
 import { dateParis, rattrapageRecevable } from "./examens";
 import * as droits from "./permissions";
+import { evaluerQuorum } from "./quorum";
 import { normaliserRegles, texteVersCodesJury, texteVersMotifs, type ReglesScolarite } from "./regles";
 
 export interface ResultatAction {
@@ -753,7 +754,7 @@ export async function enregistrerRegles(_prev: ResultatAction | null, fd: FormDa
     const v = Number(n(k));
     if (n(k) === "" || !Number.isFinite(v) || v < 0 || v > 20) erreurs[k] = "Valeur entre 0 et 20.";
   }
-  for (const k of ["seuilHeures", "delaiDepotJours", "retardEquivalentAbsenceMin", "conservationPieceJours"]) {
+  for (const k of ["seuilHeures", "delaiDepotJours", "retardEquivalentAbsenceMin", "conservationPieceJours", "quorumJury"]) {
     const v = Number(n(k));
     if (n(k) === "" || !Number.isFinite(v) || v < 0) erreurs[k] = "Valeur positive ou nulle.";
   }
@@ -769,6 +770,7 @@ export async function enregistrerRegles(_prev: ResultatAction | null, fd: FormDa
         compensation: { active: texte(fd, "compensation") === "on", planchUE: Number(n("planchUE")) },
         absenceEvaluation: texte(fd, "absenceEvaluation") === "ignorer" ? "ignorer" : "zero",
         bonificationPlafond: Number(n("bonificationPlafond")),
+        quorumJury: Number(n("quorumJury")),
         absences: {
           seuilHeures: Number(n("seuilHeures")),
           delaiDepotJours: Number(n("delaiDepotJours")),
@@ -898,6 +900,9 @@ export async function verrouillerJury(periodId: string, programId: string): Prom
     const periode = await tx.period.findFirst({ where: { id: periodId, organizationId: ctx.organizationId }, select: { id: true } });
     const parcours = await tx.program.findFirst({ where: { id: programId, organizationId: ctx.organizationId }, select: { id: true } });
     if (!periode || !parcours) return ko("Semestre ou parcours introuvable.");
+    const membres = await tx.juryMember.findMany({ where: { organizationId: ctx.organizationId, periodId, programId }, select: { present: true, isPresident: true } });
+    const quorum = evaluerQuorum(membres.map((m) => ({ present: m.present, president: m.isPresident })), (await lireRegles(tx, ctx.organizationId)).quorumJury);
+    if (!quorum.atteint) return ko(`${quorum.manque} Convoquez les membres et marquez leur présence avant de verrouiller.`);
     await tx.juryLock.create({ data: { organizationId: ctx.organizationId, periodId, programId, lockedAt: new Date(), lockedById: ctx.userId } });
     await auditer(tx, ctx, "jury.verrouiller", "Period", periodId, { parcours: programId });
     revalidatePath("/scolarite/jury");

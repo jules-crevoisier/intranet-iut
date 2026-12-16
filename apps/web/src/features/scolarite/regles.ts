@@ -49,6 +49,8 @@ export interface ReglesScolarite {
   absenceEvaluation: "zero" | "ignorer";
   /** Points de bonification maximum ajoutés à la moyenne d'une UE (0 = pas de bonification). */
   bonificationPlafond: number;
+  /** Nombre minimal de membres présents (président compris) pour verrouiller le procès-verbal du jury. */
+  quorumJury: number;
   absences: {
     /** Seuil d'alerte d'heures non justifiées par semestre. */
     seuilHeures: number;
@@ -93,6 +95,7 @@ export const REGLES_DEFAUT: ReglesScolarite = {
   compensation: { active: true, planchUE: 8 },
   absenceEvaluation: "zero",
   bonificationPlafond: 0.5,
+  quorumJury: 3,
   absences: {
     seuilHeures: 12,
     delaiDepotJours: 5,
@@ -161,6 +164,7 @@ export function normaliserRegles(raw: unknown, version: number = REGLES_DEFAUT.v
     compensation: { active: bool(comp.active, d.compensation.active), planchUE: num(comp.planchUE, d.compensation.planchUE, 0, 20) },
     absenceEvaluation: r.absenceEvaluation === "ignorer" ? "ignorer" : "zero",
     bonificationPlafond: num(r.bonificationPlafond, d.bonificationPlafond, 0, 20),
+    quorumJury: Math.trunc(num(r.quorumJury, d.quorumJury, 1, 30)),
     absences: {
       seuilHeures: num(abs.seuilHeures, d.absences.seuilHeures, 0, 1000),
       delaiDepotJours: Math.trunc(num(abs.delaiDepotJours, d.absences.delaiDepotJours, 0, 365)),

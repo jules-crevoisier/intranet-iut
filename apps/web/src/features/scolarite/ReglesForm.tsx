@@ -57,6 +57,7 @@ export function ReglesForm({ regles, peutModifier }: { regles: ReglesScolarite; 
           isDisabled={dis}
         />
         {champ("bonificationPlafond", "Plafond de bonification par UE (points)", regles.bonificationPlafond, "0 pour désactiver. La bonification s’ajoute à la moyenne d’UE, dans la limite de 20 [à confirmer].")}
+        {champ("quorumJury", "Quorum du jury (membres présents)", regles.quorumJury, "Au moins ce nombre de membres présents, président compris, pour verrouiller le procès-verbal.")}
       </Groupe>
 
       <Groupe titre="Absences et justificatifs">
