@@ -38,4 +38,13 @@ describe("deplacer", () => {
     expect(deplacer(["a", "b", "c"], "a", "haut")).toEqual(["a", "b", "c"]);
     expect(deplacer(["a", "b", "c"], "c", "bas")).toEqual(["a", "b", "c"]);
   });
+
+  it("retient les groupes ciblés sans doublon", () => {
+    const f = form({ title: "Fermeture de fin d’année", body: "Le bâtiment ferme le 19 décembre.", authorLabel: "Direction" });
+    f.append("groupIds", "g1");
+    f.append("groupIds", "g1");
+    f.append("groupIds", "g2");
+    const r = analyserAnnonce(f);
+    expect(r.ok && r.valeur.groupIds).toEqual(["g1", "g2"]);
+  });
 });

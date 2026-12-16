@@ -10,16 +10,23 @@ import { Card, Checkbox, EmptyState, LinkButton, Select, StatusBadge, TextArea, 
 import { creerAnnonce, epinglerAnnonce, modifierAnnonce, supprimerAnnonce } from "./actions";
 import { AudienceChamps } from "./AudienceChamps";
 import { BoutonAction } from "./BoutonAction";
+import { GroupesCibles } from "./GroupesCibles";
 import { ROLES_DB } from "./validation";
 
 const libelleRole = new Map<string, string>(ROLES_DB.map((r) => [r.id, r.label]));
 
 export async function ContenuAnnonces(ctx: ServerContext, p: Recherche) {
   const modifierId = un(p.modifier);
-  const { annonces, noeuds } = await inTenant(ctx, async (tx) => ({
+  const { annonces, noeuds, groupes } = await inTenant(ctx, async (tx) => ({
+    groupes: await tx.group.findMany({
+      where: { organizationId: ctx.organizationId, academicYear: { current: true } },
+      select: { id: true, name: true, kind: true, program: { select: { name: true } }, _count: { select: { enrollments: true } } },
+      orderBy: [{ program: { name: "asc" } }, { kind: "asc" }, { name: "asc" }],
+    }),
     annonces: await tx.announcement.findMany({ where: { organizationId: ctx.organizationId }, orderBy: [{ pinned: "desc" }, { publishedAt: "desc" }] }),
     noeuds: await tx.organization.findMany({ where: { organizationId: ctx.organizationId, active: true }, select: { id: true, name: true, kind: true }, orderBy: { name: "asc" } }),
   }));
+  const nomGroupe = new Map(groupes.map((g) => [g.id, g.name]));
   const nomNoeud = new Map(noeuds.map((n) => [n.id, n.name]));
   const edition = modifierId ? annonces.find((a) => a.id === modifierId) : undefined;
   const maintenant = new Date();
@@ -48,6 +55,7 @@ export async function ContenuAnnonces(ctx: ServerContext, p: Recherche) {
             { id: "s", titre: "Émetteur", cellule: (a) => a.authorLabel },
             { id: "d", titre: "Publication", cellule: (a) => `${ymdDe(a.publishedAt)}${a.expiresAt ? `, jusqu’au ${ymdDe(a.expiresAt)}` : ""}` },
             { id: "p", titre: "Public", cellule: (a) => (a.audience.length ? a.audience.map((r) => libelleRole.get(r) ?? r).join(", ") : "Tout le monde") },
+            { id: "g", titre: "Groupes ciblés", cellule: (a) => (a.groupIds.length ? a.groupIds.map((g) => nomGroupe.get(g) ?? "Groupe archivé").join(", ") : "Aucun ciblage") },
             { id: "o", titre: "Périmètre", cellule: (a) => (a.scopeId ? (nomNoeud.get(a.scopeId) ?? "Nœud archivé") : "Tout l’établissement") },
             {
               id: "a",
@@ -102,6 +110,10 @@ export async function ContenuAnnonces(ctx: ServerContext, p: Recherche) {
               description="Séparez les paragraphes par une ligne vide."
             />
             <AudienceChamps valeur={edition?.audience} />
+            <GroupesCibles
+              groupes={groupes.map((g) => ({ id: g.id, label: `${g.program.name} : ${g.name} (${g._count.enrollments} inscrits)` }))}
+              valeur={edition?.groupIds}
+            />
             <Checkbox name="pinned" defaultSelected={edition?.pinned ?? false} description="L’annonce reste en tête de l’accueil et des actualités.">
               Épingler cette annonce
             </Checkbox>

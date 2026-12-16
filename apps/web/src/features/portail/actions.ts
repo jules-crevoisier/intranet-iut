@@ -37,6 +37,23 @@ async function portee(tx: TenantTx, ctx: ServerContext, scopeId: string | null):
   return !!(await tx.organization.findFirst({ where: { id: scopeId, organizationId: ctx.organizationId, active: true }, select: { id: true } }));
 }
 
+async function groupesValides(tx: TenantTx, ctx: ServerContext, ids: string[]): Promise<boolean> {
+  if (!ids.length) return true;
+  return (await tx.group.count({ where: { id: { in: ids }, organizationId: ctx.organizationId } })) === ids.length;
+}
+
+/** Nombre d'étudiants distincts inscrits à l'un des groupes : affiché avant l'envoi d'une annonce ciblée. */
+export async function compterDestinataires(ids: string[]): Promise<number | null> {
+  const ctx = await getContext();
+  if (!peutAcceder(ctx.role, "annonces")) return null;
+  const groupes = ids.filter((g) => typeof g === "string").slice(0, 40);
+  if (!groupes.length) return null;
+  return inTenant(ctx, async (tx) => {
+    const lignes = await tx.enrollmentGroup.findMany({ where: { organizationId: ctx.organizationId, groupId: { in: groupes } }, select: { enrollment: { select: { studentId: true } } } });
+    return new Set(lignes.map((l) => l.enrollment.studentId)).size;
+  });
+}
+
 // ---------------------------------------------------------------- Annonces
 
 export async function creerAnnonce(_p: EtatAction, f: FormData): Promise<EtatAction> {
@@ -45,8 +62,9 @@ export async function creerAnnonce(_p: EtatAction, f: FormData): Promise<EtatAct
   const s = a.valeur;
   return executer("annonces", async (ctx, tx) => {
     if (!(await portee(tx, ctx, s.scopeId))) return refus("Le périmètre choisi n’existe pas.");
+    if (!(await groupesValides(tx, ctx, s.groupIds))) return refus("Un des groupes ciblés n’existe pas.");
     const n = await tx.announcement.create({
-      data: { organizationId: ctx.organizationId, scopeId: s.scopeId, title: s.title, body: s.body, authorLabel: s.authorLabel, audience: s.audience, category: s.category, tags: s.tags, pinned: s.pinned, createdById: ctx.userId, ...dates(s) },
+      data: { organizationId: ctx.organizationId, scopeId: s.scopeId, title: s.title, body: s.body, authorLabel: s.authorLabel, audience: s.audience, groupIds: s.groupIds, category: s.category, tags: s.tags, pinned: s.pinned, createdById: ctx.userId, ...dates(s) },
     });
     await ecrireAudit(tx, ctx, "announcement.create", "Announcement", n.id, { title: s.title });
     return succes(`Annonce « ${s.title} » publiée.`);
@@ -62,9 +80,10 @@ export async function modifierAnnonce(_p: EtatAction, f: FormData): Promise<Etat
     const ancienne = await tx.announcement.findFirst({ where: { id, organizationId: ctx.organizationId } });
     if (!ancienne) return refus("Annonce introuvable.");
     if (!(await portee(tx, ctx, s.scopeId))) return refus("Le périmètre choisi n’existe pas.");
+    if (!(await groupesValides(tx, ctx, s.groupIds))) return refus("Un des groupes ciblés n’existe pas.");
     await tx.announcement.update({
       where: { id },
-      data: { scopeId: s.scopeId, title: s.title, body: s.body, authorLabel: s.authorLabel, audience: s.audience, category: s.category, tags: s.tags, pinned: s.pinned, ...dates(s, ancienne.publishedAt) },
+      data: { scopeId: s.scopeId, title: s.title, body: s.body, authorLabel: s.authorLabel, audience: s.audience, groupIds: s.groupIds, category: s.category, tags: s.tags, pinned: s.pinned, ...dates(s, ancienne.publishedAt) },
     });
     await ecrireAudit(tx, ctx, "announcement.update", "Announcement", id, { title: s.title });
     return succes(`Annonce « ${s.title} » modifiée.`);

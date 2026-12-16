@@ -23,6 +23,7 @@ export interface AnnonceSaisie {
   body: string;
   authorLabel: string;
   audience: RoleDb[];
+  groupIds: string[];
   category: string;
   tags: string[];
   pinned: boolean;
@@ -43,6 +44,7 @@ export function analyserAnnonce(f: FormData): { ok: true; valeur: AnnonceSaisie 
   const expireLe = t("expireLe");
   const scope = t("scopeId");
   const audience = f.getAll("audience").map(String);
+  const groupIds = [...new Set(f.getAll("groupIds").map((g) => String(g).trim()).filter(Boolean))];
   const category = t("category") || "GENERAL";
   const motsCles = analyserMotsCles(t("tags"));
   const erreurs: string[] = [];
@@ -52,6 +54,7 @@ export function analyserAnnonce(f: FormData): { ok: true; valeur: AnnonceSaisie 
   if (body.length < 10 || body.length > 8000) erreurs.push("Le texte comporte entre 10 et 8 000 caractères.");
   if (authorLabel.length < 2 || authorLabel.length > 80) erreurs.push("Le service émetteur comporte entre 2 et 80 caractères.");
   if (audience.some((a) => !idsRoles.includes(a))) erreurs.push("Un des publics choisis n’existe pas.");
+  if (groupIds.length > 40 || groupIds.some((g) => g.length > 40)) erreurs.push("Trop de groupes ciblés ou identifiant invalide.");
   if (publieLe && !ymd(publieLe)) erreurs.push("La date de publication n’est pas valide.");
   if (expireLe && !ymd(expireLe)) erreurs.push("La date de fin d’affichage n’est pas valide.");
   if (ymd(publieLe) && ymd(expireLe) && expireLe < publieLe) erreurs.push("La fin d’affichage ne peut pas précéder la publication.");
@@ -63,6 +66,7 @@ export function analyserAnnonce(f: FormData): { ok: true; valeur: AnnonceSaisie 
       body,
       authorLabel,
       audience: audience as RoleDb[],
+      groupIds,
       category,
       tags: motsCles.tags,
       pinned: f.get("pinned") === "on" || f.get("pinned") === "true",

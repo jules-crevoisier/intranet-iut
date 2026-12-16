@@ -2102,6 +2102,8 @@ model Announcement {
   authorLabel    String
   /// Rôles destinataires ; vide = tout le monde.
   audience       Role[]
+  /// Groupes destinataires (promotion, TD, TP) ; vide = pas de ciblage par groupe. Seuls les étudiants inscrits à l'un d'eux la voient ; le personnel la voit toujours.
+  groupIds       String[]
   pinned         Boolean   @default(false)
   /// Catégorie (GENERAL, PEDAGOGIE, VIE_ETUDIANTE, ADMINISTRATIF, EVENEMENT, URGENT) : une couleur et un libellé par catégorie.
   category       String    @default("GENERAL")

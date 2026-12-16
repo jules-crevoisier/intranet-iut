@@ -65,8 +65,20 @@ async function chaineDuPerimetre(tx: Parameters<Parameters<typeof inTenant>[1]>[
   return chaineVersRacine(ctx.scopeId, new Map(orgs.map((o) => [o.id, o.parentId])));
 }
 
+/** Groupes (et leurs groupes parents) auxquels l'étudiant est inscrit. */
+async function groupesDe(tx: Parameters<Parameters<typeof inTenant>[1]>[0], ctx: ServerContext): Promise<string[]> {
+  if (ctx.dbRole !== "ETUDIANT") return [];
+  const lignes = await tx.enrollmentGroup.findMany({ where: { organizationId: ctx.organizationId, enrollment: { studentId: ctx.userId } }, select: { group: { select: { id: true, parentId: true } } } });
+  const ids = new Set<string>();
+  for (const l of lignes) {
+    ids.add(l.group.id);
+    if (l.group.parentId) ids.add(l.group.parentId);
+  }
+  return [...ids];
+}
+
 /** Annonces visibles par le rôle (audience vide = tout le monde), publiées, non expirées, dans le périmètre. */
-function visibles(ctx: ServerContext, chaine: string[], now: Date) {
+function visibles(ctx: ServerContext, chaine: string[], now: Date, mesGroupes: string[]) {
   const role: DbRole = ctx.dbRole;
   return {
     organizationId: ctx.organizationId,
@@ -75,6 +87,8 @@ function visibles(ctx: ServerContext, chaine: string[], now: Date) {
       { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
       { OR: [{ audience: { isEmpty: true } }, { audience: { has: role } }] },
       { OR: [{ scopeId: null }, { scopeId: { in: chaine } }] },
+      // Ciblage par groupe : seuls les étudiants inscrits au groupe la voient (le personnel garde la vue d'ensemble).
+      ...(role === "ETUDIANT" ? [{ OR: [{ groupIds: { isEmpty: true } }, { groupIds: { hasSome: mesGroupes } }] }] : []),
     ],
   };
 }
@@ -100,7 +114,7 @@ export interface FiltreAnnonces {
 export async function loadAnnouncements(ctx: ServerContext, limit = 5): Promise<{ rows: AnnouncementLine[]; total: number }> {
   const now = new Date();
   return inTenant(ctx, async (tx) => {
-    const where = visibles(ctx, await chaineDuPerimetre(tx, ctx), now);
+    const where = visibles(ctx, await chaineDuPerimetre(tx, ctx), now, await groupesDe(tx, ctx));
     const [rows, total] = await Promise.all([tx.announcement.findMany({ where, orderBy: ordre, take: limit, include: avecInterets }), tx.announcement.count({ where })]);
     return { rows: rows.map((r) => toLine(r, now, ctx.userId)), total };
   });
@@ -111,7 +125,7 @@ export async function loadAnnouncementsPage(ctx: ServerContext, page: number, pa
   const now = new Date();
   const suivis = await loadFollowedTags(ctx);
   return inTenant(ctx, async (tx) => {
-    const base = visibles(ctx, await chaineDuPerimetre(tx, ctx), now);
+    const base = visibles(ctx, await chaineDuPerimetre(tx, ctx), now, await groupesDe(tx, ctx));
     const where = {
       ...base,
       AND: [
@@ -132,7 +146,7 @@ export async function loadAnnouncementsPage(ctx: ServerContext, page: number, pa
 export async function loadAnnouncement(ctx: ServerContext, id: string): Promise<AnnouncementLine | null> {
   const now = new Date();
   return inTenant(ctx, async (tx) => {
-    const where = { ...visibles(ctx, await chaineDuPerimetre(tx, ctx), now), id };
+    const where = { ...visibles(ctx, await chaineDuPerimetre(tx, ctx), now, await groupesDe(tx, ctx)), id };
     const r = await tx.announcement.findFirst({ where, include: avecInterets });
     return r ? toLine(r, now, ctx.userId) : null;
   });
