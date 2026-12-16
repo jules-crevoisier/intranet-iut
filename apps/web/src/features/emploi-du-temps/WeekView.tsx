@@ -6,7 +6,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, List, MapPin, Users } from "lu
 import { Button, LinkButton, StatusBadge } from "@/ui";
 import { addDays, formatDayLong, formatDayShort, formatRange, formatWeekday, parisParts, weekStart } from "./dates";
 import { layoutLanes } from "./layout";
-import { kindShort } from "./labels";
+import { kindShort, roomLabel } from "./labels";
 import { SessionDetail, type DetailLinks, type EditorConfig } from "./SessionDetail";
 import { sessionAccessibleName, stateLabels, type DayInfo, type SessionView } from "./types";
 
@@ -111,6 +111,9 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
   const hours = Array.from({ length: (maxEnd - minStart) / 60 + 1 }, (_, i) => minStart + i * 60);
   const height = (maxEnd - minStart) * PX_PER_MINUTE;
 
+  const maxLanes = Math.max(1, ...shownDays.flatMap((d) => layoutLanes(byDay.get(d.ymd) ?? []).map((x) => x.lanes)));
+  const gridMinWidth = `${Math.max(44, 3.5 + shownDays.length * maxLanes * 7.5)}rem`;
+
   const close = () => {
     const id = openId;
     setOpenId(null);
@@ -145,12 +148,12 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
 
       {/* Grille (écran large) */}
       <div className={gridCls}>
-        <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+        <div className="overflow-x-auto rounded-lg border border-border bg-surface pb-3">
           <div
             role="group"
             aria-label={`Grille de la semaine du ${formatDayLong(monday)}`}
-            className="grid min-w-[44rem]"
-            style={{ gridTemplateColumns: `3.5rem repeat(${shownDays.length}, minmax(0, 1fr))` }}
+            className="grid"
+            style={{ minWidth: gridMinWidth, gridTemplateColumns: `3.5rem repeat(${shownDays.length}, minmax(0, 1fr))` }}
           >
             <div aria-hidden />
             {shownDays.map((d) => (
@@ -205,7 +208,7 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
                       {kindShort[s.kind] ?? s.kind} {s.courseTitle}
                     </span>
                     <span className="text-fg-muted">{formatRange(s.startMinute, s.endMinute)}</span>
-                    {s.room ? <span className="text-fg-muted">Salle {s.room.name}</span> : null}
+                    {s.room ? <span className="text-fg-muted">{roomLabel(s.room.name)}</span> : null}
                     {stateLabels(s).map((st) => (
                       <span key={st} className="font-medium text-danger-fg">
                         {st}
@@ -261,7 +264,7 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
                             <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-fg-muted">
                               <span className="inline-flex items-center gap-1.5">
                                 <MapPin aria-hidden className="size-4" />
-                                {s.room ? `Salle ${s.room.name}` : "Sans salle"}
+                                {s.room ? roomLabel(s.room.name) : "Sans salle"}
                               </span>
                               <span className="inline-flex items-center gap-1.5">
                                 <Users aria-hidden className="size-4" />

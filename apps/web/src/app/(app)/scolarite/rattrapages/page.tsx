@@ -45,9 +45,9 @@ async function Contenu() {
       isRowHeader: etudiant,
       cell: (l) => (
         <>
-          {etudiant ? l.evaluation : <Link href={`/scolarite/notes/${l.evaluationId}`}>{l.evaluation}</Link>}
+          {etudiant ? l.evaluation : <Link href={`/scolarite/notes/${l.evaluationId}`} className="inline-block py-1">{l.evaluation}</Link>}
           <span className="block text-sm text-fg-subtle">
-            {etudiant ? l.matiere : <Link href={`/previsionnel/matieres/${l.matiereId}`}>{l.matiere}</Link>}
+            {etudiant ? l.matiere : <Link href={`/previsionnel/matieres/${l.matiereId}`} className="inline-block py-1">{l.matiere}</Link>}
           </span>
         </>
       ),

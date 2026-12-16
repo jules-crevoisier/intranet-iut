@@ -7,7 +7,8 @@ import { PrevHeader, withAccess } from "@/features/previsionnel/components/acces
 import { HetdSettingsForm } from "@/features/previsionnel/components/HetdSettingsForm";
 import { PageSkeleton } from "@/features/previsionnel/components/PageSkeleton";
 import { ServiceView } from "@/features/previsionnel/components/ServiceView";
-import { ServicesTable, toRows } from "@/features/previsionnel/components/ServicesTable";
+import { ServicesTable } from "@/features/previsionnel/components/ServicesTable";
+import { toRows } from "@/features/previsionnel/lib/service-rows";
 import { fmtNumber } from "@/features/previsionnel/lib/labels";
 import { can } from "@/features/previsionnel/lib/permissions";
 import { loadServices } from "@/features/previsionnel/server/courses";

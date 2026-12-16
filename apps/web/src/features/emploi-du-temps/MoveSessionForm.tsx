@@ -82,7 +82,7 @@ export function MoveSessionForm({ session, rooms, published, onDone }: { session
           ? "Cette séance est publiée : le changement sera notifié aux étudiants et aux enseignants concernés."
           : "Cette séance est dans un brouillon : le déplacement n’est visible de personne tant que le brouillon n’est pas publié."}
       </p>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-[1fr_1fr_1.6fr]">
         <TextField label="Jour" type="date" value={date} onChange={setDate} isRequired />
         <TextField label="Heure de début" type="time" value={time} onChange={setTime} isRequired description="Un créneau de la grille, par exemple 09:45." />
         <Select

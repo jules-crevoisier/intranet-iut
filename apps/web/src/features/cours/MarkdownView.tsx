@@ -96,7 +96,7 @@ function Blocks({ blocks, shift, sessionId }: { blocks: Block[]; shift: number; 
               <span className="text-sm text-fg-muted">{b.lang ? `Code ${b.lang}` : "Code"}</span>
               <CopyButton text={b.v} label={b.lang ? `Copier le code ${b.lang}` : "Copier le code"} />
             </div>
-            <div role="region" aria-label={b.lang ? `Bloc de code ${b.lang}, défilement horizontal possible` : "Bloc de code, défilement horizontal possible"} {...scrollFocus} className="overflow-x-auto rounded-b-lg">
+            <div role="region" aria-label={b.lang ? `Bloc de code ${b.lang}, défilement horizontal possible` : "Bloc de code, défilement horizontal possible"} {...scrollFocus} className="relative overflow-x-auto rounded-b-lg">
               <pre className="px-4 pb-4 pt-1 text-sm leading-relaxed">
                 <code className="font-mono">{b.v}</code>
               </pre>
@@ -123,7 +123,7 @@ function Blocks({ blocks, shift, sessionId }: { blocks: Block[]; shift: number; 
         );
       case "table":
         return (
-          <div key={i} role="region" aria-label="Tableau, défilement horizontal possible" {...scrollFocus} className="my-5 overflow-x-auto rounded-md border border-border">
+          <div key={i} role="region" aria-label="Tableau, défilement horizontal possible" {...scrollFocus} className="relative my-5 overflow-x-auto rounded-md border border-border">
             <table className="w-full min-w-max border-collapse text-left text-[0.95rem]">
               <thead className="bg-surface-muted">
                 <tr>

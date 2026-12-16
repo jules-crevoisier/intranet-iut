@@ -3,6 +3,7 @@
 import { useActionState, useRef, useState } from "react";
 import { Button, Checkbox, Select, TextArea } from "@/ui";
 import { deposerJustificatif, type ResultatAction } from "./actions";
+import { soumettre } from "./soumettre";
 import { erreurPiece } from "./absences";
 import { FormMessage } from "./form-message";
 
@@ -52,7 +53,7 @@ export function DepotJustificatifForm({ absences, motifs, delaiJours, preselecti
     );
 
   return (
-    <form action={action} className="flex max-w-2xl flex-col gap-6" noValidate>
+    <form onSubmit={soumettre(action)} className="flex max-w-2xl flex-col gap-6" noValidate>
       <fieldset className="flex flex-col gap-3" aria-describedby={e.absenceIds ? "err-absences" : undefined}>
         <legend className="mb-1 text-sm font-medium">
           Absences concernées <span className="font-normal text-fg-subtle">(obligatoire)</span>

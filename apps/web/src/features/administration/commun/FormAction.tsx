@@ -3,6 +3,7 @@
 import { useActionState, type ReactNode } from "react";
 import { Button } from "@/ui";
 import { etatInitial, type EtatAction } from "./etat";
+import { useFormulaire } from "./soumettre";
 
 interface FormActionProps {
   action: (prev: EtatAction, formData: FormData) => Promise<EtatAction>;
@@ -16,8 +17,9 @@ interface FormActionProps {
 /** Formulaire relié à une Server Action : retour d'état annoncé aux lecteurs d'écran, erreurs listées en texte. */
 export function FormAction({ action, submitLabel, children, confirmLabel, className }: FormActionProps) {
   const [etat, formAction, pending] = useActionState(action, etatInitial);
+  const f = useFormulaire(formAction, etat.ok);
   return (
-    <form action={formAction} className={className ?? "flex flex-col gap-4"}>
+    <form onSubmit={f} className={className ?? "flex flex-col gap-4"}>
       {children}
       {etat.message ? (
         <div

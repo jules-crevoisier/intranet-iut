@@ -11,6 +11,7 @@ import {
   type ResultatAction,
 } from "./actions";
 import { FormMessage } from "./form-message";
+import { soumettre } from "./soumettre";
 
 export function SemestreSelect({ options, courant, chemin }: { options: { id: string; label: string }[]; courant: string; chemin: string }) {
   const router = useRouter();
@@ -97,7 +98,7 @@ function PublicationJury({ periodId, programId, isOpen, onOpenChange }: { period
             </div>
           </div>
         ) : (
-          <form action={action} className="flex flex-col gap-4">
+          <form onSubmit={soumettre(action)} className="flex flex-col gap-4">
             <input type="hidden" name="periodId" value={periodId} />
             <input type="hidden" name="programId" value={programId} />
             <DatePicker name="quand" label="Publication programmée (facultatif)" granularity="minute" hourCycle={24} description="Heure de Paris." isInvalid={!!e.quand} errorMessage={e.quand} />
@@ -167,7 +168,7 @@ export function DecisionJury({
               </div>
             </div>
           ) : (
-            <form action={action} className="flex flex-col gap-4">
+            <form onSubmit={soumettre(action)} className="flex flex-col gap-4">
               <input type="hidden" name="periodId" value={periodId} />
               <input type="hidden" name="programId" value={programId} />
               <input type="hidden" name="studentId" value={studentId} />

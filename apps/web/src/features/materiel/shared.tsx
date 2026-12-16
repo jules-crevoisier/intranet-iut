@@ -20,7 +20,8 @@ export function PlaceText({ place }: { place: Place }) {
   if (!place.roomId) return <>{place.label}</>;
   return (
     <>
-      <Link href={`/salles/${place.roomId}`}>{place.label}</Link>
+      <Link href={`/salles/${place.roomId}`}>{place.roomLabel ?? place.label}</Link>
+      {place.location ? `, ${place.location}` : null}
     </>
   );
 }
@@ -123,8 +124,14 @@ export function PageFrame({
 
 export function SimpleTable({ caption, headers, children }: { caption: string; headers: string[]; children: ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-      <table className="w-full min-w-max border-collapse text-left text-base">
+    <div
+      role="region"
+      aria-label={caption}
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- région défilante : atteignable au clavier (WCAG 2.1.1)
+      tabIndex={0}
+      className="relative overflow-x-auto rounded-lg border border-border bg-surface"
+    >
+      <table className="w-full min-w-[44rem] border-collapse text-left text-base">
         <caption className="sr-only">{caption}</caption>
         <thead className="bg-surface-muted">
           <tr>

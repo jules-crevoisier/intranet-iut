@@ -45,7 +45,11 @@ async function Fiche({ params, searchParams }: { params: Params; searchParams: S
   if (!salle) notFound();
 
   const semaineDemandee = un(p.semaine);
-  const lundi = lundiDe(dateValide(semaineDemandee) ? semaineDemandee : dateParis(new Date()));
+  // Sans semaine demandée, on montre celle du créneau recherché (lien « Réserver » de la recherche), sinon la semaine en cours.
+  const dateCreneau = un(p.date);
+  const lundi = lundiDe(
+    dateValide(semaineDemandee) ? semaineDemandee : dateValide(dateCreneau) ? dateCreneau : dateParis(new Date()),
+  );
   const debutSemaine = parisVersUtc(lundi, "00:00")!;
   const finSemaine = parisVersUtc(ajouterJours(lundi, 7), "00:00")!;
   const occupations = (await chargerOccupations(ctx, debutSemaine, finSemaine, salle.id)).sort((a, b) => a.debut.getTime() - b.debut.getTime());
@@ -150,7 +154,7 @@ async function Fiche({ params, searchParams }: { params: Params; searchParams: S
           <h2 id="occupation" className="text-lg font-semibold">
             Occupation de la semaine du {formaterJour(debutSemaine)}
           </h2>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <LinkButton href={`/salles/${salle.id}?semaine=${ajouterJours(lundi, -7)}`}>Semaine précédente</LinkButton>
             <LinkButton href={`/salles/${salle.id}`}>Cette semaine</LinkButton>
             <LinkButton href={`/salles/${salle.id}?semaine=${ajouterJours(lundi, 7)}`}>Semaine suivante</LinkButton>

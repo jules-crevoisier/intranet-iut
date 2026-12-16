@@ -22,7 +22,7 @@ export function Tableau<T extends { id: string }>({ legende, colonnes, lignes, v
     return <div className="rounded-lg border border-border bg-surface">{vide ?? <p className="p-6 text-center text-fg-subtle">Aucune donnée à afficher.</p>}</div>;
   }
   return (
-    <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+    <div role="region" aria-label={legende} {...defilementFocalisable} className="relative overflow-x-auto rounded-lg border border-border bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
       <table className="w-full min-w-max border-collapse text-left text-base">
         <caption className="sr-only">{legende}</caption>
         <thead className="bg-surface-muted">
@@ -55,3 +55,6 @@ export function Tableau<T extends { id: string }>({ legende, colonnes, lignes, v
     </div>
   );
 }
+
+/** La zone qui défile doit rester atteignable au clavier. */
+const defilementFocalisable = { tabIndex: 0 } as const;

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CalendarPlus, Search } from "lucide-react";
 import { getContext } from "@/server/context";
-import { Card, EmptyState, LinkButton, StatusBadge, Tab, TabList, TabPanel, Tabs, buttonClasses } from "@/ui";
+import { Card, EmptyState, LinkButton, StatusBadge, Tab, TabList, TabPanel, Tabs } from "@/ui";
 import { canDeclareNeed, canFollowNeeds, isManager, isStudent } from "./access";
 import { CatalogueFilters } from "./CatalogueFilters";
 import { DAY_STATE_LABELS } from "./availability";
@@ -375,9 +375,9 @@ export async function LoanDetailView({ id }: { id: string }) {
       ]}
       actions={
         effective !== "REFUSE" && effective !== "ANNULE" && (own || manager) ? (
-          <a href={`/materiel/emprunts/${loan.id}/ics`} download className={buttonClasses("secondary")}>
+          <LinkButton href={`/materiel/emprunts/${loan.id}/ics`} download variant="secondary">
             <CalendarPlus aria-hidden /> Ajouter à mon agenda
-          </a>
+          </LinkButton>
         ) : undefined
       }
     >

@@ -97,3 +97,8 @@ export function formatIndicator(key: string, value: number): string {
   if (meta?.percent) return `${Math.round(value * 100)} %`;
   return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(".", ",");
 }
+
+/** « Salle B101 » : n’ajoute le mot « Salle » que si le nom ne le porte pas déjà. */
+export function roomLabel(name: string): string {
+  return /^salle\b/i.test(name.trim()) ? name.trim() : `Salle ${name.trim()}`;
+}

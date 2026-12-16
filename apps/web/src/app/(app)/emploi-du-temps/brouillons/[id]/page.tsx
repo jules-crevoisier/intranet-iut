@@ -118,7 +118,7 @@ export default function Page({ params, searchParams }: { params: Promise<{ id: s
       <PageHeader
         title="Brouillon d’emploi du temps"
         description="Rapport de vérification, publication et édition des séances."
-        breadcrumbs={[{ label: "Ma journée", href: "/" }, { label: "Emploi du temps", href: "/emploi-du-temps" }, { label: "Brouillons", href: "/emploi-du-temps/brouillons" }, { label: "Brouillon", href: "/emploi-du-temps/brouillons" }]}
+        breadcrumbs={[{ label: "Ma journée", href: "/" }, { label: "Emploi du temps", href: "/emploi-du-temps" }, { label: "Brouillons", href: "/emploi-du-temps/brouillons" }]}
         actions={<LinkButton variant="secondary" href="/emploi-du-temps/brouillons">Tous les brouillons</LinkButton>}
       />
       <EdtNav current="brouillons" />

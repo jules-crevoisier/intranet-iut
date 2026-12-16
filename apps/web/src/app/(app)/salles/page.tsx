@@ -77,18 +77,40 @@ async function Parc({ searchParams }: { searchParams: Params }) {
           />
         }
         colonnes={[
-          { id: "salle", titre: "Salle", entete: true, cellule: (s) => <Link href={`/salles/${s.id}`}>{s.code} – {s.nom}</Link> },
-          { id: "site", titre: "Site", cellule: (s) => (s.site ? `${s.site.nom}${s.batiment ? `, bâtiment ${s.batiment}` : ""}` : (s.batiment ? `Bâtiment ${s.batiment}` : "Non renseigné")) },
-          { id: "type", titre: "Type", cellule: (s) => libellesType[s.type] ?? s.type },
-          { id: "cap", titre: "Places", alignDroite: true, cellule: (s) => s.capacite },
-          { id: "eq", titre: "Équipements", cellule: (s) => (s.equipements.length ? s.equipements.map(libelleEquipement).join(", ") : "Aucun") },
+          {
+            id: "salle",
+            titre: "Salle",
+            entete: true,
+            cellule: (s) => (
+              <>
+                <Link href={`/salles/${s.id}`}>{s.code} – {s.nom}</Link>
+                <span className="block text-sm font-normal text-fg-muted">
+                  {s.site ? `${s.site.nom}${s.batiment ? `, bâtiment ${s.batiment}` : ""}` : s.batiment ? `Bâtiment ${s.batiment}` : "Site non renseigné"}
+                </span>
+              </>
+            ),
+          },
+          { id: "type", titre: "Type et places", cellule: (s) => `${libellesType[s.type] ?? s.type}, ${s.capacite} places` },
+          {
+            id: "eq",
+            titre: "Équipements",
+            cellule: (s) => <span className="block max-w-[12rem]">{s.equipements.length ? s.equipements.map(libelleEquipement).join(", ") : "Aucun"}</span>,
+          },
           {
             id: "pmr",
-            titre: "Accessibilité",
-            cellule: (s) => (s.pmr ? <StatusBadge tone="success">Accessible PMR</StatusBadge> : <StatusBadge tone="warning">Non accessible PMR</StatusBadge>),
+            titre: "Accessible PMR",
+            cellule: (s) => (s.pmr ? <StatusBadge tone="success">Oui</StatusBadge> : <StatusBadge tone="warning">Non</StatusBadge>),
           },
-          { id: "prop", titre: "Département propriétaire", cellule: (s) => s.proprietaire?.nom ?? "Aucun" },
-          { id: "partage", titre: "Partage", cellule: (s) => s.partage },
+          {
+            id: "prop",
+            titre: "Propriété et partage",
+            cellule: (s) => (
+              <span className="block max-w-[11rem]">
+                {s.proprietaire?.nom ?? "Aucun département"}
+                <span className="block text-sm text-fg-muted">{s.partage}</span>
+              </span>
+            ),
+          },
         ]}
       />
     </>

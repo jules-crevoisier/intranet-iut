@@ -373,20 +373,21 @@ export function dayTimeOptions(
   closures: Closure[],
   tz: string = DEFAULT_TZ,
   role: "start" | "end" = "start",
+  /** « all » : l'heure doit convenir à toutes les familles choisies ; « any » : à au moins une (aucun matériel choisi). */
+  mode: "all" | "any" = "all",
 ): number[] {
   const midday = dateKeyToUtc(dateKey, 12 * 60, tz);
   if (closureAt(midday, closures, tz)) return [];
   const weekday = zonedParts(midday, tz).weekday;
   const out: number[] = [];
   for (let m = 0; m < 1440; m += STEP_MINUTES) {
-    const ok = rules.every(
-      (r) =>
+    const match = (r: CategoryRule) =>
         r.windows.length === 0 ||
         r.windows.some(
           (w) =>
             w.weekdays.includes(weekday) && m >= w.start && m <= w.end && (r.bookingUnit !== "DEMI_JOURNEE" || m === (role === "start" ? w.start : w.end)),
-        ),
-    );
+        );
+    const ok = mode === "any" ? rules.some(match) : rules.every(match);
     if (ok) out.push(m);
   }
   return out;

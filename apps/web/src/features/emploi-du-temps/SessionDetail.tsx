@@ -6,7 +6,7 @@ import { BookOpen, DoorOpen, FileText, Package } from "lucide-react";
 import { Button, Dialog, Link, showToast, StatusBadge } from "@/ui";
 import { refuseMoveAction, validateMoveAction } from "./actions";
 import { formatDayLong, formatDuration, formatInstant, formatRange } from "./dates";
-import { changeKindLabels, kindLabels } from "./labels";
+import { changeKindLabels, kindLabels, roomLabel } from "./labels";
 import { MoveSessionForm, type RoomChoice } from "./MoveSessionForm";
 import { stateLabels, type SessionView } from "./types";
 
@@ -158,7 +158,7 @@ export function SessionDetail({
                 {links.salles && session.room ? (
                   <li>
                     <Link href={`/salles/${session.room.id}`} className="inline-flex min-h-11 items-center gap-2 md:min-h-6">
-                      <DoorOpen aria-hidden className="size-4" /> Salle {session.room.name}
+                      <DoorOpen aria-hidden className="size-4" /> {roomLabel(session.room.name)}
                     </Link>
                   </li>
                 ) : null}

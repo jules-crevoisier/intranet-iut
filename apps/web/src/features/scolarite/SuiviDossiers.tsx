@@ -3,6 +3,7 @@
 import { useActionState, useRef, useState, useTransition } from "react";
 import { Button, ConfirmDialog, StatusBadge } from "@/ui";
 import { completerJustificatif, supprimerPiece, type ResultatAction } from "./actions";
+import { useFormulaire } from "./soumettre";
 import { erreurPiece } from "./absences";
 import { FormMessage } from "./form-message";
 
@@ -23,8 +24,9 @@ function Complement({ dossier }: { dossier: Dossier }) {
   const [piece, setPiece] = useState<{ nom: string; taille: number; type: string } | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const champ = useRef<HTMLInputElement>(null);
+  const f = useFormulaire(action, etat?.ok);
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form onSubmit={f} className="flex flex-col gap-2">
       <input type="hidden" name="justificationId" value={dossier.id} />
       <input type="hidden" name="pieceNom" value={piece?.nom ?? ""} />
       <input type="hidden" name="pieceTaille" value={piece?.taille ?? ""} />

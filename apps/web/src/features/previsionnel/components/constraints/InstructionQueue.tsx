@@ -43,11 +43,9 @@ export function InstructionQueue({ views, initialState, courseFilter, readOnly =
   const columns: DataColumn<ConstraintView>[] = [
     { id: "teacher", header: "Enseignant", isRowHeader: true, sortValue: (v) => v.teacherName, cell: (v) => v.teacherName },
     { id: "kind", header: "Contrainte", sortValue: (v) => v.kindLabel, cell: (v) => <span className="flex flex-col"><span className="font-medium">{v.kindLabel}</span><span className="text-sm text-fg-muted">{v.rangeLabel}</span><span className="text-sm text-fg-muted">{v.scopeLabel}</span>{v.afterLock ? <span className="text-sm font-medium text-warning-fg">Déposée après le verrouillage</span> : null}</span> },
-    { id: "impact", header: "Impact (h par semaine)", align: "end", sortValue: (v) => v.impact.hoursLostPerWeek, cell: (v) => (v.impact.computable ? `${fmtNumber(v.impact.hoursLostPerWeek)} h, ${v.impact.courses.length} matière${v.impact.courses.length > 1 ? "s" : ""}` : "Non calculable") },
-    { id: "risk", header: "Risque d’infaisabilité", sortValue: (v) => ["FAIBLE", "MOYEN", "ELEVE"].indexOf(v.impact.risk), cell: (v) => <StatusBadge tone={v.impact.risk === "ELEVE" ? "danger" : v.impact.risk === "MOYEN" ? "warning" : "success"}>{RISK_LABEL[v.impact.risk]}</StatusBadge> },
-    { id: "age", header: "Ancienneté", align: "end", sortValue: (v) => v.waitingDays, cell: (v) => (v.status === "SOUMISE" || v.status === "TRANSMISE" ? <span className="flex flex-col items-end"><span>{v.waitingDays} jour{v.waitingDays > 1 ? "s" : ""}</span>{v.lateDays ? <span className="text-sm font-medium text-danger-fg">{latenessLabel(v.lateDays)}</span> : null}</span> : "—") },
-    { id: "state", header: "État", sortValue: (v) => v.statusLabel, cell: (v) => <StateBadge view={v} /> },
-    { id: "over", header: "Au-dessus du seuil", sortValue: (v) => Number(v.impact.overThreshold), cell: (v) => (v.impact.overThreshold ? <span className="font-medium text-warning-fg">Oui</span> : "Non") },
+    { id: "impact", header: "Impact", align: "end", sortValue: (v) => v.impact.hoursLostPerWeek, cell: (v) => <span className="flex flex-col items-end">{v.impact.computable ? <><span>{fmtNumber(v.impact.hoursLostPerWeek)} h par semaine</span><span className="text-sm text-fg-muted">{v.impact.courses.length} matière{v.impact.courses.length > 1 ? "s" : ""}</span></> : <span>Non calculable</span>}{v.impact.overThreshold ? <span className="text-sm font-medium text-warning-fg">Au-dessus du seuil</span> : null}</span> },
+    { id: "risk", header: "Risque", sortValue: (v) => ["FAIBLE", "MOYEN", "ELEVE"].indexOf(v.impact.risk), cell: (v) => <StatusBadge tone={v.impact.risk === "ELEVE" ? "danger" : v.impact.risk === "MOYEN" ? "warning" : "success"}>{RISK_LABEL[v.impact.risk]}</StatusBadge> },
+    { id: "age", header: "État et ancienneté", sortValue: (v) => v.waitingDays, cell: (v) => <span className="flex flex-col items-start gap-1"><StateBadge view={v} />{v.status === "SOUMISE" || v.status === "TRANSMISE" ? <span className="text-sm text-fg-muted">En attente depuis {v.waitingDays} jour{v.waitingDays > 1 ? "s" : ""}</span> : null}{(v.status === "SOUMISE" || v.status === "TRANSMISE") && v.lateDays ? <span className="text-sm font-medium text-danger-fg">{latenessLabel(v.lateDays)}</span> : null}</span> },
     { id: "open", header: "Détail", cell: (v) => <NextLink href={`/previsionnel/contraintes/${v.id}`} className="font-medium text-accent underline underline-offset-[3px]" aria-label={`${readOnly ? "Consulter" : "Instruire"} la contrainte de ${v.teacherName} : ${v.kindLabel}`}>{readOnly ? "Consulter" : "Instruire"}</NextLink> },
   ];
 
@@ -62,7 +60,7 @@ export function InstructionQueue({ views, initialState, courseFilter, readOnly =
       {courseFilter ? <p className="font-medium">Demandes limitées à la matière {courseFilter.label}. <NextLink href="/previsionnel/contraintes" className="text-accent underline underline-offset-[3px]">Voir toutes les demandes</NextLink></p> : null}
       {readOnly ? null : (
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="secondary" isDisabled={pending || eligible.length === 0} onPress={() => setOpen(true)}>
+          <Button variant="secondary" className="h-auto max-w-full whitespace-normal py-2 text-center leading-snug" isDisabled={pending || eligible.length === 0} onPress={() => setOpen(true)}>
             Accepter la sélection comme contraintes dures ({eligible.length})
           </Button>
           <span className="text-sm text-fg-subtle">Seules les demandes sélectionnées, à instruire et sous le seuil sont concernées.</span>

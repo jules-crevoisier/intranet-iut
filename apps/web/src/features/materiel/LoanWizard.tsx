@@ -63,6 +63,8 @@ export function LoanWizard({ data }: { data: WizardData }) {
   const selectedItems = items.filter((i) => selected.includes(i.id));
   const selectedRules: CategoryRule[] = [...new Map(selectedItems.map((i) => [i.category.id, i.category.rule])).values()];
   const optionRules = selectedRules.length > 0 ? selectedRules : data.categories.map((c) => c.rule);
+  // Sans matériel choisi, on propose les créneaux d'au moins une famille (l'intersection de toutes serait vide).
+  const optionMode = selectedRules.length > 0 ? "all" : "any";
   const counts: Record<string, number> = {};
   const typeCounts: Record<string, Record<string, number>> = {};
   for (const i of selectedItems) {
@@ -78,7 +80,7 @@ export function LoanWizard({ data }: { data: WizardData }) {
     const out: { id: string; label: string }[] = [];
     for (let i = 0; i < 75; i++) {
       const key = addDaysKey(todayKey, i);
-      if (dayTimeOptions(key, optionRules, data.closures, TZ, "start").length > 0) out.push({ id: key, label: formatDayFromKey(key, TZ) });
+      if (dayTimeOptions(key, optionRules, data.closures, TZ, "start", optionMode).length > 0) out.push({ id: key, label: formatDayFromKey(key, TZ) });
     }
     return out;
   })();
@@ -87,13 +89,13 @@ export function LoanWizard({ data }: { data: WizardData }) {
     const out: { id: string; label: string }[] = [];
     for (let i = 0; i <= maxDays + 1; i++) {
       const key = addDaysKey(startKey, i);
-      if (dayTimeOptions(key, optionRules, data.closures, TZ, "end").length > 0) out.push({ id: key, label: formatDayFromKey(key, TZ) });
+      if (dayTimeOptions(key, optionRules, data.closures, TZ, "end", optionMode).length > 0) out.push({ id: key, label: formatDayFromKey(key, TZ) });
     }
     return out;
   })();
 
-  const startTimes = startKey ? dayTimeOptions(startKey, optionRules, data.closures, TZ, "start") : [];
-  const endTimes = endKey ? dayTimeOptions(endKey, optionRules, data.closures, TZ, "end") : [];
+  const startTimes = startKey ? dayTimeOptions(startKey, optionRules, data.closures, TZ, "start", optionMode) : [];
+  const endTimes = endKey ? dayTimeOptions(endKey, optionRules, data.closures, TZ, "end", optionMode) : [];
   const startTimeValue = startMin !== null && startTimes.includes(startMin) ? startMin : null;
   const endTimeValue = endMin !== null && endTimes.includes(endMin) ? endMin : null;
 
@@ -336,6 +338,11 @@ export function LoanWizard({ data }: { data: WizardData }) {
           </div>
 
           <div aria-live="polite" className="flex flex-col gap-2">
+            {selectedItems.length > 0 && startDays.length === 0 ? (
+              <p className="font-medium text-danger-fg">
+                Ces familles n’ont aucun créneau de retrait commun : faites un emprunt par famille.
+              </p>
+            ) : null}
             {attempted && selected.length === 0 ? <p className="font-medium text-danger-fg">Choisissez au moins un matériel.</p> : null}
             {attempted && (!start || !end) ? <p className="font-medium text-danger-fg">Renseignez le jour et l’heure de retrait et de retour.</p> : null}
             {violations.length > 0 ? (

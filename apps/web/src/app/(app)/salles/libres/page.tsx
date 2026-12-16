@@ -88,16 +88,24 @@ async function Recherche({ searchParams }: { searchParams: Params }) {
     return m === null ? "Non renseigné" : m === 0 ? "Même site" : `${m} min depuis ${nomSite}`;
   };
   const colonnesSalles = [
-    { id: "salle", titre: "Salle", entete: true, cellule: (s: (typeof toutes)[number]) => <Link href={`/salles/${s.id}`}>{s.code} – {s.nom}</Link> },
-    { id: "site", titre: "Site", cellule: (s: (typeof toutes)[number]) => s.site?.nom ?? "Non renseigné" },
+    {
+      id: "salle",
+      titre: "Salle",
+      entete: true,
+      cellule: (s: (typeof toutes)[number]) => (
+        <>
+          <Link href={`/salles/${s.id}`}>{s.code} – {s.nom}</Link>
+          <span className="block text-sm font-normal text-fg-muted">{s.site?.nom ?? "Site non renseigné"}</span>
+        </>
+      ),
+    },
     ...(siteChoisi ? [{ id: "trajet", titre: "Trajet", cellule: (s: (typeof toutes)[number]) => trajet(s) }] : []),
-    { id: "type", titre: "Type", cellule: (s: (typeof toutes)[number]) => libellesType[s.type] ?? s.type },
-    { id: "cap", titre: "Places", alignDroite: true, cellule: (s: (typeof toutes)[number]) => s.capacite },
+    { id: "type", titre: "Type et places", cellule: (s: (typeof toutes)[number]) => `${libellesType[s.type] ?? s.type}, ${s.capacite} places` },
     { id: "eq", titre: "Équipements", cellule: (s: (typeof toutes)[number]) => (s.equipements.length ? s.equipements.map(libelleEquipement).join(", ") : "Aucun") },
     {
       id: "pmr",
-      titre: "Accessibilité",
-      cellule: (s: (typeof toutes)[number]) => (s.pmr ? <StatusBadge tone="success">Accessible PMR</StatusBadge> : <StatusBadge tone="warning">Non accessible PMR</StatusBadge>),
+      titre: "Accessible PMR",
+      cellule: (s: (typeof toutes)[number]) => (s.pmr ? <StatusBadge tone="success">Oui</StatusBadge> : <StatusBadge tone="warning">Non</StatusBadge>),
     },
     {
       id: "act",

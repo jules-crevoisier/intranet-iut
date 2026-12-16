@@ -146,7 +146,7 @@ export async function enregistrerParametre(_p: EtatAction, f: FormData): Promise
       if (r.statut === "conflit") return refus(`Ce paramètre a été modifié entre-temps (version ${r.version}). Rechargez la page avant d’enregistrer à nouveau.`);
       if (r.statut === "inchange") return succes("Aucun changement : la valeur est identique à la version en vigueur.");
       await ecrireAudit(tx, ctx, "setting.update", "OrganizationSetting", null, { cle, version: r.version, note: note || null, avant: r.avant, apres: valeur as object });
-      return succes(`${libellesParametre[cle] ?? cle} enregistré : version ${r.version} pour l’établissement.`);
+      return succes(`Paramètre « ${libellesParametre[cle] ?? cle} » enregistré : version ${r.version} pour l’établissement.`);
     },
     ["/administration/parametres", "/salles"],
   );

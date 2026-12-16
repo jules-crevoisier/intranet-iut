@@ -23,7 +23,7 @@ export function AdminNav() {
   const role = useRole();
   return (
     <nav aria-label="Sections de l’administration">
-      <ul className="flex gap-1 overflow-x-auto lg:flex-col">
+      <ul className="relative flex gap-1 overflow-x-auto lg:flex-col">
         {sections
           .filter((s) => peutAcceder(role, s.id))
           .map((s) => {

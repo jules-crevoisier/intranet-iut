@@ -45,8 +45,8 @@ export function entreesNav(role: RoleDb): Entree[] {
 /** Navigation secondaire du module : défile à l'horizontale sur mobile. */
 export function SousNav({ role, courant }: { role: RoleDb; courant: string }) {
   return (
-    <nav aria-label="Sections de la scolarité" className="-mx-1 overflow-x-auto px-1">
-      <ul className="flex w-max gap-1 rounded-lg bg-surface-muted p-1">
+    <nav aria-label="Sections de la scolarité" className="relative -mx-1 overflow-x-auto px-1">
+      <ul className="flex w-max gap-1 rounded-lg bg-surface-muted p-1 md:w-auto md:flex-wrap">
         {entreesNav(role).map((e) => (
           <li key={e.href}>
             <Link

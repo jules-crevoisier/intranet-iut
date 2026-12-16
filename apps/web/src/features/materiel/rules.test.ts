@@ -258,6 +258,8 @@ describe("unité de réservation et plafond par type", () => {
   it("ne propose que des débuts et fins de demi-journée", () => {
     expect(dayTimeOptions("2027-01-14", [demi], [], undefined, "start")).toEqual([480, 780]);
     expect(dayTimeOptions("2027-01-14", [demi], [], undefined, "end")).toEqual([720, 1080]);
+    // Sans matériel choisi : l'heure doit convenir à au moins une famille, pas à toutes.
+    expect(dayTimeOptions("2027-01-14", [demi, audiovisuel], [], undefined, "start", "any").length).toBeGreaterThan(0);
   });
   it("plafonne les éléments d'un même type", () => {
     const v = validateRequest({

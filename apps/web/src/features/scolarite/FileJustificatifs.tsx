@@ -1,9 +1,10 @@
 "use client";
 
 import { FileText } from "lucide-react";
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useRef, useState, useTransition } from "react";
 import { Button, ConfirmDialog, DataTable, Dialog, EmptyState, Link, Select, StatusBadge, TextField, type DataColumn } from "@/ui";
 import { consulterPiece, instruireJustificatif, purgerPiecesEchues, supprimerPiece, type PieceConsultee, type ResultatAction } from "./actions";
+import { soumettre } from "./soumettre";
 import { FormMessage } from "./form-message";
 import type { LigneDossier } from "./queries";
 
@@ -16,7 +17,7 @@ const MOTIFS_REFUS = [
 
 function EtatDossier({ d }: { d: LigneDossier }) {
   if (d.etat === "DECIDE") return <StatusBadge tone={d.decision === "ACCEPTEE" ? "success" : "danger"}>{d.decision === "ACCEPTEE" ? "Accepté" : "Refusé"}</StatusBadge>;
-  if (d.etat === "COMPLEMENT") return <StatusBadge tone="warning">Pièce complémentaire demandée</StatusBadge>;
+  if (d.etat === "COMPLEMENT") return <StatusBadge tone="warning">Complément demandé</StatusBadge>;
   return <StatusBadge tone="info">À traiter</StatusBadge>;
 }
 
@@ -35,6 +36,7 @@ function Visionneuse({ dossier }: { dossier: LigneDossier }) {
     <>
       <Button variant="secondary" onPress={ouvrir} isDisabled={!dossier.aPiece}>
         {dossier.aPiece ? "Ouvrir la pièce" : "Aucune pièce"}
+        <span className="sr-only"> du dossier de {dossier.etudiant}</span>
       </Button>
       <Dialog title={`Pièce de ${dossier.etudiant}`} description="Aperçu protégé : pas de téléchargement. Cette ouverture est inscrite au journal d’audit." isOpen={ouvert} onOpenChange={setOuvert} size="md">
         {({ close }) => (
@@ -73,16 +75,21 @@ function Visionneuse({ dossier }: { dossier: LigneDossier }) {
   );
 }
 
-function Traitement({ dossier }: { dossier: LigneDossier }) {
+function Traitement({ dossier, onTermine }: { dossier: LigneDossier; onTermine: (message: string) => void }) {
   const [ouvert, setOuvert] = useState(false);
   const [decision, setDecision] = useState<string>("ACCEPTEE");
   const [motif, setMotif] = useState("");
-  const [etat, action, enCours] = useActionState(instruireJustificatif, null as ResultatAction | null);
+  // Le dossier quitte la file dès la décision enregistrée : le message est donc remonté à la page, qui reste affichée.
+  const [etat, action, enCours] = useActionState(async (prec: ResultatAction | null, donnees: FormData) => {
+    const r = await instruireJustificatif(prec, donnees);
+    if (r.ok) onTermine(`Dossier de ${dossier.etudiant} : ${r.message ?? "décision enregistrée."}`);
+    return r;
+  }, null as ResultatAction | null);
   const e = etat?.erreurs ?? {};
   return (
     <>
       <Button onPress={() => setOuvert(true)} isDisabled={dossier.etat === "DECIDE"}>
-        Traiter
+        Traiter<span className="sr-only"> le dossier de {dossier.etudiant}</span>
       </Button>
       <Dialog title={`Dossier ${dossier.suivi}`} description={`${dossier.etudiant}, déposé le ${dossier.depot}.`} isOpen={ouvert} onOpenChange={setOuvert}>
         {({ close }) =>
@@ -94,7 +101,7 @@ function Traitement({ dossier }: { dossier: LigneDossier }) {
               </div>
             </div>
           ) : (
-            <form action={action} className="flex flex-col gap-4">
+            <form onSubmit={soumettre(action)} className="flex flex-col gap-4">
               <input type="hidden" name="dossierIds" value={dossier.id} />
               <input type="hidden" name="decision" value={decision} />
               <input type="hidden" name="motifGenerique" value={motif} />
@@ -147,7 +154,7 @@ function SuppressionPiece({ dossier }: { dossier: LigneDossier }) {
   return (
     <>
       <Button variant="ghost" onPress={() => setOuvert(true)} isDisabled={!dossier.aPiece}>
-        Supprimer la pièce
+        Supprimer la pièce<span className="sr-only"> du dossier de {dossier.etudiant}</span>
       </Button>
       <ConfirmDialog
         title="Supprimer la pièce ?"
@@ -170,17 +177,34 @@ export function FileJustificatifs({ dossiers }: { dossiers: LigneDossier[] }) {
   const enAttente = dossiers.filter((d) => d.etat !== "DECIDE");
   const decides = dossiers.filter((d) => d.etat === "DECIDE");
 
+  const [annonce, setAnnonce] = useState("");
+  const zoneAnnonce = useRef<HTMLParagraphElement>(null);
+  const annoncer = (message: string) => {
+    setAnnonce(message);
+    setTimeout(() => zoneAnnonce.current?.focus(), 600);
+  };
+
   const colonnes: DataColumn<LigneDossier>[] = [
-    { id: "etudiant", header: "Étudiant", isRowHeader: true, sortValue: (d) => d.etudiant, cell: (d) => <span className="font-medium">{d.etudiant}</span> },
-    { id: "depot", header: "Déposé le", sortValue: (d) => d.depotTri, cell: (d) => d.depot },
-    { id: "motif", header: "Motif déclaré", cell: (d) => <>{d.motif}<span className="block text-sm text-fg-subtle">{d.categorie}</span></> },
+    {
+      id: "etudiant",
+      header: "Étudiant",
+      isRowHeader: true,
+      sortValue: (d) => d.etudiant,
+      cell: (d) => (
+        <>
+          <span className="font-medium">{d.etudiant}</span>
+          <span className="block text-sm text-fg-subtle">Déposé le {d.depot}</span>
+        </>
+      ),
+    },
+    { id: "motif", header: "Motif déclaré", cell: (d) => <span className="block max-w-[14rem] whitespace-normal">{d.motif}<span className="block text-sm text-fg-subtle">{d.categorie}</span></span> },
     {
       id: "absences",
       header: "Absences concernées",
       cell: (d) => (
-        <ul className="flex flex-col gap-0.5">
+        <ul className="flex max-w-[18rem] flex-col gap-0.5 whitespace-normal">
           {d.absences.map((a) => (
-            <li key={a.id}>
+            <li key={a.id} className="relative">
               {a.seanceId ? <Link href={`/cours/seance/${a.seanceId}`}>{a.texte}<span className="sr-only"> : ouvrir la séance</span></Link> : a.texte}
             </li>
           ))}
@@ -188,12 +212,28 @@ export function FileJustificatifs({ dossiers }: { dossiers: LigneDossier[] }) {
       ),
     },
     { id: "etat", header: "État", cell: (d) => <div className="flex flex-col items-start gap-1"><EtatDossier d={d} />{d.tardif ? <StatusBadge tone="warning">Dépôt tardif</StatusBadge> : null}</div> },
-    { id: "piece", header: "Pièce", cell: (d) => <Visionneuse dossier={d} /> },
-    { id: "actions", header: "Décision", cell: (d) => <Traitement dossier={d} /> },
+    {
+      id: "actions",
+      header: "Pièce et décision",
+      cell: (d) => (
+        <div className="relative flex max-w-[10.5rem] flex-wrap gap-2">
+          <Visionneuse dossier={d} />
+          <Traitement dossier={d} onTermine={annoncer} />
+        </div>
+      ),
+    },
   ];
 
   return (
     <div className="flex flex-col gap-8">
+      <p
+        ref={zoneAnnonce}
+        tabIndex={-1}
+        role="status"
+        className={annonce ? "rounded-md bg-success-soft px-3 py-2 font-medium text-success-fg outline-offset-2" : "sr-only"}
+      >
+        {annonce}
+      </p>
       <section aria-labelledby="titre-file" className="flex flex-col gap-3">
         <h2 id="titre-file" className="text-lg font-semibold">
           Justificatifs à traiter ({enAttente.length})
@@ -202,8 +242,7 @@ export function FileJustificatifs({ dossiers }: { dossiers: LigneDossier[] }) {
         <DataTable
           label="Justificatifs à traiter"
           columns={colonnes}
-          rows={enAttente}
-          defaultSort={{ column: "depot", direction: "ascending" }}
+          rows={[...enAttente].sort((a, b) => (a.depotTri < b.depotTri ? -1 : a.depotTri > b.depotTri ? 1 : 0))}
           emptyState={<EmptyState title="Aucun justificatif en attente" description="Les nouveaux dépôts apparaîtront ici, du plus ancien au plus récent." headingLevel={3} icon={FileText} />}
         />
       </section>
@@ -216,7 +255,7 @@ export function FileJustificatifs({ dossiers }: { dossiers: LigneDossier[] }) {
           <p className="text-fg-muted">
             {sansPiece.length} justificatifs ne comportent aucune pièce (transport, entreprise…). Vous pouvez tous les justifier en une fois ; ceux avec pièce ne sont jamais traités en série.
           </p>
-          <form action={actionSerie} className="flex flex-col gap-3">
+          <form onSubmit={soumettre(actionSerie)} className="flex flex-col gap-3">
             {sansPiece.map((d) => (
               <input key={d.id} type="hidden" name="dossierIds" value={d.id} />
             ))}
@@ -239,10 +278,17 @@ export function FileJustificatifs({ dossiers }: { dossiers: LigneDossier[] }) {
           label="Justificatifs décidés"
           columns={[
             colonnes[0]!,
-            colonnes[1]!,
             { id: "echeance", header: "Pièce supprimée automatiquement le", cell: (d) => d.echeance ?? "Non planifiée" },
-            { id: "piece", header: "Pièce", cell: (d) => <Visionneuse dossier={d} /> },
-            { id: "suppr", header: "Suppression", cell: (d) => <SuppressionPiece dossier={d} /> },
+            {
+              id: "piece",
+              header: "Pièce",
+              cell: (d) => (
+                <div className="relative flex flex-wrap gap-2">
+                  <Visionneuse dossier={d} />
+                  <SuppressionPiece dossier={d} />
+                </div>
+              ),
+            },
           ]}
           rows={decides.filter((d) => d.aPiece)}
           emptyState={<p className="p-6 text-center text-fg-subtle">Aucune pièce conservée après décision.</p>}

@@ -5,7 +5,6 @@ import { useMemo, useState } from "react";
 import { DataTable, Select, type DataColumn } from "@/ui";
 import { fmtNumber } from "../lib/labels";
 import type { BalanceState } from "../lib/hetd";
-import type { TeacherService } from "../server/courses";
 import { BalanceBadge } from "./ServiceView";
 
 export interface ServiceRow {
@@ -19,10 +18,6 @@ export interface ServiceRow {
   label: string;
   state: BalanceState | null;
   provisional: number;
-}
-
-export function toRows(services: TeacherService[]): ServiceRow[] {
-  return services.map((s) => ({ id: s.teacherId, name: s.name, code: s.code, statusLabel: s.statusLabel, due: s.due, total: s.summary.totalHetd, balance: s.summary.balance, label: s.summary.label, state: s.summary.state, provisional: s.provisionalLines }));
 }
 
 const ALL = "all";

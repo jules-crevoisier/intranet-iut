@@ -83,7 +83,7 @@ export function DecisionPanel({ view, overSentence }: { view: ConstraintView; ov
 
           <TextArea
             label={action === "TRANSMIT" ? "Avis pour le chef de département" : action === "EXPIRE" ? "Motif de la clôture" : "Motif de la décision"}
-            description={action === "ACCEPT_DURE" ? "Facultatif pour une acceptation sans modification." : `Obligatoire, ${MIN_REASON} caractères au minimum. L’enseignant le lira.`}
+            description={action === "ACCEPT_DURE" ? "Facultatif pour une acceptation sans modification." : `Obligatoire, ${MIN_REASON} caractères au minimum. ${action === "TRANSMIT" ? "Le chef de département le lira avec la demande." : "L’enseignant le lira."}`}
             isRequired={action !== "ACCEPT_DURE"}
             rows={4}
             maxLength={MAX_REASON}

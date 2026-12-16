@@ -39,7 +39,7 @@ export async function ContenuParametres(ctx: ServerContext) {
     const users = ids.length ? await tx.user.findMany({ where: { organizationId: ctx.organizationId, id: { in: ids } }, select: { id: true, firstName: true, lastName: true } }) : [];
     return {
       parametres: tous.filter((s) => s.scopeId === ctx.organizationId),
-      surcharges: tous.filter((s) => s.scopeId !== ctx.organizationId).map((s) => ({ id: s.id, noeud: s.scope.name, cle: s.key, valeur: JSON.stringify(s.value) })),
+      surcharges: tous.filter((s) => s.scopeId !== ctx.organizationId).map((s) => ({ id: s.id, noeud: s.scope.name, cle: nomsParametres[s.key] ?? s.key, valeur: JSON.stringify(s.value) })),
       auteurs: new Map(users.map((u) => [u.id, `${u.firstName} ${u.lastName}`])),
     };
   });
@@ -138,7 +138,7 @@ export async function ContenuParametres(ctx: ServerContext) {
               <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 px-4 py-2 font-medium">
                 {nomsParametres[p.key] ?? p.key}
                 <span className="text-fg-muted">
-                  {nomsParametres[p.key] ? `(${p.key}) ` : ""}version {p.version}, modifié le {formatInstant(p.updatedAt)}
+                  version {p.version}, modifié le {formatInstant(p.updatedAt)}
                 </span>
               </summary>
               <div className="px-4 pb-4">

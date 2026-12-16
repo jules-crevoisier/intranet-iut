@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Button, Checkbox, Select, TextArea, TextField } from "@/ui";
 import { enregistrerRegles, type ResultatAction } from "./actions";
+import { soumettre } from "./soumettre";
 import { FormMessage } from "./form-message";
 import { CATEGORIES_JUSTIFICATIF, codesJuryVersTexte, motifsVersTexte, type ReglesScolarite } from "./regles";
 import { LIBELLE_CATEGORIE_JUSTIFICATIF } from "./libelles";
@@ -31,7 +32,7 @@ export function ReglesForm({ regles, peutModifier }: { regles: ReglesScolarite; 
     <TextField key={k} name={k} label={label} defaultValue={nb(valeur)} inputMode="decimal" isDisabled={dis} description={description} isInvalid={!!e[k]} errorMessage={e[k]} />
   );
   return (
-    <form action={action} className="flex max-w-3xl flex-col gap-6" noValidate>
+    <form onSubmit={soumettre(action)} className="flex max-w-3xl flex-col gap-6" noValidate>
       <p className="text-fg-muted">
         Version actuelle des règles : <strong>{regles.version}</strong>. Chaque enregistrement crée une nouvelle version ; les versions précédentes restent consultables dans l’historique ci-dessous. Les valeurs marquées <em>[à confirmer]</em> doivent être validées sur les textes en vigueur de votre diplôme.
       </p>

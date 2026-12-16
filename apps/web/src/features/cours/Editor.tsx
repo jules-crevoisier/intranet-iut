@@ -176,7 +176,7 @@ export function Editor({ spaceId, pageId, readHref, initial, audienceOptions }: 
         save();
       }
     }}>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.3fr)_minmax(0,1fr)]">
         <TextField label="Titre de la page" description="3 à 150 caractères." value={title} onChange={setTitle} isRequired />
         <Select
           label="Visible par"

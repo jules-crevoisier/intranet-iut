@@ -52,10 +52,19 @@ async function Reservations() {
   const passees = miennes.filter((r) => !aVenir.includes(r) && !attente.includes(r));
 
   const colonnes = (actions: boolean, motif = false) => [
-    { id: "date", titre: "Date et heure", entete: true, cellule: (r: ReservationVue) => `${formaterJour(r.debut)}, ${formaterPlage(r.debut, r.fin)}` },
-    { id: "salle", titre: "Salle", cellule: (r: ReservationVue) => r.salle },
-    { id: "objet", titre: "Objet", cellule: (r: ReservationVue) => r.objet },
-    { id: "eff", titre: "Effectif", alignDroite: true, cellule: (r: ReservationVue) => r.effectif ?? "Non précisé" },
+    { id: "date", titre: "Créneau", entete: true, cellule: (r: ReservationVue) => (
+        <>
+          {formaterJour(r.debut)}
+          <span className="block text-sm text-fg-muted">{formaterPlage(r.debut, r.fin)}</span>
+        </>
+      ) },
+    { id: "salle", titre: "Salle et objet", cellule: (r: ReservationVue) => (
+        <span className="block max-w-[15rem]">
+          {r.salle}
+          <span className="block text-sm text-fg-muted">{r.objet}</span>
+          <span className="block text-sm text-fg-muted">Effectif : {r.effectif ?? "non précisé"}</span>
+        </span>
+      ) },
     { id: "serie", titre: "Série", cellule: (r: ReservationVue) => (r.serieId ? `Hebdomadaire, ${r.serieRestantes} à venir` : "Ponctuelle") },
     {
       id: "statut",
@@ -112,16 +121,42 @@ async function Reservations() {
             lignes={aValider}
             vide={<EmptyState title="Aucune demande à traiter" description="Les nouvelles demandes apparaîtront ici." headingLevel={3} />}
             colonnes={[
-              { id: "date", titre: "Date et heure", entete: true, cellule: (r) => `${formaterJour(r.debut)}, ${formaterPlage(r.debut, r.fin)}` },
-              { id: "salle", titre: "Salle", cellule: (r) => r.salle },
-              { id: "objet", titre: "Objet", cellule: (r) => r.objet },
-              { id: "eff", titre: "Effectif", alignDroite: true, cellule: (r) => r.effectif ?? "Non précisé" },
-              { id: "dem", titre: "Demandeur", cellule: (r) => r.demandeur },
-              { id: "prio", titre: "Priorité du demandeur", alignDroite: true, cellule: (r) => r.priorite },
+              {
+                id: "date",
+                titre: "Créneau",
+                entete: true,
+                cellule: (r) => (
+                  <>
+                    {formaterJour(r.debut)}
+                    <span className="block text-sm text-fg-muted">{formaterPlage(r.debut, r.fin)}</span>
+                  </>
+                ),
+              },
+              {
+                id: "salle",
+                titre: "Salle et objet",
+                cellule: (r) => (
+                  <span className="block max-w-[14rem]">
+                    {r.salle}
+                    <span className="block text-sm text-fg-muted">{r.objet}</span>
+                    <span className="block text-sm text-fg-muted">Effectif : {r.effectif ?? "non précisé"}</span>
+                  </span>
+                ),
+              },
+              {
+                id: "dem",
+                titre: "Demandeur",
+                cellule: (r) => (
+                  <>
+                    {r.demandeur}
+                    <span className="block text-sm text-fg-muted">Priorité {r.priorite}</span>
+                  </>
+                ),
+              },
               {
                 id: "conflit",
                 titre: "Conflit",
-                cellule: (r) => (r.conflit ? <StatusBadge tone="danger">{`Conflit : ${r.conflit}`}</StatusBadge> : "Aucun conflit"),
+                cellule: (r) => (r.conflit ? <span className="block max-w-[11rem]"><StatusBadge tone="danger">{`Conflit : ${r.conflit}`}</StatusBadge></span> : "Aucun conflit"),
               },
               {
                 id: "actions",

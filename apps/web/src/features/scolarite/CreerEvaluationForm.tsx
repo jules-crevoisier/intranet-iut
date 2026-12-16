@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { useActionState, useState } from "react";
 import { Button, Dialog, Select, TextField } from "@/ui";
 import { creerEvaluation, type ResultatAction } from "./actions";
+import { soumettre } from "./soumettre";
 import { FormMessage } from "./form-message";
 import { LIBELLE_EVALUATION } from "./libelles";
 
@@ -27,7 +28,7 @@ export function CreerEvaluationForm({ matieres }: { matieres: { id: string; labe
               </div>
             </div>
           ) : (
-            <form action={action} className="flex flex-col gap-4">
+            <form onSubmit={soumettre(action)} className="flex flex-col gap-4">
               <Select label="Matière" name="courseId" isRequired options={matieres} placeholder="Choisir une matière" isInvalid={!!e.courseId} errorMessage={e.courseId} />
               <TextField label="Intitulé" name="titre" isRequired isInvalid={!!e.titre} errorMessage={e.titre} />
               <Select

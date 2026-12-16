@@ -54,3 +54,16 @@ Voir le commit « Schéma consolidé ». Matériel : LoanStatus.ANNULE + cancell
 - Salles/admin : ajouter gestionnaire aux rôles d'administration (blocages de salle) ; module notifications nécessaire (décisions de réservation, séances impactées par un blocage) ; salle d'un autre département sans règle = validation manuelle (à confirmer).
 - Prévisionnel : secrétariat et vacataires absents du registre pour ce module ; lien Evaluation ↔ ProgressionItem ; déclaration « sans contrainte ».
 - Scolarité : recours du chef de département sur un justificatif ; notification de publication programmée (tâche planifiée).
+
+## Vague 5 : défauts du socle à corriger (polissage)
+- Console : « unstable value crypto.randomUUID() while prerendering » sur chaque page (src/shell ou src/ui).
+- src/ui/Table.tsx impose min-w-max : tableaux larges qui cachent les colonnes d'action ; zone défilante à rendre focalisable avec étiquette.
+- DatePicker src/ui : segments de 11,8 px (< 24 px).
+- Seed : retrait à 8 h alors que le magasin ouvre à 9 h ; libellé de lieu de retrait redondant ; aucun emprunt à remettre aujourd'hui.
+- crypto.randomUUID() pendant le prérendu : vient de withOrganization (transaction Prisma) appelé par getEnabledModuleIdsSafe dans le layout (app). Lire cookies()/connection() avant, ou mettre sous Suspense correctement.
+- Dialog src/ui : pas d'assombrissement de l'arrière-plan.
+- Solveur : MMI S1 (499 séances) sans solution en 66 s avec limite 1 min ; solution conforme en 108 s avec limite 6 min. Viser une première solution plus rapide (décomposition, paliers) et une limite par défaut adaptée.
+- DataTable : conteneur overflow-x-auto sans relative (sr-only absolu fait défiler la page).
+- Accueil : identité incohérente (« Bonjour » ≠ menu profil) : le persona mock ne correspond à aucun compte du seed ; première séance sans date.
+- Annuaire admin : boutons répétés par ligne, vérifier leur nom accessible.
+- React 19 réinitialise <form action> après erreur : scolarité et administration utilisent soumettre/useFormulaire ; vérifier les autres modules.

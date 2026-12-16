@@ -74,7 +74,7 @@ export async function SpaceHome({ params }: { params: Promise<{ spaceId: string 
         </div>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Card title="Sommaire">
           {d.pages.length === 0 ? (
             <EmptyState

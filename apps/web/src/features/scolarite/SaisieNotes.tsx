@@ -100,16 +100,18 @@ export function SaisieNotes({ evaluationId, titre, bareme, publiee, lignes: init
   function appliquerImport() {
     const { lignes: lus, erreurs: errs } = analyserImport(import_, bareme);
     const parNumero = new Map(lignes.map((l) => [l.numero, l]));
-    const rapport: string[] = errs.map((e) => `Ligne ${e.ligne} : ${e.message}`);
+    const problemes = [...errs];
     const retenues = new Map<string, Partial<LigneSaisie>>();
     for (const l of lus) {
       const cible = parNumero.get(l.numero);
       if (!cible) {
-        rapport.push(`Ligne ${l.ligne} : numéro ${l.numero} inconnu pour cette évaluation.`);
+        problemes.push({ ligne: l.ligne, message: `numéro ${l.numero} inconnu pour cette évaluation.` });
         continue;
       }
       retenues.set(cible.studentId, { statut: l.statut, valeur: l.valeur === null ? "" : String(l.valeur).replace(".", ","), ...(l.commentaire ? { commentaire: l.commentaire } : {}) });
     }
+    // Rapport trié par ligne du tableur, pour retrouver chaque erreur dans l'ordre.
+    const rapport: string[] = problemes.sort((a, b) => a.ligne - b.ligne).map((e) => `Ligne ${e.ligne} : ${e.message}`);
     // Un import avec des erreurs n'applique rien : on corrige d'abord le tableur.
     if (errs.length === 0) {
       setLignes((ls) => ls.map((l) => (retenues.has(l.studentId) ? { ...l, ...retenues.get(l.studentId)! } : l)));
@@ -152,7 +154,7 @@ export function SaisieNotes({ evaluationId, titre, bareme, publiee, lignes: init
         )}
       </section>
 
-      <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+      <div role="region" aria-label={`Notes de ${titre}`} {...defilementFocalisable} className="relative overflow-x-auto rounded-lg border border-border bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
         <table className="w-full min-w-[44rem] border-collapse text-left">
           <caption className="sr-only">
             Notes de {titre}, sur {bareme}. Entrée passe à l’étudiant suivant.
@@ -204,11 +206,15 @@ export function SaisieNotes({ evaluationId, titre, bareme, publiee, lignes: init
                       inputMode="decimal"
                       autoComplete="off"
                       value={l.valeur}
-                      disabled={dis || l.statut !== "NOTE"}
+                      disabled={dis || (l.statut !== "NOTE" && l.statut !== "ATTENTE")}
                       aria-label={`Note de ${l.nom} pour ${titre}, sur ${bareme}`}
                       aria-invalid={!!err}
                       aria-describedby={err ? `${idBase}-e-${l.studentId}` : undefined}
-                      onChange={(ev) => maj(l.studentId, { valeur: ev.target.value })}
+                      onChange={(ev) => {
+                        const valeur = ev.target.value;
+                        // Saisir une note passe l'étudiant « En attente » à « Noté », sans passer par la liste de statuts.
+                        maj(l.studentId, { valeur, ...(valeur.trim() !== "" && l.statut === "ATTENTE" ? { statut: "NOTE" as const } : {}) });
+                      }}
                       onKeyDown={(ev) => entree(ev, i)}
                       className="min-h-11 w-28 rounded-md border border-border-input bg-surface px-3 text-right text-base tabular-nums aria-[invalid=true]:border-2 aria-[invalid=true]:border-danger disabled:opacity-60 md:min-h-10"
                     />
@@ -341,3 +347,6 @@ export function SaisieNotes({ evaluationId, titre, bareme, publiee, lignes: init
     </div>
   );
 }
+
+/** La zone qui défile doit rester atteignable au clavier. */
+const defilementFocalisable = { tabIndex: 0 } as const;

@@ -7,6 +7,7 @@ import { Card, EmptyState, PageHeader, Skeleton, SkeletonGroup } from "@/ui";
 import { EdtNav } from "@/features/emploi-du-temps/EdtNav";
 import { IcsLinks, type IcsRow } from "@/features/emploi-du-temps/IcsLinks";
 import { tokenFor } from "@/features/emploi-du-temps/ics-links";
+import { roomLabel } from "@/features/emploi-du-temps/labels";
 import { getDepartments, getFilterOptions, getOwnGroupIds, seesAllPlannings } from "@/features/emploi-du-temps/queries";
 
 export const metadata: Metadata = { title: "Abonnement au calendrier (ICS) - Emploi du temps" };
@@ -28,7 +29,7 @@ async function Links() {
     { kind: "personne", id: ctx.userId, label: "Mon calendrier" },
     ...ownGroups.map((g) => ({ kind: "groupe" as const, id: g.id, label: `Groupe ${g.name}` })),
     ...(options ? options.groups.map((g) => ({ kind: "groupe" as const, id: g.id, label: `Groupe ${g.name}` })) : []),
-    ...(options ? options.rooms.map((r) => ({ kind: "salle" as const, id: r.id, label: `Salle ${r.name}` })) : []),
+    ...(options ? options.rooms.map((r) => ({ kind: "salle" as const, id: r.id, label: roomLabel(r.name) })) : []),
     ...departments.map((d) => ({ kind: "departement" as const, id: d.id, label: `Département ${d.name}` })),
   ];
   const rows: IcsRow[] = await inTenant(ctx, async (tx) => {

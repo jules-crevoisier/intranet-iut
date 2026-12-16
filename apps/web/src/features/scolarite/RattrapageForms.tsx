@@ -3,15 +3,17 @@
 import { useActionState, useState } from "react";
 import { Button, DatePicker, Dialog, Select, TextArea } from "@/ui";
 import { demanderRattrapage, planifierRattrapage, repondreRattrapage, type ResultatAction } from "./actions";
+import { soumettre, useFormulaire } from "./soumettre";
 import { FormMessage } from "./form-message";
 
 export function DemandeRattrapage({ evaluations }: { evaluations: { id: string; label: string }[] }) {
   const [etat, action, enCours] = useActionState(demanderRattrapage, null as ResultatAction | null);
+  const f = useFormulaire(action, etat?.ok);
   const e = etat?.erreurs ?? {};
   if (evaluations.length === 0)
     return <p className="text-fg-muted">Aucune évaluation manquée ne peut donner lieu à une demande pour l’instant.</p>;
   return (
-    <form action={action} className="flex max-w-xl flex-col gap-4">
+    <form onSubmit={f} className="flex max-w-xl flex-col gap-4">
       <Select label="Évaluation manquée" name="evaluationId" isRequired options={evaluations} placeholder="Choisir une évaluation" isInvalid={!!e.evaluationId} errorMessage={e.evaluationId} />
       <TextArea label="Message à l’enseignant" name="motif" rows={3} description="Facultatif. Ne détaillez pas votre état de santé." isInvalid={!!e.motif} errorMessage={e.motif} />
       <FormMessage etat={etat} />
@@ -44,7 +46,7 @@ export function ReponseRattrapage({ evaluationId, studentId, etudiant }: { evalu
               </div>
             </div>
           ) : (
-            <form action={action} className="flex flex-col gap-4">
+            <form onSubmit={soumettre(action)} className="flex flex-col gap-4">
               <input type="hidden" name="evaluationId" value={evaluationId} />
               <input type="hidden" name="studentId" value={studentId} />
               <input type="hidden" name="decision" value={decision} />
@@ -96,7 +98,7 @@ export function PlanificationRattrapage({ makeUpId, etudiant, deja }: { makeUpId
               </div>
             </div>
           ) : (
-            <form action={action} className="flex flex-col gap-4">
+            <form onSubmit={soumettre(action)} className="flex flex-col gap-4">
               <input type="hidden" name="makeUpId" value={makeUpId} />
               <DatePicker name="quand" label="Date et heure de passation" granularity="minute" hourCycle={24} isRequired isInvalid={!!e.quand} errorMessage={e.quand} />
               <FormMessage etat={etat} />

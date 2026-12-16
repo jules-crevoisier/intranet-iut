@@ -59,6 +59,7 @@ export function AppelForm({ sessionId, etudiants, dureeMin, verrouille, deja }: 
     if (o) {
       ev.preventDefault();
       maj(id, { statut: o.valeur });
+      refs.current[id]?.querySelector<HTMLInputElement>(`input[value="${o.valeur}"]`)?.focus();
     } else if (ev.key === "ArrowDown" && ev.shiftKey) {
       ev.preventDefault();
       refs.current[etudiants[index + 1]?.id ?? ""]?.querySelector<HTMLInputElement>("input:checked")?.focus();
