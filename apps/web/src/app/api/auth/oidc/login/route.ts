@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { NextResponse, type NextRequest } from "next/server";
 import { lireConfigSso, secretSession } from "@/server/auth/config";
 import { signerJeton } from "@/server/auth/jeton";
@@ -8,6 +9,7 @@ import { organisationCourante } from "@/server/context";
 const COOKIE_OIDC = "nexus-oidc";
 
 export async function GET(req: NextRequest) {
+  await connection();
   const cfg = await lireConfigSso(await organisationCourante());
   if (!cfg.oidc) return versConnexion(req, "La connexion OpenID Connect n’est pas configurée pour cet établissement.");
   let d: DecouverteOidc;

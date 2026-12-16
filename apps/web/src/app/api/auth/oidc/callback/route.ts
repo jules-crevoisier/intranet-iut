@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import type { NextRequest } from "next/server";
 import { lireConfigSso, secretSession } from "@/server/auth/config";
 import { lireJeton } from "@/server/auth/jeton";
@@ -7,6 +8,7 @@ import { rapprocher } from "@/server/auth/session";
 import { organisationCourante } from "@/server/context";
 
 export async function GET(req: NextRequest) {
+  await connection();
   const organizationId = await organisationCourante();
   const cfg = await lireConfigSso(organizationId);
   if (!cfg.oidc) return versConnexion(req, "La connexion OpenID Connect n’est pas configurée pour cet établissement.");

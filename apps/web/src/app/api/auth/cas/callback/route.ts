@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import type { NextRequest } from "next/server";
 import { lireConfigSso } from "@/server/auth/config";
 import { lireReponseCas, urlValidationCas } from "@/server/auth/cas";
@@ -6,6 +7,7 @@ import { rapprocher } from "@/server/auth/session";
 import { organisationCourante } from "@/server/context";
 
 export async function GET(req: NextRequest) {
+  await connection();
   const ticket = req.nextUrl.searchParams.get("ticket");
   const organizationId = await organisationCourante();
   const cfg = await lireConfigSso(organizationId);
