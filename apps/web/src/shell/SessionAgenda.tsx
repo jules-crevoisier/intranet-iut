@@ -27,18 +27,18 @@ function KindChip({ s, className }: { s: SessionLine; className?: string }) {
 /** Prochaine séance mise en avant : l'horaire en grand, puis ce qu'il faut savoir pour y aller. */
 function NextSession({ s, links }: { s: SessionLine; links: SessionLinks }) {
   return (
-    <div className={cn("flex flex-col gap-5 rounded-[var(--radius-lg)] p-5 md:p-7", tintOf(s.kind))}>
+    <div className={cn("flex flex-col gap-3 rounded-[var(--radius-md)] p-4", tintOf(s.kind))}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="font-semibold">
           {s.isToday ? "Prochaine séance, aujourd’hui" : `Prochaine séance, ${s.day}`}
         </p>
         {s.note ? <StatusBadge tone={s.note.tone}>{s.note.label}</StatusBadge> : null}
       </div>
-      <div className="flex flex-col gap-2">
-        <p className="text-[2rem] font-bold leading-none tracking-tight tabular-nums md:text-[2.5rem]">{s.range}</p>
-        <h3 className="text-xl font-extrabold leading-snug text-fg md:text-2xl">{s.title}</h3>
+      <div className="flex flex-col gap-1">
+        <p className="text-[1.75rem] font-bold leading-none tracking-tight tabular-nums">{s.range}</p>
+        <h3 className="text-lg font-extrabold leading-snug text-fg">{s.title}</h3>
       </div>
-      <ul className="flex flex-wrap gap-x-6 gap-y-2 text-fg">
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-fg">
         <li className="flex items-center gap-2">
           <span className="font-semibold">{s.kindLabel}</span>
         </li>
@@ -86,22 +86,24 @@ function Upcoming({ rows, links }: { rows: SessionLine[]; links: SessionLinks })
     else days.push({ day: s.day, items: [s] });
   }
   return (
-    <div className="flex flex-col gap-5">
-      {days.map((d) => (
+    <div className="flex flex-col gap-3">
+      {days.slice(0, 2).map((d) => (
         <section key={d.day} aria-label={d.day} className="flex flex-col gap-1.5">
-          <h3 className="text-lg font-bold first-letter:uppercase">{d.day}</h3>
+          <h3 className="font-bold first-letter:uppercase">{d.day}</h3>
           <ul className="flex flex-col">
             {d.items.map((s) => (
               <li key={s.id}>
                 <Link
                   href={links.session(s.id)}
                   variant="quiet"
-                  className="-mx-3 grid min-h-14 grid-cols-[8rem_auto_minmax(0,1fr)] items-center gap-3 rounded-[var(--radius-md)] px-3 py-2 text-fg no-underline data-[hovered]:bg-surface-hover max-sm:grid-cols-[auto_minmax(0,1fr)]"
+                  className="-mx-3 grid min-h-11 grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-3 rounded-[var(--radius-md)] px-3 py-1.5 text-fg no-underline data-[hovered]:bg-surface-hover"
                 >
-                  <span className="whitespace-nowrap text-sm font-semibold tabular-nums text-fg max-sm:col-span-2">{s.range}</span>
-                  <KindChip s={s} />
+                  <span className="whitespace-nowrap text-sm font-semibold tabular-nums text-fg">{s.range}</span>
                   <span className="flex min-w-0 flex-col">
-                    <span className="truncate font-bold">{s.title}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <KindChip s={s} className="h-6 min-w-0 px-2 text-xs" />
+                      <span className="truncate font-bold">{s.title}</span>
+                    </span>
                     <span className="truncate text-sm text-fg-muted">
                       {[s.room ?? "Salle à préciser", s.groups ? `groupe ${s.groups}` : null].filter(Boolean).join(" · ")}
                       {s.note ? ` · ${s.note.label}` : ""}
@@ -121,7 +123,7 @@ export function SessionAgenda({ rows, total, links }: { rows: SessionLine[]; tot
   const [first, ...rest] = rows;
   if (!first) return null;
   return (
-    <div className="flex flex-col gap-7">
+    <div className="flex flex-col gap-4">
       <NextSession s={first} links={links} />
       {rest.length > 0 ? <Upcoming rows={rest} links={links} /> : null}
       {total > rows.length ? (

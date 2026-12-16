@@ -25,7 +25,7 @@ function linkIcon(label: string): [LucideIcon, string] {
 
 function Featured({ a }: { a: AnnouncementLine }) {
   return (
-    <article className="flex flex-col gap-3 rounded-[var(--radius-lg)] bg-tint-coral p-5 md:p-7">
+    <article className="flex flex-col gap-3 rounded-[var(--radius-lg)] bg-tint-coral p-4 md:p-5">
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold text-tint-coral-fg">
         {a.pinned ? (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#c93d14] px-2.5 py-0.5 text-white">
@@ -37,12 +37,12 @@ function Featured({ a }: { a: AnnouncementLine }) {
           {a.author}, {a.dateLabel}
         </span>
       </p>
-      <h3 className="text-[1.375rem] font-extrabold leading-snug text-fg md:text-2xl">
+      <h3 className="text-lg font-extrabold leading-snug text-fg">
         <Link href={`/actualites/${a.id}`} variant="quiet" className="text-fg no-underline data-[hovered]:underline">
           {a.title}
         </Link>
       </h3>
-      <p className="text-fg-muted">{a.excerpt}</p>
+      <p className="line-clamp-2 text-fg-muted">{a.excerpt}</p>
     </article>
   );
 }
@@ -51,9 +51,9 @@ export async function AnnouncementsBlock({ ctx }: { ctx: ServerContext }) {
   const { rows, total } = await loadAnnouncements(ctx, 3);
   const [first, ...rest] = rows;
   return (
-    <section aria-labelledby="bloc-actualites" className="flex flex-col gap-4">
+    <section aria-labelledby="bloc-actualites" className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="bloc-actualites" className="flex items-center gap-3 text-2xl font-extrabold">
+        <h2 id="bloc-actualites" className="flex items-center gap-3 text-xl font-bold">
           <IconChip icon={Newspaper} solid={moduleTheme("actualites").solid} />
           À la une
         </h2>
@@ -75,14 +75,13 @@ export async function AnnouncementsBlock({ ctx }: { ctx: ServerContext }) {
                   <Link
                     href={`/actualites/${a.id}`}
                     variant="quiet"
-                    className="-mx-3 flex flex-col gap-1 rounded-[var(--radius-md)] px-3 py-3 text-fg no-underline data-[hovered]:bg-surface-hover"
+                    className="-mx-3 flex flex-col gap-0.5 rounded-[var(--radius-md)] px-3 py-2 text-fg no-underline data-[hovered]:bg-surface-hover"
                   >
                     <span className="text-sm">
                       <span className="font-semibold text-tint-coral-fg">{a.author}</span>
                       <span className="text-fg-muted">, {a.dateLabel}</span>
                     </span>
                     <span className="text-[1.0625rem] font-bold leading-snug">{a.title}</span>
-                    <span className="line-clamp-1 text-fg-muted">{a.excerpt}</span>
                   </Link>
                 </li>
               ))}

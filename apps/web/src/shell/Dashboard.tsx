@@ -37,11 +37,14 @@ function wrap(b: Block) {
 }
 
 /** Accueil en portail : à gauche les actualités et la journée, à droite les accès et les tâches. */
-function Layout({ main, side }: { main: Block[]; side: Block[] }) {
+function Layout3({ cols }: { cols: Block[][] }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:gap-8">
-      <div className="flex min-w-0 flex-col gap-10">{main.map(wrap)}</div>
-      <div className="flex min-w-0 flex-col gap-6">{side.map(wrap)}</div>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2 xl:grid-cols-3">
+      {cols.filter((c) => c.length > 0).map((c, i) => (
+        <div key={i} className="flex min-w-0 flex-col gap-5">
+          {c.map(wrap)}
+        </div>
+      ))}
     </div>
   );
 }
@@ -115,18 +118,16 @@ export async function Dashboard() {
     justifications: keys.has("justificatifs"),
     bookings: keys.has("reservations"),
   };
-  const main: Block[] = [{ key: "actualites", title: "À la une", node: <AnnouncementsBlock ctx={ctx} /> }, ...sessions];
-  const side: Block[] = [
-    ...(has("agenda") ? [{ key: "rendus", title: "Prochains rendus", node: <ProchainsRendus ctx={ctx} /> }] : []),
-    { key: "acces", title: "Accès rapides", node: <QuickLinksBlock ctx={ctx} /> },
-    ...tasks,
-    { key: "agenda", title: "Agenda de l’IUT", node: <CampusAgendaBlock ctx={ctx} /> },
-  ];
+  // Trois colonnes : ma journée (séances, tâches), mes échéances, la vie de l'IUT. Tout l'essentiel tient sur un écran.
+  const rendus: Block[] = has("agenda") ? [{ key: "rendus", title: "Prochains rendus", node: <ProchainsRendus ctx={ctx} /> }] : [];
+  const col1: Block[] = [...sessions, ...tasks];
+  const col2: Block[] = [...rendus, { key: "agenda", title: "Agenda de l’IUT", node: <CampusAgendaBlock ctx={ctx} /> }];
+  const col3: Block[] = [{ key: "actualites", title: "À la une", node: <AnnouncementsBlock ctx={ctx} /> }, { key: "acces", title: "Accès rapides", node: <QuickLinksBlock ctx={ctx} /> }];
 
   return (
-    <div className="flex flex-col gap-8">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-[2rem] font-extrabold leading-tight tracking-tight md:text-[2.5rem]">
+    <div className="flex flex-col gap-5">
+      <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <h1 className="text-[1.75rem] font-extrabold leading-tight tracking-tight md:text-[2rem]">
           {firstName ? (
             <>
               Bonjour <span className="text-accent">{firstName}</span>
@@ -135,10 +136,10 @@ export async function Dashboard() {
             "Ma journée"
           )}
         </h1>
-        <p className="text-lg font-medium text-fg-muted first-letter:uppercase">{day.label}</p>
+        <p className="text-lg font-semibold text-fg-muted first-letter:uppercase">{day.label}</p>
       </header>
       {wrap({ key: "essentiel", title: "L’essentiel du jour", node: <EssentialBlock ctx={ctx} flags={flags} /> })}
-      <Layout main={main} side={side} />
+      <Layout3 cols={col1.length ? [col1, col2, col3] : [[...col2], col3]} />
     </div>
   );
 }

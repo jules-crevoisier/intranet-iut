@@ -120,8 +120,8 @@ export async function SessionsBlock({ ctx, mode, title, links }: { ctx: ServerCo
   const data = await loadSessions(ctx, mode);
   if (mode !== "scope" && data.rows.length > 0) {
     return (
-      <section aria-labelledby="bloc-seances" className="flex flex-col gap-4">
-        <h2 id="bloc-seances" className="flex items-center gap-3 text-2xl font-extrabold">
+      <section aria-labelledby="bloc-seances" className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
+        <h2 id="bloc-seances" className="flex items-center gap-3 text-xl font-bold">
           {(() => {
             const m = modules.find((x) => x.id === "emploi-du-temps");
             return m ? <IconChip icon={m.icon} solid={themeForHref("/emploi-du-temps").solid} /> : null;
