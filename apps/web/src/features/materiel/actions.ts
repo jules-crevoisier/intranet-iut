@@ -507,6 +507,91 @@ export async function saveItemAction(input: unknown): Promise<ActionResult> {
   return result;
 }
 
+/* ------------------------------ Gestionnaire : familles et règles de prêt ------------------------------ */
+
+const BOOKING_UNITS = ["DEMI_JOURNEE", "CRENEAU", "LIBRE"] as const;
+
+/** Crée ou modifie une famille de matériel et sa règle de prêt. `windows` absent = plages de retrait inchangées. */
+export async function saveFamilyAction(input: unknown): Promise<ActionResult> {
+  const ctx = await getContext();
+  if (!isManager(ctx)) return fail(NOT_ALLOWED, "forbidden");
+  const raw = (input ?? {}) as Record<string, unknown>;
+  const id = asString(raw.id, 64) || null;
+  const name = asString(raw.name, 80);
+  const description = asString(raw.description, 300) || null;
+  const pickupLocation = asString(raw.pickupLocation, 120) || null;
+  const lent = raw.lent === true;
+  const num = (v: unknown) => (typeof v === "number" ? v : Number(v));
+  const maxDurationHours = num(raw.maxDurationHours);
+  const minNoticeHours = num(raw.minNoticeHours);
+  const maxItemsPerLoan = num(raw.maxItemsPerLoan);
+  const maxItemsPerType = raw.maxItemsPerType === "" || raw.maxItemsPerType == null ? null : num(raw.maxItemsPerType);
+  const bookingUnit = raw.bookingUnit;
+  const requiresValidation = raw.requiresValidation !== false;
+  if (name.length < 2) return fail("Le nom de la famille comporte au moins 2 caractères.", "invalid");
+  let windows: { weekdays: number[]; start: number; end: number }[] | undefined;
+  if (lent) {
+    if (!Number.isInteger(maxDurationHours) || maxDurationHours < 1 || maxDurationHours > 24 * 60) return fail("La durée maximale d’un prêt est un nombre d’heures entre 1 et 1 440.", "invalid");
+    if (!Number.isInteger(minNoticeHours) || minNoticeHours < 0 || minNoticeHours > 24 * 60) return fail("Le délai de prévenance est un nombre d’heures entre 0 et 1 440.", "invalid");
+    if (!Number.isInteger(maxItemsPerLoan) || maxItemsPerLoan < 1 || maxItemsPerLoan > 50) return fail("Le nombre maximal d’éléments par emprunt est entre 1 et 50.", "invalid");
+    if (maxItemsPerType !== null && (!Number.isInteger(maxItemsPerType) || maxItemsPerType < 1 || maxItemsPerType > 50)) return fail("Le plafond par type est vide ou entre 1 et 50.", "invalid");
+    if (typeof bookingUnit !== "string" || !(BOOKING_UNITS as readonly string[]).includes(bookingUnit)) return fail("Choisissez l’unité de réservation.", "invalid");
+    if (raw.windows !== undefined) {
+      const w = raw.windows as { weekdays?: unknown; start?: unknown; end?: unknown } | null;
+      const days = Array.isArray(w?.weekdays) ? (w!.weekdays as unknown[]).filter((d): d is number => Number.isInteger(d) && (d as number) >= 1 && (d as number) <= 7) : [];
+      const start = num(w?.start);
+      const end = num(w?.end);
+      if (days.length === 0) return fail("Choisissez au moins un jour de retrait.", "invalid");
+      if (!(start >= 0) || !(end > start) || end > 1440) return fail("L’heure de fin de retrait doit suivre l’heure de début.", "invalid");
+      windows = [{ weekdays: [...new Set(days)].sort(), start, end }];
+    }
+  }
+  const result = await inTenant(ctx, async (tx): Promise<ActionResult> => {
+    const dup = await tx.equipmentCategory.findFirst({ where: { organizationId: ctx.organizationId, name, ...(id ? { NOT: { id } } : {}) }, select: { id: true } });
+    if (dup) return fail("Une famille porte déjà ce nom.", "invalid");
+    let categoryId = id;
+    if (id) {
+      const done = await tx.equipmentCategory.updateMany({ where: { id, organizationId: ctx.organizationId }, data: { name, description, pickupLocation } });
+      if (done.count === 0) return fail("Famille introuvable.", "notfound");
+      await audit(tx, ctx, "family.update", "EquipmentCategory", id, { name });
+    } else {
+      const created = await tx.equipmentCategory.create({ data: { organizationId: ctx.organizationId, name, description, pickupLocation }, select: { id: true } });
+      categoryId = created.id;
+      await audit(tx, ctx, "family.create", "EquipmentCategory", created.id, { name });
+    }
+    if (lent) {
+      const data = { maxDurationHours, minNoticeHours, maxItemsPerLoan, maxItemsPerType, bookingUnit: bookingUnit as (typeof BOOKING_UNITS)[number], requiresValidation };
+      await tx.loanRule.upsert({
+        where: { categoryId: categoryId! },
+        create: { organizationId: ctx.organizationId, categoryId: categoryId!, ...data, allowedWindows: windows ?? [] },
+        update: { ...data, ...(windows ? { allowedWindows: windows } : {}) },
+      });
+    } else {
+      await tx.loanRule.deleteMany({ where: { categoryId: categoryId!, organizationId: ctx.organizationId } });
+    }
+    return { ok: true };
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Supprime une famille vide (sans exemplaire ni besoin de cours). */
+export async function deleteFamilyAction(id: string): Promise<ActionResult> {
+  const ctx = await getContext();
+  if (!isManager(ctx)) return fail(NOT_ALLOWED, "forbidden");
+  const result = await inTenant(ctx, async (tx): Promise<ActionResult> => {
+    const cat = await tx.equipmentCategory.findFirst({ where: { id, organizationId: ctx.organizationId }, select: { name: true, _count: { select: { items: true, needs: true } } } });
+    if (!cat) return fail("Famille introuvable.", "notfound");
+    if (cat._count.items > 0) return fail(`Suppression refusée : ${compter(cat._count.items, "exemplaire est rattaché", "exemplaires sont rattachés")} à cette famille. Archivez-les d’abord.`, "invalid");
+    if (cat._count.needs > 0) return fail("Suppression refusée : des besoins de cours utilisent cette famille.", "invalid");
+    await tx.equipmentCategory.delete({ where: { id } });
+    await audit(tx, ctx, "family.delete", "EquipmentCategory", id, { name: cat.name });
+    return { ok: true };
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
 /* ------------------------------ Enseignant : besoins de cours ------------------------------ */
 
 type DeclareResult = ActionResult<{ needId: string; warning: string | null; required: number; available: number }>;

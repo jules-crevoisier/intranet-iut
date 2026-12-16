@@ -470,6 +470,57 @@ export async function creerEvaluation(_prev: ResultatAction | null, fd: FormData
   });
 }
 
+/** Modifie une évaluation (intitulé, forme, date, barème, coefficient). Le barème est figé dès qu'une note est saisie. */
+export async function modifierEvaluation(_prev: ResultatAction | null, fd: FormData): Promise<ResultatAction> {
+  const ctx = await getContext();
+  if (!droits.peutSaisirNotes(ctx.dbRole)) return refus();
+  const id = texte(fd, "id");
+  const titre = texte(fd, "titre");
+  const kind = texte(fd, "kind");
+  const date = texte(fd, "date");
+  const poids = lireNombre(texte(fd, "poids") || "1");
+  const bareme = lireNombre(texte(fd, "bareme") || "20");
+  const erreurs: Record<string, string> = {};
+  if (!id) return ko("Évaluation introuvable.");
+  if (!titre) erreurs.titre = "Donnez un intitulé.";
+  if (!KINDS.includes(kind as Kind)) erreurs.kind = "Choisissez la forme de l’évaluation.";
+  if (poids === null || poids <= 0) erreurs.poids = "Le coefficient doit être supérieur à 0.";
+  if (bareme === null || bareme <= 0) erreurs.bareme = "Le barème doit être supérieur à 0.";
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) erreurs.date = "Date invalide.";
+  if (Object.keys(erreurs).length) return ko("Le formulaire contient des erreurs.", erreurs);
+  return inTenant(ctx, async (tx) => {
+    const ev = await tx.evaluation.findFirst({ where: { id, organizationId: ctx.organizationId }, include: { _count: { select: { grades: true } } } });
+    if (!ev) return ko("Évaluation introuvable.");
+    const g = await peutGererMatiere(tx, ctx, ev.courseId, { gestion: droits.peutGererToutesMatieres(ctx.dbRole) });
+    if (!g.ok) return refus();
+    if (ev._count.grades > 0 && bareme !== ev.maxScore) return ko("Le barème ne peut plus changer : des notes sont déjà saisies sur cette évaluation.", { bareme: "Barème figé (notes saisies)." });
+    await tx.evaluation.update({ where: { id }, data: { title: titre, kind: kind as Kind, date: date ? new Date(`${date}T00:00:00Z`) : null, weight: poids!, maxScore: bareme! } });
+    await auditer(tx, ctx, "evaluation.modifier", "Evaluation", id, { titre, bareme, poids });
+    revalidatePath("/scolarite/notes");
+    revalidatePath(`/scolarite/notes/${id}`);
+    return ok(`Évaluation « ${titre} » mise à jour.`);
+  });
+}
+
+/** Supprime une évaluation sans note saisie et non publiée. */
+export async function supprimerEvaluation(id: string): Promise<ResultatAction> {
+  const ctx = await getContext();
+  if (!droits.peutSaisirNotes(ctx.dbRole)) return refus();
+  return inTenant(ctx, async (tx) => {
+    const ev = await tx.evaluation.findFirst({ where: { id, organizationId: ctx.organizationId }, include: { _count: { select: { grades: true, makeUps: true } } } });
+    if (!ev) return ko("Évaluation introuvable.");
+    const g = await peutGererMatiere(tx, ctx, ev.courseId, { gestion: droits.peutGererToutesMatieres(ctx.dbRole) });
+    if (!g.ok) return refus();
+    if (ev.published) return ko("Cette évaluation est publiée : dépubliez-la avant de la supprimer.");
+    if (ev._count.grades > 0) return ko(`Suppression refusée : ${ev._count.grades} note${ev._count.grades > 1 ? "s sont saisies" : " est saisie"} sur cette évaluation.`);
+    if (ev._count.makeUps > 0) return ko("Suppression refusée : des demandes de rattrapage y sont liées.");
+    await tx.evaluation.delete({ where: { id } });
+    await auditer(tx, ctx, "evaluation.supprimer", "Evaluation", id, { titre: ev.title });
+    revalidatePath("/scolarite/notes");
+    return ok(`Évaluation « ${ev.title} » supprimée.`);
+  });
+}
+
 const STATUTS_NOTE = ["NOTE", "ABSENT", "ABSENT_JUSTIFIE", "DISPENSE", "DEFAILLANT", "ATTENTE"] as const;
 
 export interface LigneNote {

@@ -4,6 +4,7 @@ import { getContext } from "@/server/context";
 import { Button, EmptyState, Link as UiLink, SectionNav, StatusBadge, TextField, cn } from "@/ui";
 import { isManager } from "./access";
 import { findLoanByCode, getInventory, getPlanning, getQueue, TZ } from "./data";
+import { DeleteFamilyButton, FamilyFormButton, type FamilyFormValue } from "./FamilyActions";
 import { IncidentStatusButtons, ItemFormButton, ItemStatusButtons } from "./InventoryActions";
 import { HandOutButton, RefuseLoanButton, ReportIncidentButton, ReturnButton, ValidateLoanButton } from "./LoanActions";
 import { describeProject } from "./project";
@@ -297,7 +298,12 @@ export async function InventoryView() {
     <PageFrame
       title="Inventaire"
       description="Familles, exemplaires, états et pannes. Un exemplaire ayant un historique n’est jamais supprimé : il est archivé."
-      actions={catOptions.length > 0 ? <ItemFormButton categories={catOptions} triggerLabel="Ajouter un exemplaire" variant="primary" /> : undefined}
+      actions={
+        <div className="flex flex-wrap gap-2">
+          <FamilyFormButton triggerLabel="Ajouter une famille" variant="secondary" />
+          {catOptions.length > 0 ? <ItemFormButton categories={catOptions} triggerLabel="Ajouter un exemplaire" variant="primary" /> : null}
+        </div>
+      }
     >
       {cats.length === 0 ? (
         <EmptyState icon={PackageOpen} title="L’inventaire est vide" description="Créez une famille de matériel puis ajoutez ses exemplaires." />
@@ -314,6 +320,10 @@ export async function InventoryView() {
               <p className="text-sm text-fg-muted">
                 Lieu de retrait : <PlaceText place={c.place} />.
               </p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <FamilyFormButton triggerLabel="Modifier la famille" ariaLabel={`Modifier la famille ${c.name}`} value={familyValue(c)} />
+                {c.items.length === 0 ? <DeleteFamilyButton id={c.id} name={c.name} /> : null}
+              </div>
             </div>
             <SimpleTable caption={`Exemplaires de la famille ${c.name}`} headers={["Exemplaire", "État", "Statut", "Accessoires", "Actions"]}>
               {c.items.map((i) => {
@@ -444,4 +454,27 @@ export async function PlanningView() {
       )}
     </PageFrame>
   );
+}
+
+type InventoryCategory = Awaited<ReturnType<typeof getInventory>>["cats"][number];
+
+const minutesToTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+function familyValue(c: InventoryCategory): FamilyFormValue {
+  const r = c.rule;
+  const w = r?.windows ?? [];
+  return {
+    id: c.id,
+    name: c.name,
+    description: c.description ?? "",
+    pickupLocation: c.place?.location ?? "",
+    lent: r !== null,
+    maxDurationHours: String(r?.maxDurationHours ?? 72),
+    minNoticeHours: String(r?.minNoticeHours ?? 24),
+    maxItemsPerLoan: String(r?.maxItemsPerLoan ?? 5),
+    maxItemsPerType: r?.maxItemsPerType == null ? "" : String(r.maxItemsPerType),
+    bookingUnit: r?.bookingUnit ?? "LIBRE",
+    requiresValidation: r?.requiresValidation ?? true,
+    windows: w.length > 1 ? "complexe" : w.length === 1 ? { weekdays: w[0].weekdays, start: minutesToTime(w[0].start), end: minutesToTime(w[0].end) } : { weekdays: [1, 2, 3, 4, 5], start: "09:00", end: "17:00" },
+  };
 }

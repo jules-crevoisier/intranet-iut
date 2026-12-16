@@ -6,6 +6,7 @@ import { getContext, inTenant } from "@/server/context";
 import { Card, EmptyState, Link, LinkButton, PageHeader, StatusBadge, type DataColumn } from "@/ui";
 import { calculerPourEtudiant, chargerSemestre, lireRegles } from "@/features/scolarite/data";
 import { CreerEvaluationForm } from "@/features/scolarite/CreerEvaluationForm";
+import { ModifierEvaluation } from "@/features/scolarite/ModifierEvaluation";
 import { moyenneCompetence, moyenneMatiere } from "@/features/scolarite/calcul";
 import { LIBELLE_EVALUATION, formaterDate, formaterNombre } from "@/features/scolarite/libelles";
 import * as droits from "@/features/scolarite/permissions";
@@ -53,6 +54,7 @@ async function Contenu({ searchParams }: { searchParams: SP }) {
     { id: "notes", header: "Notes saisies", align: "end", cell: (e) => `${e.notes} sur ${e.effectif}` },
     { id: "etat", header: "État", cell: (e) => <BadgeEvaluation etat={e.etat} /> },
     { id: "action", header: "Saisie", cell: (e) => <LinkButton href={`/scolarite/notes/${e.id}`} variant="secondary">Ouvrir<span className="sr-only"> la saisie de {e.titre}</span></LinkButton> },
+    { id: "gerer", header: "Gérer", cell: (e) => <ModifierEvaluation e={{ id: e.id, titre: e.titre, kind: e.kind, date: e.dateTri.slice(0, 10), bareme: e.bareme, poids: e.poids, notes: e.notes, publiee: e.publiee }} /> },
   ];
   return (
     <PageShell>
