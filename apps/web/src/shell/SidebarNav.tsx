@@ -55,14 +55,14 @@ function NavList({ collapsed }: { collapsed: boolean }) {
               href={item.href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "flex min-h-11 items-center gap-3 rounded-md px-3 text-[0.9375rem] outline-none transition-colors lg:min-h-10",
+                "group flex min-h-11 items-center gap-3 rounded-[var(--radius-md)] px-3 text-[0.9375rem] outline-none transition-colors lg:min-h-10",
                 collapsed && "justify-center px-0",
                 active
-                  ? "bg-accent-soft font-semibold text-accent-soft-fg"
+                  ? "bg-surface font-semibold text-fg shadow-raise"
                   : "font-medium text-fg-muted data-[hovered]:bg-surface-hover data-[hovered]:text-fg",
               )}
             >
-              <Icon aria-hidden className="size-[1.125rem] shrink-0" />
+              <Icon aria-hidden className={cn("size-[1.125rem] shrink-0", active ? "text-accent" : "text-fg-subtle group-data-[hovered]:text-fg")} />
               <span className={collapsed ? "sr-only" : "truncate"}>{item.label}</span>
             </Link>
           );

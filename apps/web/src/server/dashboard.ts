@@ -55,6 +55,16 @@ export interface SessionLine {
   /** « jeudi 15 janvier, 9 h 45 à 11 h 15 » ; « aujourd’hui, 9 h 45 à 11 h 15 » le jour même : toujours datée. */
   when: string;
   meta: string;
+  /** Champs détaillés pour la mise en forme riche. */
+  kind: string;
+  kindLabel: string;
+  day: string;
+  isToday: boolean;
+  range: string;
+  room: string | null;
+  groups: string;
+  startsAt: string;
+  endsAt: string;
   note: { tone: "info" | "warning" | "danger" | "neutral"; label: string } | null;
 }
 
@@ -101,6 +111,15 @@ export async function loadSessions(ctx: ServerContext, mode: "student" | "teache
         title: s.course.title,
         when: `${a.ymd === day.ymd ? "aujourd’hui" : formatDayLong(a.ymd)}, ${range}`,
         meta: [kindShort[s.kind] ?? s.kind, groups ? `groupe ${groups}` : null, s.room?.name ?? "salle à préciser"].filter(Boolean).join(" · "),
+        kind: s.kind,
+        kindLabel: kindShort[s.kind] ?? s.kind,
+        day: a.ymd === day.ymd ? "Aujourd’hui" : formatDayLong(a.ymd),
+        isToday: a.ymd === day.ymd,
+        range,
+        room: s.room?.name ?? null,
+        groups,
+        startsAt: s.startsAt.toISOString(),
+        endsAt: s.endsAt.toISOString(),
         note:
           s.status === "ANNULEE"
             ? { tone: "danger", label: "Annulée" }

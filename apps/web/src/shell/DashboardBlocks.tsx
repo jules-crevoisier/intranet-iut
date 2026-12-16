@@ -18,6 +18,7 @@ import { Card } from "@/ui/Card";
 import { Link } from "@/ui/Link";
 import { Skeleton, SkeletonGroup } from "@/ui/Skeleton";
 import { StatusBadge } from "@/ui/StatusBadge";
+import { SessionAgenda } from "./SessionAgenda";
 
 /** Blocs du tableau de bord : composants serveur asynchrones, chacun avec sa propre lecture de données. */
 
@@ -40,8 +41,8 @@ function BlockCard({ title, href, linkLabel, children }: { title: string; href: 
     <Card
       title={title}
       actions={
-        <Link href={href} variant="quiet" aria-label={linkLabel} className="shrink-0 text-sm">
-          Ouvrir
+        <Link href={href} variant="quiet" aria-label={linkLabel} className="shrink-0 text-sm font-medium text-fg-muted">
+          Tout voir
         </Link>
       }
     >
@@ -110,6 +111,16 @@ function SessionRows({ rows, links }: { rows: SessionLine[]; links: SessionLinks
 
 export async function SessionsBlock({ ctx, mode, title, links }: { ctx: ServerContext; mode: "student" | "teacher" | "scope"; title: string; links: SessionLinks }) {
   const data = await loadSessions(ctx, mode);
+  if (mode !== "scope" && data.rows.length > 0) {
+    return (
+      <section aria-labelledby="bloc-seances" className="flex flex-col gap-4">
+        <h2 id="bloc-seances" className="text-lg font-semibold">
+          {title}
+        </h2>
+        <SessionAgenda rows={data.rows} total={data.total} links={links} />
+      </section>
+    );
+  }
   return (
     <BlockCard title={title} href="/emploi-du-temps" linkLabel="Ouvrir l’emploi du temps">
       {data.rows.length === 0 ? (

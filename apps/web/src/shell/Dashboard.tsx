@@ -4,7 +4,6 @@ import { getContext } from "@/server/context";
 import { loadFirstName, today } from "@/server/dashboard";
 import { getEnabledModuleIdsSafe } from "@/server/modules";
 import { Skeleton, SkeletonGroup } from "@/ui/Skeleton";
-import { PageHeader } from "@/ui/PageHeader";
 import { BlockBoundary } from "./BlockBoundary";
 import {
   AbsencesBlock,
@@ -35,8 +34,8 @@ function Layout({ blocks }: { blocks: Block[] }) {
   if (wrapped.length <= 1) return <div className="grid grid-cols-[minmax(0,1fr)] gap-6">{wrapped}</div>;
   const mainCount = wrapped.length > 4 ? 2 : 1;
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <div className="flex min-w-0 flex-col gap-6">{wrapped.slice(0, mainCount)}</div>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
+      <div className="flex min-w-0 flex-col gap-8">{wrapped.slice(0, mainCount)}</div>
       <div className="flex min-w-0 flex-col gap-6">{wrapped.slice(mainCount)}</div>
     </div>
   );
@@ -101,7 +100,10 @@ export async function Dashboard() {
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader title="Ma journée" description={`${firstName ? `Bonjour ${firstName}. ` : ""}Nous sommes le ${day.label}.`} />
+      <header className="flex flex-col gap-2 pt-2">
+        <h1 className="text-[2rem] font-bold leading-tight tracking-tight md:text-[2.5rem]">{firstName ? `Bonjour ${firstName}` : "Ma journée"}</h1>
+        <p className="text-lg text-fg-muted first-letter:uppercase">{day.label}</p>
+      </header>
       {blocks.length === 0 ? (
         <p className="text-fg-muted">Aucun module activé pour votre rôle dans ce département. Contactez l’administrateur de votre établissement.</p>
       ) : (

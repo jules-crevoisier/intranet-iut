@@ -13,7 +13,7 @@ export function Sidebar() {
   return (
     <div
       className={cn(
-        "fixed inset-y-0 left-0 z-30 hidden flex-col gap-6 border-r border-border bg-surface p-3 transition-[width] duration-150 lg:flex",
+        "fixed inset-y-0 left-0 z-30 hidden flex-col gap-5 bg-canvas px-3 py-4 transition-[width] duration-150 lg:flex",
         collapsed ? "w-[var(--sidebar-width-collapsed)]" : "w-[var(--sidebar-width)]",
       )}
     >

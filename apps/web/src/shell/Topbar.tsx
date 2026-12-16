@@ -17,7 +17,7 @@ export function Topbar() {
   useCommandPaletteShortcut(toggle);
 
   return (
-    <header className="sticky top-0 z-20 flex h-[var(--topbar-height)] items-center gap-2 border-b border-border bg-surface px-3 md:gap-3 md:px-6">
+    <header className="sticky top-0 z-20 flex h-[var(--topbar-height)] items-center gap-2 border-b border-border bg-bg/90 px-3 backdrop-blur-md md:gap-3 md:px-6 lg:rounded-t-[var(--radius-xl)]">
       {/* usePathname : sous Suspense pour les routes dynamiques (Cache Components). */}
       <Suspense fallback={<span aria-hidden className="size-11 shrink-0 lg:hidden" />}>
         <MobileMenu />
