@@ -1,6 +1,7 @@
 import { inTenant, type ServerContext } from "@/server/context";
 import { Card, Select, StatusBadge, TextField } from "@/ui";
-import { archiverNoeud, basculerModule, creerNoeud } from "../actions";
+import { archiverNoeud, basculerModule, creerNoeud, modifierNoeud } from "../actions";
+import { DialogueModifier } from "../commun/DialogueModifier";
 import { ActionConfirmee } from "../commun/ActionConfirmee";
 import { FormAction } from "../commun/FormAction";
 import { Tableau } from "../commun/Tableau";
@@ -64,8 +65,14 @@ export async function ContenuOrganisation(ctx: ServerContext) {
             {
               id: "act",
               titre: "Action",
-              cellule: (n) =>
-                n.kind === "ETABLISSEMENT" ? null : n.active ? (
+              cellule: (n) => (
+                <div className="flex flex-wrap gap-2">
+                  <DialogueModifier ariaLabel={`Modifier ${n.name}`} title={`Modifier « ${n.name} »`} description="Le nom s’affiche partout ; le code identifie le nœud dans les imports." action={modifierNoeud}>
+                    <input type="hidden" name="id" value={n.id} />
+                    <TextField label="Nom" name="nom" isRequired defaultValue={n.name} />
+                    <TextField label="Code" name="code" isRequired defaultValue={n.code} description="2 à 20 caractères : lettres, chiffres, tirets. Unique." />
+                  </DialogueModifier>
+                  {n.kind === "ETABLISSEMENT" ? null : n.active ? (
                   <ActionConfirmee
                     label="Archiver"
                     ariaLabel={`Archiver ${n.name}`}
@@ -84,7 +91,9 @@ export async function ContenuOrganisation(ctx: ServerContext) {
                     destructive={false}
                     action={archiverNoeud.bind(null, n.id, true)}
                   />
-                ),
+                  )}
+                </div>
+              ),
             },
           ]}
         />

@@ -12,7 +12,7 @@ const eslintConfig = defineConfig([
       "jsx-a11y/no-autofocus": "off",
     },
   },
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", "captures/**", "test-results/**", "playwright-report/**"]),
+  globalIgnores([".next/**", ".next-*/**", "out/**", "build/**", "next-env.d.ts", "captures/**", "test-results/**", "playwright-report/**"]),
 ]);
 
 export default eslintConfig;

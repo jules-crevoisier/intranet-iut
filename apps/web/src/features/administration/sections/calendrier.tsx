@@ -1,6 +1,7 @@
 import { inTenant, type ServerContext } from "@/server/context";
 import { Card, EmptyState, Select, StatusBadge, TextField } from "@/ui";
-import { ajouterPeriode, supprimerPeriode } from "../actions";
+import { ajouterPeriode, modifierPeriode, supprimerPeriode } from "../actions";
+import { DialogueModifier } from "../commun/DialogueModifier";
 import { semaineCivile, semaineFormation, libellesTypePeriode } from "../calendrier";
 import { ActionConfirmee } from "../commun/ActionConfirmee";
 import { FormAction } from "../commun/FormAction";
@@ -76,6 +77,16 @@ export async function ContenuCalendrier(ctx: ServerContext, p: Recherche) {
               titre: "Action",
               cellule: (e) =>
                 imposee && e.scopeId !== imposee ? null : (
+                  <div className="flex flex-wrap gap-2">
+                  <DialogueModifier ariaLabel={`Modifier la période ${e.title}`} title={`Modifier « ${e.title} »`} action={modifierPeriode}>
+                    <input type="hidden" name="id" value={e.id} />
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <Select label="Type" name="kind" isRequired defaultSelectedKey={e.kind} options={Object.entries(libellesTypePeriode).map(([id, label]) => ({ id, label }))} />
+                      <TextField label="Intitulé" name="titre" isRequired defaultValue={e.title} />
+                      <TextField label="Début" name="debut" type="date" isRequired defaultValue={e.startsOn.toISOString().slice(0, 10)} />
+                      <TextField label="Fin" name="fin" type="date" isRequired defaultValue={e.endsOn.toISOString().slice(0, 10)} />
+                    </div>
+                  </DialogueModifier>
                   <ActionConfirmee
                     label="Supprimer"
                     ariaLabel={`Supprimer la période ${e.title}`}
@@ -84,6 +95,7 @@ export async function ContenuCalendrier(ctx: ServerContext, p: Recherche) {
                     confirmLabel="Supprimer"
                     action={supprimerPeriode.bind(null, e.id)}
                   />
+                  </div>
                 ),
             },
           ]}

@@ -1,6 +1,7 @@
 import { inTenant, type ServerContext } from "@/server/context";
 import { Card, Checkbox, EmptyState, Select, StatusBadge, TextField } from "@/ui";
-import { ouvrirAnnee } from "../actions";
+import { modifierAnnee, ouvrirAnnee } from "../actions";
+import { DialogueModifier } from "../commun/DialogueModifier";
 import { FormAction } from "../commun/FormAction";
 import { Tableau } from "../commun/Tableau";
 import { formatDate } from "./commun";
@@ -36,6 +37,23 @@ export async function ContenuAnnees(ctx: ServerContext) {
             },
             { id: "c", titre: "Contenu", cellule: (a) => `${a._count.calendarEvents} événements, ${a._count.groups} groupes, ${a._count.courses} matières, ${a._count.enrollments} inscriptions` },
             { id: "e", titre: "État", cellule: (a) => (a.current ? <StatusBadge tone="success">Année en cours</StatusBadge> : <StatusBadge tone="neutral">Autre année</StatusBadge>) },
+            {
+              id: "a",
+              titre: "Action",
+              cellule: (a) => (
+                <DialogueModifier ariaLabel={`Modifier l’année ${a.label}`} title={`Modifier l’année ${a.label}`} description="Les dates doivent contenir toutes les périodes du calendrier de l’année." action={modifierAnnee}>
+                  <input type="hidden" name="id" value={a.id} />
+                  <TextField label="Libellé" name="label" isRequired defaultValue={a.label} />
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <TextField label="Début" name="debut" type="date" isRequired defaultValue={a.startsOn.toISOString().slice(0, 10)} />
+                    <TextField label="Fin" name="fin" type="date" isRequired defaultValue={a.endsOn.toISOString().slice(0, 10)} />
+                  </div>
+                  <Checkbox name="courante" defaultSelected={a.current} description="Une seule année est en cours : cocher celle-ci retire l’état aux autres.">
+                    Année en cours
+                  </Checkbox>
+                </DialogueModifier>
+              ),
+            },
           ]}
         />
       </section>

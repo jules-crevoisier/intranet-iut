@@ -558,6 +558,7 @@ model User {
   decisions         ConstraintDecision[]  @relation("DecisionAuthor")
   wishes            PlacementWish[]
   sessionTeachers   SessionTeacher[]
+  preferences       UserPreference[]
   sessionChanges    SessionChange[]
   drafts            TimetableDraft[]
   bookings          RoomBooking[]
@@ -2058,4 +2059,18 @@ model AuditLog {
 
   @@index([organizationId, createdAt])
   @@index([entityType, entityId])
+}
+
+/// Préférence d'interface d'une personne (disposition de l'accueil, etc.) : une valeur JSON par clé.
+model UserPreference {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key            String
+  value          Json
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([userId, key])
+  @@index([organizationId])
 }

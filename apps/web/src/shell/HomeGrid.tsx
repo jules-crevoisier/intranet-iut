@@ -1,0 +1,216 @@
+"use client";
+
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Eye, EyeOff, GripVertical, LayoutDashboard, RotateCcw } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useRef, useState, useTransition, type DragEvent, type ReactNode } from "react";
+import { Button, IconButton, showToast } from "@/ui";
+import { resetHomeLayout, saveHomeLayout } from "./home-actions";
+import { hideBlock, moveBlock, shiftBlock, zoneLabels, zoneOf, ZONES, type HomeLayout, type Zone } from "./home-layout";
+
+interface HomeGridProps {
+  layout: HomeLayout;
+  /** Titres de tous les blocs disponibles. */
+  titles: Record<string, string>;
+  /** Contenu rendu côté serveur, uniquement pour les blocs visibles. */
+  nodes: Record<string, ReactNode>;
+  profile: ReactNode;
+  heading: ReactNode;
+}
+
+const zoneClass: Record<Zone, string> = {
+  gauche: "flex min-w-0 flex-col gap-6 max-lg:order-last",
+  centre: "flex min-w-0 flex-col gap-6",
+  droite: "flex min-w-0 flex-col gap-6",
+};
+
+/** Accueil modulaire : trois colonnes de blocs que chaque personne réarrange (glisser-déposer ou boutons), masque et réaffiche. */
+export function HomeGrid({ layout: initial, titles, nodes, profile, heading }: HomeGridProps) {
+  const router = useRouter();
+  const [layout, setLayout] = useState(initial);
+  const [editing, setEditing] = useState(false);
+  const [status, setStatus] = useState("");
+  const [drag, setDrag] = useState<string | null>(null);
+  const [over, setOver] = useState<{ zone: Zone; index: number } | null>(null);
+  const [, start] = useTransition();
+  const zoneRefs = useRef<Partial<Record<Zone, HTMLDivElement | null>>>({});
+
+  function commit(next: HomeLayout, message: string, refresh = false) {
+    setLayout(next);
+    setStatus(message);
+    start(async () => {
+      const r = await saveHomeLayout(next);
+      if (!r.ok) showToast({ title: "Disposition non enregistrée", description: r.message, tone: "danger" });
+      else if (refresh) router.refresh();
+    });
+  }
+
+  const where = (key: string) => {
+    const z = zoneOf(layout, key);
+    return z ? `${zoneLabels[z].toLowerCase()}, position ${layout.zones[z].indexOf(key) + 1} sur ${layout.zones[z].length}` : "";
+  };
+
+  function indexFromPointer(zone: Zone, y: number, key: string | null) {
+    const el = zoneRefs.current[zone];
+    const items = el ? [...el.querySelectorAll<HTMLElement>("[data-block-key]")].filter((n) => n.dataset.blockKey !== key) : [];
+    const i = items.findIndex((n) => {
+      const r = n.getBoundingClientRect();
+      return y < r.top + r.height / 2;
+    });
+    return i === -1 ? items.length : i;
+  }
+
+  function onDrop(zone: Zone, e: DragEvent) {
+    e.preventDefault();
+    const key = drag ?? e.dataTransfer.getData("text/plain");
+    const index = indexFromPointer(zone, e.clientY, key);
+    setDrag(null);
+    setOver(null);
+    if (!key || !titles[key]) return;
+    commit(moveBlock(layout, key, zone, index), `« ${titles[key]} » déplacé : ${zoneLabels[zone].toLowerCase()}, position ${index + 1}.`);
+  }
+
+  function zoneView(zone: Zone) {
+    const list = layout.zones[zone];
+    const hint = over?.zone === zone ? over.index : null;
+    if (!editing && list.length === 0) return null;
+    return (
+      <div
+        key={zone}
+        ref={(el) => {
+          zoneRefs.current[zone] = el;
+        }}
+        className={`${zoneClass[zone]} ${editing ? "min-h-24 rounded-lg" : ""} ${editing && over?.zone === zone ? "outline outline-2 outline-offset-4 outline-accent" : ""}`}
+        onDragOver={(e) => {
+          if (!drag) return;
+          e.preventDefault();
+          setOver({ zone, index: indexFromPointer(zone, e.clientY, drag) });
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((o) => (o?.zone === zone ? null : o));
+        }}
+        onDrop={(e) => onDrop(zone, e)}
+        {...(editing ? { role: "group", "aria-label": zoneLabels[zone] } : {})}
+      >
+        {editing && list.length === 0 ? (
+          <p className="rounded-lg border-2 border-dashed border-border p-6 text-center text-fg-muted">Déposez un bloc ici, ou utilisez les flèches d’un bloc pour le déplacer dans cette colonne.</p>
+        ) : null}
+        {list.map((key, i) => (
+          <div key={key} data-block-key={key} className="flex min-w-0 flex-col gap-2">
+            {hint === i && drag ? <div aria-hidden className="h-1.5 rounded-full bg-accent" /> : null}
+            {editing ? (
+              <div className="flex flex-wrap items-center gap-1 rounded-md bg-chip px-2 py-1">
+                <span
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData("text/plain", key);
+                    e.dataTransfer.effectAllowed = "move";
+                    setDrag(key);
+                  }}
+                  onDragEnd={() => {
+                    setDrag(null);
+                    setOver(null);
+                  }}
+                  className="inline-flex size-9 cursor-grab items-center justify-center rounded-md text-fg-muted active:cursor-grabbing"
+                  title="Glisser pour déplacer"
+                  aria-hidden
+                >
+                  <GripVertical className="size-5" />
+                </span>
+                <span className="mr-auto min-w-0 flex-1 truncate font-medium">{titles[key]}</span>
+                <IconButton label={`Monter « ${titles[key]} »`} icon={<ArrowUp aria-hidden />} isDisabled={i === 0} onPress={() => commit(shiftBlock(layout, key, -1), `« ${titles[key]} » monté : ${where(key)}.`)} />
+                <IconButton label={`Descendre « ${titles[key]} »`} icon={<ArrowDown aria-hidden />} isDisabled={i === list.length - 1} onPress={() => commit(shiftBlock(layout, key, 1), `« ${titles[key]} » descendu : ${where(key)}.`)} />
+                {zone !== "gauche" ? (
+                  <IconButton
+                    label={`Déplacer « ${titles[key]} » vers ${zone === "centre" ? zoneLabels.gauche.toLowerCase() : zoneLabels.centre.toLowerCase()}`}
+                    icon={<ArrowLeft aria-hidden />}
+                    onPress={() => {
+                      const to = zone === "centre" ? "gauche" : "centre";
+                      commit(moveBlock(layout, key, to), `« ${titles[key]} » déplacé : ${zoneLabels[to].toLowerCase()}.`);
+                    }}
+                  />
+                ) : null}
+                {zone !== "droite" ? (
+                  <IconButton
+                    label={`Déplacer « ${titles[key]} » vers ${zone === "gauche" ? zoneLabels.centre.toLowerCase() : zoneLabels.droite.toLowerCase()}`}
+                    icon={<ArrowRight aria-hidden />}
+                    onPress={() => {
+                      const to = zone === "gauche" ? "centre" : "droite";
+                      commit(moveBlock(layout, key, to), `« ${titles[key]} » déplacé : ${zoneLabels[to].toLowerCase()}.`);
+                    }}
+                  />
+                ) : null}
+                <IconButton label={`Masquer « ${titles[key]} »`} icon={<EyeOff aria-hidden />} onPress={() => commit(hideBlock(layout, key), `« ${titles[key]} » masqué.`)} />
+              </div>
+            ) : null}
+            <div className={editing ? "pointer-events-none select-none opacity-70" : undefined} {...(editing ? { inert: true } : {})}>
+              {nodes[key] ?? <div className="h-40 animate-pulse rounded-lg bg-chip" />}
+            </div>
+          </div>
+        ))}
+        {hint !== null && drag && hint >= list.filter((k) => k !== drag).length ? <div aria-hidden className="h-1.5 rounded-full bg-accent" /> : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="nx-home grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[16.5rem_minmax(0,1fr)] xl:grid-cols-[17.5rem_minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="flex min-w-0 flex-col gap-6 max-lg:order-last lg:row-span-3 xl:row-span-2">
+        {profile}
+        {zoneView("gauche")}
+      </div>
+      <div className="flex flex-wrap items-end justify-between gap-3 xl:col-span-2">
+        {heading}
+        <Button variant={editing ? "primary" : "secondary"} onPress={() => setEditing((v) => !v)} aria-pressed={editing}>
+          <LayoutDashboard aria-hidden />
+          {editing ? "Terminer" : "Personnaliser l’accueil"}
+        </Button>
+      </div>
+      <p role="status" aria-live="polite" className="sr-only">
+        {status}
+      </p>
+      {editing ? (
+        <section aria-labelledby="edition-accueil" className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5 lg:col-span-2 xl:col-span-3">
+          <h2 id="edition-accueil" className="text-base font-semibold">
+            Organiser mon accueil
+          </h2>
+          <p className="text-fg-muted">
+            Glissez un bloc par sa poignée vers une autre colonne, ou utilisez les flèches. Masquez ce qui ne vous sert pas : par exemple « À la une » pour garder « Prochains rendus » en haut. Vos choix sont enregistrés pour votre compte.
+          </p>
+          {layout.hidden.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              <h3 className="font-medium">Blocs masqués</h3>
+              <ul className="flex flex-wrap gap-2">
+                {layout.hidden.map((key) => (
+                  <li key={key}>
+                    <Button variant="secondary" onPress={() => commit(moveBlock(layout, key, "centre"), `« ${titles[key]} » affiché dans la colonne centrale.`, true)}>
+                      <Eye aria-hidden />
+                      Afficher « {titles[key]} »
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="text-fg-muted">Aucun bloc masqué.</p>
+          )}
+          <div>
+            <Button
+              variant="ghost"
+              onPress={() =>
+                start(async () => {
+                  const r = await resetHomeLayout();
+                  showToast({ title: r.ok ? "Fait" : "Action impossible", description: r.message, tone: r.ok ? "success" : "danger" });
+                  if (r.ok) router.refresh();
+                })
+              }
+            >
+              <RotateCcw aria-hidden />
+              Rétablir la disposition par défaut
+            </Button>
+          </div>
+        </section>
+      ) : null}
+      {ZONES.filter((z) => z !== "gauche").map((z) => zoneView(z))}
+    </div>
+  );
+}

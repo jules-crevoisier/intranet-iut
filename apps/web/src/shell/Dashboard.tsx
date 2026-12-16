@@ -6,6 +6,9 @@ import { getEnabledModuleIdsSafe } from "@/server/modules";
 import { Skeleton, SkeletonGroup } from "@/ui/Skeleton";
 import { BlockBoundary } from "./BlockBoundary";
 import { ProfileCard } from "./ProfileCard";
+import { HomeGrid } from "./HomeGrid";
+import { resolveLayout, type Zone } from "./home-layout";
+import { loadSavedHomeLayout } from "@/server/home-layout";
 import { ProchainsRendus } from "@/features/agenda/ProchainsRendus";
 import { AnnouncementsBlock, CampusAgendaBlock, QuickLinksBlock } from "./PortalBlocks";
 import {
@@ -93,21 +96,25 @@ export async function Dashboard() {
   const blocks = byRole[ctx.role].filter((x): x is Block => x !== null);
   const sessions = blocks.filter((x) => x.key === "seances");
   const tasks = blocks.filter((x) => x.key !== "seances");
-  // Trois colonnes : ma journée (séances, tâches), mes échéances, la vie de l'IUT. Tout l'essentiel tient sur un écran.
   const rendus: Block[] = has("agenda") ? [{ key: "rendus", title: "Prochains rendus", node: <ProchainsRendus ctx={ctx} /> }] : [];
-  const col1: Block[] = [...sessions, ...tasks];
-  const col2: Block[] = [...rendus, { key: "agenda", title: "Agenda de l’IUT", node: <CampusAgendaBlock ctx={ctx} /> }];
-  const col3: Block[] = [{ key: "actualites", title: "À la une", node: <AnnouncementsBlock ctx={ctx} /> }, { key: "acces", title: "Accès rapides", node: <QuickLinksBlock ctx={ctx} /> }];
+  // Colonnes d'origine : ma journée (séances, tâches, rendus), la vie de l'IUT (à la une, agenda), accès rapides à gauche.
+  const origine: { zone: Zone; block: Block }[] = [
+    { zone: "gauche", block: { key: "acces", title: "Accès rapides", node: <QuickLinksBlock ctx={ctx} /> } },
+    ...[...sessions, ...tasks, ...rendus].map((block) => ({ zone: "centre" as Zone, block })),
+    { zone: "droite", block: { key: "actualites", title: "À la une", node: <AnnouncementsBlock ctx={ctx} /> } },
+    { zone: "droite", block: { key: "agenda", title: "Agenda de l’IUT", node: <CampusAgendaBlock ctx={ctx} /> } },
+  ];
+  const layout = resolveLayout(origine.map((o) => ({ key: o.block.key, title: o.block.title, zone: o.zone })), await loadSavedHomeLayout(ctx));
+  const nodes: Record<string, ReactNode> = {};
+  for (const o of origine) if (!layout.hidden.includes(o.block.key)) nodes[o.block.key] = wrap(o.block);
 
   return (
-    <div className="nx-home grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[16.5rem_minmax(0,1fr)] xl:grid-cols-[17.5rem_minmax(0,1fr)_minmax(0,1fr)]">
-      <div className="flex min-w-0 flex-col gap-6 max-lg:order-last lg:row-span-3 xl:row-span-2">
-        <ProfileCard />
-        {col3.slice(1).map(wrap)}
-      </div>
-      <h1 className="self-end px-1 pt-4 text-2xl font-normal leading-tight md:text-[1.625rem] xl:col-span-2">{firstName ? `Bonjour ${firstName} !` : "Ma journée"}</h1>
-      <div className="flex min-w-0 flex-col gap-6">{[...col1, ...rendus].map(wrap)}</div>
-      <div className="flex min-w-0 flex-col gap-6">{[col3[0], ...col2.slice(rendus.length)].map(wrap)}</div>
-    </div>
+    <HomeGrid
+      layout={layout}
+      titles={Object.fromEntries(origine.map((o) => [o.block.key, o.block.title]))}
+      nodes={nodes}
+      profile={<ProfileCard />}
+      heading={<h1 className="px-1 pt-4 text-2xl font-normal leading-tight md:text-[1.625rem]">{firstName ? `Bonjour ${firstName} !` : "Ma journée"}</h1>}
+    />
   );
 }

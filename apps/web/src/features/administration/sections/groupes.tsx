@@ -1,6 +1,7 @@
 import { inTenant, type ServerContext } from "@/server/context";
 import { Card, EmptyState, Select, TextField } from "@/ui";
-import { creerGroupe, supprimerGroupe } from "../actions";
+import { creerGroupe, modifierGroupe, supprimerGroupe } from "../actions";
+import { DialogueModifier } from "../commun/DialogueModifier";
 import { ActionConfirmee } from "../commun/ActionConfirmee";
 import { FormAction } from "../commun/FormAction";
 import { Tableau } from "../commun/Tableau";
@@ -68,6 +69,12 @@ export async function ContenuGroupes(ctx: ServerContext, p: Recherche) {
               id: "a",
               titre: "Action",
               cellule: (g) => (
+                <div className="flex flex-wrap gap-2">
+                <DialogueModifier ariaLabel={`Modifier le groupe ${g.name}`} title={`Modifier « ${g.name} »`} description="Le type et le groupe parent ne changent pas : ils structurent l’arbre." action={modifierGroupe}>
+                  <input type="hidden" name="id" value={g.id} />
+                  <TextField label="Nom" name="nom" isRequired defaultValue={g.name} />
+                  <TextField label="Effectif cible" name="capacite" type="number" inputMode="numeric" defaultValue={g.capacity?.toString() ?? ""} />
+                </DialogueModifier>
                 <ActionConfirmee
                   label="Supprimer"
                   ariaLabel={`Supprimer le groupe ${g.name}`}
@@ -76,6 +83,7 @@ export async function ContenuGroupes(ctx: ServerContext, p: Recherche) {
                   confirmLabel="Supprimer"
                   action={supprimerGroupe.bind(null, g.id)}
                 />
+                </div>
               ),
             },
           ]}

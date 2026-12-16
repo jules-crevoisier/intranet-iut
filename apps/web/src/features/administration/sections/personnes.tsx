@@ -1,7 +1,8 @@
 import { Search } from "lucide-react";
 import { inTenant, type ServerContext } from "@/server/context";
-import { Button, Dialog, DialogTrigger, EmptyState, Select, StatusBadge, TextField } from "@/ui";
-import { ajouterRattachement, basculerPersonne, retirerRattachement } from "../actions";
+import { Card, Button, Dialog, DialogTrigger, EmptyState, Select, StatusBadge, TextField } from "@/ui";
+import { ajouterRattachement, basculerPersonne, creerPersonne, modifierPersonne, retirerRattachement } from "../actions";
+import { DialogueModifier } from "../commun/DialogueModifier";
 import { ActionConfirmee } from "../commun/ActionConfirmee";
 import { FormAction } from "../commun/FormAction";
 import { Tableau } from "../commun/Tableau";
@@ -89,6 +90,14 @@ export async function ContenuPersonnes(ctx: ServerContext, p: Recherche) {
             titre: "Actions",
             cellule: (u) => (
               <div className="flex flex-wrap gap-2">
+                <DialogueModifier ariaLabel={`Modifier la fiche de ${u.firstName} ${u.lastName}`} title={`Modifier ${u.firstName} ${u.lastName}`} action={modifierPersonne}>
+                  <input type="hidden" name="id" value={u.id} />
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <TextField label="Prénom" name="prenom" isRequired defaultValue={u.firstName} />
+                    <TextField label="Nom" name="nom" isRequired defaultValue={u.lastName} />
+                  </div>
+                  <TextField label="Courriel" name="email" type="email" isRequired defaultValue={u.email} />
+                </DialogueModifier>
                 <DialogTrigger>
                   <Button variant="secondary" aria-label={`Gérer les rattachements de ${u.firstName} ${u.lastName}`}>
                     Rattachements
@@ -143,6 +152,17 @@ export async function ContenuPersonnes(ctx: ServerContext, p: Recherche) {
           },
         ]}
       />
+      <Card title="Créer un compte" headingLevel={2}>
+        <FormAction action={creerPersonne} submitLabel="Créer le compte">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <TextField label="Prénom" name="prenom" isRequired />
+            <TextField label="Nom" name="nom" isRequired />
+            <TextField label="Courriel" name="email" type="email" isRequired />
+            <Select label="Rattachement" name="scopeId" isRequired options={optionsNoeud} />
+            <Select label="Rôle" name="role" isRequired options={optionsRole} />
+          </div>
+        </FormAction>
+      </Card>
     </div>
   );
 }

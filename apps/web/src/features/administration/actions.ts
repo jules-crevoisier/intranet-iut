@@ -719,3 +719,173 @@ export async function supprimerConnecteur(id: string): Promise<EtatAction> {
     ["/administration/integrations", "/administration"],
   );
 }
+
+// ---------------------------------------------------------------- Modification (pages « Modifier »)
+
+/** Renomme un nœud de l'arbre (le code reste le repère stable, modifiable tant qu'il est unique). */
+export async function modifierNoeud(_p: EtatAction, f: FormData): Promise<EtatAction> {
+  const id = t(f, "id");
+  const nom = t(f, "nom");
+  const code = t(f, "code");
+  const erreurs: string[] = [];
+  if (nom.length < 2 || nom.length > 100) erreurs.push("Le nom comporte entre 2 et 100 caractères.");
+  if (!/^[A-Za-z0-9-]{2,20}$/.test(code)) erreurs.push("Le code comporte 2 à 20 caractères : lettres, chiffres et tirets.");
+  if (erreurs.length) return refus("La modification n’est pas valide.", erreurs);
+  return executer(
+    "organisation",
+    async (ctx, tx) => {
+      const n = await tx.organization.findFirst({ where: { id, organizationId: ctx.organizationId } });
+      if (!n) return refus("Nœud introuvable.");
+      if (await tx.organization.findFirst({ where: { organizationId: ctx.organizationId, code, id: { not: id } } })) return refus(`Le code « ${code} » est déjà utilisé.`);
+      await tx.organization.update({ where: { id }, data: { name: nom, code } });
+      await ecrireAudit(tx, ctx, "organization.update", "Organization", id, { avant: { nom: n.name, code: n.code }, apres: { nom, code } });
+      return succes(`« ${nom} » mis à jour.`);
+    },
+    ["/administration/organisation", "/administration"],
+  );
+}
+
+/** Modifie le libellé, les dates et l'état « en cours » d'une année. Une seule année est en cours à la fois. */
+export async function modifierAnnee(_p: EtatAction, f: FormData): Promise<EtatAction> {
+  const id = t(f, "id");
+  const label = t(f, "label");
+  const debut = date(t(f, "debut"));
+  const fin = date(t(f, "fin"));
+  const courante = f.get("courante") === "on";
+  const erreurs: string[] = [];
+  if (label.length < 4 || label.length > 30) erreurs.push("Le libellé comporte entre 4 et 30 caractères.");
+  if (!debut || !fin) erreurs.push("Les dates de début et de fin sont obligatoires.");
+  else if (fin <= debut) erreurs.push("La fin doit être postérieure au début.");
+  if (erreurs.length) return refus("La modification n’est pas valide.", erreurs);
+  return executer(
+    "annees",
+    async (ctx, tx) => {
+      const a = await tx.academicYear.findFirst({ where: { id, organizationId: ctx.organizationId } });
+      if (!a) return refus("Année introuvable.");
+      if (await tx.academicYear.findFirst({ where: { organizationId: ctx.organizationId, label, id: { not: id } } })) return refus(`Une année « ${label} » existe déjà.`);
+      const hors = await tx.calendarEvent.count({ where: { organizationId: ctx.organizationId, academicYearId: id, OR: [{ startsOn: { lt: debut! } }, { endsOn: { gt: fin! } }] } });
+      if (hors > 0) return refus(`Ces dates laisseraient ${compter(hors, "période du calendrier", "périodes du calendrier")} hors de l’année : modifiez-les d’abord.`);
+      if (courante) await tx.academicYear.updateMany({ where: { organizationId: ctx.organizationId, current: true, id: { not: id } }, data: { current: false } });
+      await tx.academicYear.update({ where: { id }, data: { label, startsOn: debut!, endsOn: fin!, current: courante } });
+      await ecrireAudit(tx, ctx, "year.update", "AcademicYear", id, { avant: { label: a.label, courante: a.current }, apres: { label, courante } });
+      return succes(`Année « ${label} » mise à jour.`);
+    },
+    ["/administration/annees", "/administration/calendrier", "/administration"],
+  );
+}
+
+/** Modifie une période du calendrier (intitulé, type, dates) en revérifiant les chevauchements. */
+export async function modifierPeriode(_p: EtatAction, f: FormData): Promise<EtatAction> {
+  const id = t(f, "id");
+  const kind = t(f, "kind") as (typeof typesPeriode)[number];
+  const titre = t(f, "titre");
+  const debut = date(t(f, "debut"));
+  const fin = date(t(f, "fin"));
+  const erreurs: string[] = [];
+  if (!typesPeriode.includes(kind)) erreurs.push("Choisissez le type de période.");
+  if (titre.length < 2 || titre.length > 100) erreurs.push("L’intitulé comporte entre 2 et 100 caractères.");
+  if (!debut || !fin) erreurs.push("Les dates de début et de fin sont obligatoires.");
+  else if (fin < debut) erreurs.push("La fin doit être postérieure ou égale au début.");
+  if (erreurs.length) return refus("La période n’est pas valide.", erreurs);
+  return executer(
+    "calendrier",
+    async (ctx, tx) => {
+      const e = await tx.calendarEvent.findFirst({ where: { id, organizationId: ctx.organizationId }, include: { academicYear: true } });
+      if (!e) return refus("Période introuvable.");
+      const imposee = departementImpose(ctx.role, ctx.scopeId);
+      if (imposee && e.scopeId !== imposee) return refus("Cette période n’appartient pas à votre département.");
+      if (debut! < e.academicYear.startsOn || fin! > e.academicYear.endsOn) return refus(`La période doit rester dans l’année ${e.academicYear.label}.`);
+      const autres = await tx.calendarEvent.findMany({ where: { organizationId: ctx.organizationId, academicYearId: e.academicYearId, id: { not: id } } });
+      const conflits = chevauchements(
+        { kind, title: titre, startsOn: debut!, endsOn: fin!, scopeId: e.scopeId, groupId: e.groupId },
+        autres.map((x) => ({ id: x.id, kind: x.kind, title: x.title, startsOn: x.startsOn, endsOn: x.endsOn, scopeId: x.scopeId, groupId: x.groupId })),
+      );
+      if (conflits.length) return refus(`Enregistrement refusé : « ${titre} » chevauche ${conflits.map((c) => `« ${c.title} »`).join(", ")}.`);
+      await tx.calendarEvent.update({ where: { id }, data: { kind, title: titre, startsOn: debut!, endsOn: fin!, blocksSessions: kind !== "SEMAINE_ENTREPRISE" } });
+      await ecrireAudit(tx, ctx, "calendar.update", "CalendarEvent", id, { avant: { titre: e.title, kind: e.kind }, apres: { titre, kind } });
+      return succes(`Période « ${titre} » mise à jour.`);
+    },
+    ["/administration/calendrier"],
+  );
+}
+
+/** Modifie le nom et l'effectif cible d'un groupe (le type et le parent ne changent pas : ils structurent l'arbre). */
+export async function modifierGroupe(_p: EtatAction, f: FormData): Promise<EtatAction> {
+  const id = t(f, "id");
+  const nom = t(f, "nom");
+  const capacite = t(f, "capacite") ? Number(t(f, "capacite")) : null;
+  const erreurs: string[] = [];
+  if (nom.length < 1 || nom.length > 40) erreurs.push("Le nom comporte entre 1 et 40 caractères.");
+  if (capacite !== null && (!Number.isInteger(capacite) || capacite < 1)) erreurs.push("L’effectif cible est un entier d’au moins 1.");
+  if (erreurs.length) return refus("La modification n’est pas valide.", erreurs);
+  return executer(
+    "groupes",
+    async (ctx, tx) => {
+      const g = await tx.group.findFirst({ where: { id, organizationId: ctx.organizationId } });
+      if (!g) return refus("Groupe introuvable.");
+      const imposee = departementImpose(ctx.role, ctx.scopeId);
+      if (imposee && g.departmentId !== imposee) return refus("Ce groupe n’appartient pas à votre département.");
+      if (await tx.group.findFirst({ where: { academicYearId: g.academicYearId, programId: g.programId, name: nom, id: { not: id } } })) return refus(`Un groupe « ${nom} » existe déjà dans ce parcours pour cette année.`);
+      await tx.group.update({ where: { id }, data: { name: nom, capacity: capacite } });
+      await ecrireAudit(tx, ctx, "group.update", "Group", id, { avant: { nom: g.name, capacite: g.capacity }, apres: { nom, capacite } });
+      return succes(`Groupe « ${nom} » mis à jour.`);
+    },
+    ["/administration/groupes"],
+  );
+}
+
+const courriel = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Crée un compte manuellement (hors annuaire SSO) : il sera relié à son identité SSO à la première connexion. */
+export async function creerPersonne(_p: EtatAction, f: FormData): Promise<EtatAction> {
+  const prenom = t(f, "prenom");
+  const nom = t(f, "nom");
+  const email = t(f, "email").toLowerCase();
+  const scopeId = t(f, "scopeId");
+  const role = t(f, "role") as RoleDb;
+  const erreurs: string[] = [];
+  if (prenom.length < 1 || prenom.length > 60) erreurs.push("Le prénom comporte entre 1 et 60 caractères.");
+  if (nom.length < 1 || nom.length > 60) erreurs.push("Le nom comporte entre 1 et 60 caractères.");
+  if (!courriel.test(email)) erreurs.push("Le courriel n’est pas valide.");
+  if (!scopeId) erreurs.push("Choisissez le rattachement.");
+  if (!roles.includes(role)) erreurs.push("Choisissez le rôle.");
+  if (erreurs.length) return refus("Le compte n’est pas valide.", erreurs);
+  return executer(
+    "personnes",
+    async (ctx, tx) => {
+      if (!(await tx.organization.findFirst({ where: { id: scopeId, organizationId: ctx.organizationId, active: true } }))) return refus("Rattachement introuvable.");
+      if (await tx.user.findFirst({ where: { organizationId: ctx.organizationId, email } })) return refus(`Un compte existe déjà avec le courriel ${email}.`);
+      const u = await tx.user.create({
+        data: { organizationId: ctx.organizationId, ssoProvider: "manuel", ssoSubject: email, email, firstName: prenom, lastName: nom, memberships: { create: { organizationId: ctx.organizationId, scopeId, role } } },
+      });
+      await ecrireAudit(tx, ctx, "user.create", "User", u.id, { role, scopeId });
+      return succes(`Compte de ${prenom} ${nom} créé.`);
+    },
+    ["/administration/personnes"],
+  );
+}
+
+/** Modifie l'identité d'un compte (prénom, nom, courriel). */
+export async function modifierPersonne(_p: EtatAction, f: FormData): Promise<EtatAction> {
+  const id = t(f, "id");
+  const prenom = t(f, "prenom");
+  const nom = t(f, "nom");
+  const email = t(f, "email").toLowerCase();
+  const erreurs: string[] = [];
+  if (prenom.length < 1 || prenom.length > 60) erreurs.push("Le prénom comporte entre 1 et 60 caractères.");
+  if (nom.length < 1 || nom.length > 60) erreurs.push("Le nom comporte entre 1 et 60 caractères.");
+  if (!courriel.test(email)) erreurs.push("Le courriel n’est pas valide.");
+  if (erreurs.length) return refus("La modification n’est pas valide.", erreurs);
+  return executer(
+    "personnes",
+    async (ctx, tx) => {
+      const u = await tx.user.findFirst({ where: { id, organizationId: ctx.organizationId } });
+      if (!u) return refus("Personne introuvable.");
+      if (await tx.user.findFirst({ where: { organizationId: ctx.organizationId, email, id: { not: id } } })) return refus(`Un autre compte utilise déjà le courriel ${email}.`);
+      await tx.user.update({ where: { id }, data: { firstName: prenom, lastName: nom, email } });
+      await ecrireAudit(tx, ctx, "user.update", "User", id, {});
+      return succes(`Compte de ${prenom} ${nom} mis à jour.`);
+    },
+    ["/administration/personnes"],
+  );
+}
