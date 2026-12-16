@@ -43,7 +43,7 @@ function DatePickerInner<T extends DateValue>({ label, description, errorMessage
           {(segment) => (
             <DateSegment
               segment={segment}
-              className="rounded-sm px-0.5 tabular-nums caret-transparent outline-none data-[placeholder]:text-fg-subtle data-[focused]:bg-accent data-[focused]:text-accent-fg data-[type=literal]:px-0"
+              className="inline-block min-h-6 min-w-6 rounded-sm px-1 text-center leading-6 tabular-nums caret-transparent outline-none data-[placeholder]:text-fg-subtle data-[focused]:bg-accent data-[focused]:text-accent-fg data-[type=literal]:min-w-0 data-[type=literal]:px-0"
             />
           )}
         </DateInput>

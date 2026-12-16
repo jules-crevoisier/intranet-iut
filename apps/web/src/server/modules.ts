@@ -1,4 +1,5 @@
 import "server-only";
+import { connection } from "next/server";
 import { cache } from "react";
 import { etatModule, chaineVersRacine, type EntreeModule } from "@/features/administration/modules-etat";
 import { modules, type ModuleId } from "@/modules/registry";
@@ -33,6 +34,9 @@ export const getEnabledModuleIds = cache(async (): Promise<ModuleId[]> => enable
  * `null` signifie « inconnu » et la navigation retombe sur le registre statique.
  */
 export async function getEnabledModuleIdsSafe(): Promise<ModuleId[] | null> {
+  // Lecture en base (transaction Prisma, identifiants aléatoires) : jamais pendant le prérendu.
+  // Hors du try : le signal d'interruption du prérendu ne doit pas être avalé.
+  await connection();
   try {
     return await getEnabledModuleIds();
   } catch {

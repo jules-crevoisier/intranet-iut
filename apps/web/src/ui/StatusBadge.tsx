@@ -30,7 +30,7 @@ export function StatusBadge({ tone, children, className }: StatusBadgeProps) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-sm font-medium leading-6 whitespace-nowrap",
+        "inline-flex w-fit items-center gap-1.5 rounded-md px-2 py-0.5 text-sm font-medium leading-6 whitespace-nowrap",
         tones[tone].classes,
         className,
       )}

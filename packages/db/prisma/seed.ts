@@ -645,7 +645,8 @@ async function main() {
   });
 
   // ---------------------------------------------------------------- Matériel (règles façon Matos MMI)
-  const lieuRetrait = 'Magasin du matériel, bâtiment D : de 9 h à 12 h et de 14 h à 17 h';
+  // Précision seulement : la salle (Magasin du matériel) est déjà nommée par pickupRoomId.
+  const lieuRetrait = 'Guichet, ouvert de 9 h à 12 h et de 14 h à 17 h';
   const salleRetrait = roomByCode('MAT').id;
   const demiJournees = [
     { label: 'Matin', weekdays: [1, 2, 3, 4, 5], start: 480, end: 720 },
@@ -718,26 +719,43 @@ async function main() {
   const studentsMmi = students.filter((s) => s.dept === 'MMI');
   type LoanDef = { status: Prisma.LoanCreateManyInput['status']; cat: number; start: string; reason: string; kind: 'COURS' | 'SAE' | 'PERSO' | 'ASSO'; need?: number; cancel?: string; note?: string };
   const loanDefs: LoanDef[] = [
-    { status: 'DEMANDE', cat: 0, start: '2027-01-17T13:00:00+01:00', reason: 'Tournage de la séance de production audio et vidéo', kind: 'COURS', need: 0 },
-    { status: 'VALIDE', cat: 2, start: '2026-12-17T08:00:00+01:00', reason: 'Enregistrement d’un podcast', kind: 'SAE' },
+    { status: 'DEMANDE', cat: 0, start: '2027-01-18T14:00:00+01:00', reason: 'Tournage de la séance de production audio et vidéo', kind: 'COURS', need: 0 },
+    { status: 'VALIDE', cat: 2, start: '2026-12-17T09:00:00+01:00', reason: 'Enregistrement d’un podcast', kind: 'SAE' },
     { status: 'SORTI', cat: 0, start: '2026-12-16T09:00:00+01:00', reason: 'Reportage sur le marché de Noël', kind: 'PERSO' },
-    { status: 'RENDU', cat: 1, start: '2026-11-18T08:00:00+01:00', reason: 'Prises de vue pour le portfolio', kind: 'PERSO' },
-    { status: 'RENDU', cat: 3, start: '2026-11-25T13:00:00+01:00', reason: 'Portrait en studio', kind: 'COURS' },
-    { status: 'EN_RETARD', cat: 0, start: '2026-12-10T08:00:00+01:00', reason: 'Interview pour la ressource Culture numérique', kind: 'COURS' },
+    { status: 'RENDU', cat: 1, start: '2026-11-18T09:00:00+01:00', reason: 'Prises de vue pour le portfolio', kind: 'PERSO' },
+    { status: 'RENDU', cat: 3, start: '2026-11-25T14:00:00+01:00', reason: 'Portrait en studio', kind: 'COURS' },
+    { status: 'EN_RETARD', cat: 0, start: '2026-12-10T09:00:00+01:00', reason: 'Interview pour la ressource Culture numérique', kind: 'COURS' },
     { status: 'REFUSE', cat: 4, start: '2026-12-03T09:00:00+01:00', reason: 'Demande de casque pour un usage personnel', kind: 'PERSO', note: 'Le prêt est réservé aux projets pédagogiques.' },
-    { status: 'RENDU', cat: 2, start: '2026-11-12T08:00:00+01:00', reason: 'Captation du gala de l’association', kind: 'ASSO' },
-    { status: 'ANNULE', cat: 5, start: '2026-12-14T13:00:00+01:00', reason: 'Prise de notes graphiques pendant le CM', kind: 'COURS', cancel: 'Séance déplacée : l’emprunt n’est plus nécessaire.' },
+    { status: 'RENDU', cat: 2, start: '2026-11-12T09:00:00+01:00', reason: 'Captation du gala de l’association', kind: 'ASSO' },
+    { status: 'ANNULE', cat: 5, start: '2026-12-14T14:00:00+01:00', reason: 'Prise de notes graphiques pendant le CM', kind: 'COURS', cancel: 'Séance déplacée : l’emprunt n’est plus nécessaire.' },
+    // À remettre aujourd'hui (le présent du jeu de données est le 16 décembre 2026, 14 h à Paris).
+    { status: 'VALIDE', cat: 3, start: '2026-12-16T14:00:00+01:00', reason: 'Éclairage pour le tournage du court métrage de la SAÉ', kind: 'SAE' },
   ];
+  // Retrait toujours dans les heures d'ouverture du magasin (9 h à 12 h, 14 h à 17 h, jours ouvrés, heure de Paris).
+  const retraitOuvert = (t: Date): Date => {
+    const paris = (x: Date) => {
+      const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(x).map((q) => [q.type, q.value]));
+      return { jour: p.weekday!, minute: Number(p.hour) * 60 + Number(p.minute) };
+    };
+    let cur = t;
+    for (let i = 0; i < 400; i++) {
+      const { jour, minute } = paris(cur);
+      const ouvre = !['Sat', 'Sun'].includes(jour) && ((minute >= 540 && minute <= 720) || (minute >= 840 && minute <= 1020));
+      if (ouvre) return cur;
+      cur = new Date(cur.getTime() - 15 * 60000); // on recule jusqu'au créneau d'ouverture précédent
+    }
+    return t;
+  };
   const loans: (Prisma.LoanCreateManyInput & { id: string })[] = [];
   const loanItems: Prisma.LoanItemCreateManyInput[] = [];
   loanDefs.forEach((l, i) => {
     const id = nid();
     const besoin = l.need !== undefined ? besoins[l.need] : undefined;
-    const start = besoin ? new Date(besoin.startsAt.getTime() - 3600000) : at(l.start);
+    const start = retraitOuvert(besoin ? new Date(besoin.startsAt.getTime() - 3600000) : at(l.start));
     const end = new Date(start.getTime() + categories[l.cat]!.h * 3600000);
     const out = ['SORTI', 'RENDU', 'EN_RETARD'].includes(l.status!);
     loans.push({
-      id, organizationId: O, borrowerId: studentsMmi[i * 7]!.user.id!, validatedById: ['DEMANDE', 'ANNULE'].includes(l.status!) ? null : gestionnaire.id!,
+      id, organizationId: O, borrowerId: studentsMmi[(i * 7) % studentsMmi.length]!.user.id!, validatedById: ['DEMANDE', 'ANNULE'].includes(l.status!) ? null : gestionnaire.id!,
       status: l.status, plannedStart: start, plannedEnd: end, pickedUpAt: out ? start : null,
       returnedAt: l.status === 'RENDU' ? end : null, projectKind: l.kind, projectReason: l.reason,
       pickupRoomId: salleRetrait, pickupLocation: lieuRetrait,

@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { Play } from "lucide-react";
-import { Button, Select, TextField } from "@/ui";
+import { Button, Select, soumettre, TextField } from "@/ui";
 import { launchGenerationAction, type ActionResult } from "./actions";
 import { generationModes, generationProfiles } from "./labels";
 
@@ -15,7 +15,7 @@ export function GenerationForm({ scopes, serviceReady }: { scopes: { id: string;
   const [seed, setSeed] = useState("");
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form onSubmit={soumettre(action)} className="flex flex-col gap-4">
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Select label="Département et semestre à planifier" name="scope" selectedKey={scope} onSelectionChange={(k) => setScope(String(k))} options={scopes} isRequired />
         <Select label="Mode de génération" name="mode" selectedKey={mode} onSelectionChange={(k) => setMode(String(k))} options={generationModes.map((m) => ({ id: m.id, label: m.label }))} isRequired />

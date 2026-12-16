@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { createClient, withOrganization, type PrismaClient, type Role as DbRole, type TenantTx } from "@nexus/db";
 import type { Role } from "@/modules/registry";
 
@@ -55,6 +56,8 @@ function isRole(v: string | undefined): v is Role {
 
 /** Contexte de la requête courante : établissement, utilisateur de démonstration et rôle. */
 export async function getContext(): Promise<ServerContext> {
+  // Les transactions Prisma génèrent des identifiants aléatoires : pas de lecture pendant le prérendu.
+  await connection();
   const jar = await cookies();
   const raw = jar.get(ROLE_COOKIE)?.value;
   const role: Role = isRole(raw) ? raw : "enseignant";
@@ -75,3 +78,4 @@ export async function getContext(): Promise<ServerContext> {
 export function inTenant<T>(ctx: ServerContext, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
   return withOrganization(ctx.organizationId, fn);
 }
+

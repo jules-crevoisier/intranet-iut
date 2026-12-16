@@ -160,7 +160,7 @@ export async function LoanQueueBlock({ ctx }: { ctx: ServerContext }) {
   return (
     <BlockCard title="Demandes et retours de matériel" href="/materiel/gestion" linkLabel="Ouvrir la gestion du matériel">
       {data.rows.length === 0 ? (
-        <Empty>Aucune demande à valider et aucun retour attendu aujourd’hui.</Empty>
+        <Empty>Aucune demande à valider, aucune remise ni aucun retour attendu aujourd’hui.</Empty>
       ) : (
         <>
           <p className="text-fg-muted">

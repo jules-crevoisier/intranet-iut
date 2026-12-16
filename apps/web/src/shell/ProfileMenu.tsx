@@ -1,6 +1,7 @@
 "use client";
 
 import { LogOut } from "lucide-react";
+import { Suspense } from "react";
 import {
   Button,
   Header,
@@ -12,11 +13,11 @@ import {
   Separator,
   type Selection,
 } from "react-aria-components";
-import { demoUsers } from "@/lib/demo-users";
 import { setRole, useRole } from "@/lib/session";
 import { setThemePreference, themeLabels, useThemePreference, type ThemePreference } from "@/lib/theme";
 import { roleLabels, roles, type Role } from "@/modules/registry";
 import { cn } from "@/ui/cn";
+import { useIdentity } from "./Identity";
 
 const itemClass = ({ isFocused }: { isFocused: boolean }) =>
   cn("flex min-h-11 cursor-default items-center justify-between gap-3 rounded-md px-2.5 text-base outline-none md:min-h-9", isFocused && "bg-surface-hover");
@@ -27,21 +28,41 @@ function first(keys: Selection): string | undefined {
   return keys === "all" ? undefined : [...keys][0]?.toString();
 }
 
+const triggerClass = "flex min-h-11 items-center gap-2 rounded-md px-1.5 data-[hovered]:bg-surface-hover md:min-h-9";
+const avatarClass = "grid size-8 place-items-center rounded-full bg-surface-hover text-sm font-semibold text-fg";
+
+/** Le nom vient du serveur (compte de démonstration du rôle) : attente sous Suspense. */
 export function ProfileMenu() {
+  return (
+    <Suspense
+      fallback={
+        <span role="status" className={triggerClass}>
+          <span aria-hidden className={avatarClass} />
+          <span className="sr-only">Chargement du profil</span>
+        </span>
+      }
+    >
+      <ProfileMenuInner />
+    </Suspense>
+  );
+}
+
+function ProfileMenuInner() {
   const role = useRole();
   const theme = useThemePreference();
-  const user = demoUsers[role];
-  const initials = user.name
-    .split(" ")
-    .map((p) => p[0])
-    .join("");
+  const identity = useIdentity();
+  const user = identity ?? { name: roleLabels[role], detail: "Compte de démonstration" };
+  const initials = identity
+    ? identity.name
+        .split(" ")
+        .map((p) => p[0])
+        .join("")
+    : roleLabels[role].slice(0, 2);
 
   return (
     <MenuTrigger>
-      <Button
-        className="flex min-h-11 items-center gap-2 rounded-md px-1.5 data-[hovered]:bg-surface-hover md:min-h-9"
-      >
-        <span aria-hidden className="grid size-8 place-items-center rounded-full bg-surface-hover text-sm font-semibold text-fg">
+      <Button className={triggerClass}>
+        <span aria-hidden className={avatarClass}>
           {initials}
         </span>
         <span className="sr-only">Menu du profil, {user.name}</span>

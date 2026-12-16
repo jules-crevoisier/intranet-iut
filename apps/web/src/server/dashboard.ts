@@ -52,7 +52,7 @@ async function departmentFilter(tx: TenantTx, ctx: ServerContext): Promise<{ dep
 export interface SessionLine {
   id: string;
   title: string;
-  /** « jeudi 15 janvier, 9 h 45 à 11 h 15 » ou « 9 h 45 à 11 h 15 » le jour même. */
+  /** « jeudi 15 janvier, 9 h 45 à 11 h 15 » ; « aujourd’hui, 9 h 45 à 11 h 15 » le jour même : toujours datée. */
   when: string;
   meta: string;
   note: { tone: "info" | "warning" | "danger" | "neutral"; label: string } | null;
@@ -99,7 +99,7 @@ export async function loadSessions(ctx: ServerContext, mode: "student" | "teache
       return {
         id: s.id,
         title: s.course.title,
-        when: a.ymd === day.ymd ? range : `${formatDayLong(a.ymd)}, ${range}`,
+        when: `${a.ymd === day.ymd ? "aujourd’hui" : formatDayLong(a.ymd)}, ${range}`,
         meta: [kindShort[s.kind] ?? s.kind, groups ? `groupe ${groups}` : null, s.room?.name ?? "salle à préciser"].filter(Boolean).join(" · "),
         note:
           s.status === "ANNULEE"
@@ -153,6 +153,11 @@ function dueLabel(d: Date): string {
   return `${formatDayLong(p.ymd)}, avant ${formatTime(p.minute)}`;
 }
 
+function pickupLabel(d: Date): string {
+  const p = parisParts(d);
+  return `À remettre le ${formatDayLong(p.ymd)}, à ${formatTime(p.minute)}`;
+}
+
 /** Emprunts de l'utilisateur : demandés, validés, remis ou en retard. */
 export async function loadMyLoans(ctx: ServerContext): Promise<LoansBlock> {
   const now = new Date();
@@ -175,14 +180,19 @@ export async function loadMyLoans(ctx: ServerContext): Promise<LoansBlock> {
   });
 }
 
-/** Pour le gestionnaire : demandes à valider, retours attendus aujourd'hui et retards. */
+/** Pour le gestionnaire : demandes à valider, remises et retours du jour, retards. */
 export async function loadLoanQueue(ctx: ServerContext): Promise<LoansBlock & { toValidate: number; late: number }> {
   const now = new Date();
   const day = today(now);
   return inTenant(ctx, async (tx) => {
     const where = {
       organizationId: ctx.organizationId,
-      OR: [{ status: "DEMANDE" as const }, { status: { in: ["SORTI", "EN_RETARD"] as ("SORTI" | "EN_RETARD")[] }, plannedEnd: { lt: day.end } }],
+      OR: [
+        { status: "DEMANDE" as const },
+        // Emprunts validés à remettre aujourd'hui, et retours attendus aujourd'hui ou en retard.
+        { status: "VALIDE" as const, plannedStart: { gte: day.start, lt: day.end } },
+        { status: { in: ["SORTI", "EN_RETARD"] as ("SORTI" | "EN_RETARD")[] }, plannedEnd: { lt: day.end } },
+      ],
     };
     const [rows, total, toValidate, late] = await Promise.all([
       tx.loan.findMany({ where, include: loanInclude, orderBy: { plannedEnd: "asc" }, take: MAX_ROWS }),
@@ -198,7 +208,7 @@ export async function loadLoanQueue(ctx: ServerContext): Promise<LoansBlock & { 
         id: l.id,
         title: loanTitle(l),
         who: personFullName(l.borrower),
-        due: dueLabel(l.plannedEnd),
+        due: l.status === "VALIDE" ? pickupLabel(l.plannedStart) : dueLabel(l.plannedEnd),
         state: loanState(l.status === "SORTI" && l.plannedEnd < now ? "EN_RETARD" : l.status),
       })),
     };

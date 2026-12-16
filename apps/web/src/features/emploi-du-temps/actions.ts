@@ -527,6 +527,11 @@ export async function refreshDraftAction(draftId: string): Promise<ActionResult 
     if (res?.statut === "infaisable") {
       return failDraft(res.explication?.message ?? "Aucune solution n’existe avec les règles actuelles.", { explication: res.explication ?? null });
     }
+    if (res?.statut === "temps_ecoule") {
+      // Temps épuisé sans solution ni preuve d'infaisabilité : distinct de « infaisable ».
+      const conseil = "Le temps est écoulé sans solution ni preuve d’infaisabilité : augmentez la limite de temps (120 s par défaut) ou assouplissez une règle, puis relancez.";
+      return failDraft(res.message ? `${res.message} ${conseil}` : conseil);
+    }
     return failDraft("Aucune solution trouvée dans le temps imparti. Augmentez la limite de temps ou assouplissez une règle.", res?.explication ? { explication: res.explication } : undefined);
   }
   const solution = res.solution;
@@ -539,7 +544,7 @@ export async function refreshDraftAction(draftId: string): Promise<ActionResult 
     const built = await buildGenerationInstance(tx, ctx.organizationId, {
       departmentId: draft.departmentId,
       periodId: draft.periodId,
-      options: { mode: params.mode ?? "pondere", temps_max_s: params.seconds ?? 60, graine: draft.seed, workers: 1 },
+      options: { mode: params.mode ?? "pondere", temps_max_s: params.seconds ?? 120, graine: draft.seed, workers: 1 },
     });
     const rows: Prisma.SessionCreateManyInput[] = [];
     const groupRows: Prisma.SessionGroupCreateManyInput[] = [];

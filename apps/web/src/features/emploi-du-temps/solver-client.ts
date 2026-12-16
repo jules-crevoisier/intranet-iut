@@ -83,7 +83,7 @@ export interface Instance {
 // ---------------------------------------------------------------- Sortie
 export interface Placement { seance: string; semaine: number; jour: number; creneau: number; salle?: string | null }
 export interface Solution { placements: Placement[] }
-export type StatutCalcul = "optimal" | "realisable" | "infaisable" | "inconnu" | "erreur";
+export type StatutCalcul = "optimal" | "realisable" | "infaisable" | "temps_ecoule" | "inconnu" | "erreur";
 export interface CritereSouple { contrainte: string; libelle: string; palier: number; poids: number; valeur: number; penalite: number }
 export interface ElementConflit { regle: string; libelle: string }
 export interface ExplicationInfaisabilite { methode: "domaines" | "assumptions" | "aucune"; minimal: boolean; conflit: ElementConflit[]; message: string }

@@ -72,7 +72,12 @@ export function DataTable<T extends { id: string }>({
   const selectable = selectionMode === "multiple";
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+    <div
+      role="region"
+      aria-label={`${label}, défilement horizontal possible`}
+      {...defilementFocalisable}
+      className="relative overflow-x-auto rounded-lg border border-border bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+    >
       <AriaTable
         aria-label={label}
         selectionMode={selectionMode}
@@ -80,7 +85,7 @@ export function DataTable<T extends { id: string }>({
         onSelectionChange={onSelectionChange}
         sortDescriptor={sort}
         onSortChange={setSort}
-        className="w-full min-w-max border-collapse text-left text-base"
+        className="w-full min-w-[34rem] border-collapse text-left text-base"
       >
         <TableHeader className="bg-surface-muted">
           {selectable ? (
@@ -148,3 +153,6 @@ export function DataTable<T extends { id: string }>({
     </div>
   );
 }
+
+/** La zone qui défile doit rester atteignable au clavier. */
+const defilementFocalisable = { tabIndex: 0 } as const;

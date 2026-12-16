@@ -121,6 +121,7 @@
   --color-surface-hover: var(--surface-hover);
   --color-border: var(--border);
   --color-border-input: var(--border-input);
+  --color-overlay: var(--overlay);
   --color-fg: var(--fg);
   --color-fg-muted: var(--fg-muted);
   --color-fg-subtle: var(--fg-subtle);
