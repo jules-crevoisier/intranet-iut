@@ -35,6 +35,10 @@
   --tint-sand-fg: #774200;
   --tint-rose: #fdeaee;
   --tint-rose-fg: #9b1a3a;
+  --tint-coral: #ffeae2;
+  --tint-coral-fg: #962f10;
+  --tint-teal: #def4f2;
+  --tint-teal-fg: #0c5a57;
 
   --success-soft: #e4f5ec;
   --success-fg: #0f5c3a;
@@ -93,6 +97,14 @@
     --tint-sand-fg: #f2c57c;
     --tint-rose: #3a1822;
     --tint-rose-fg: #ffb0c1;
+  --tint-coral: #3a1d14;
+  --tint-coral-fg: #ffb59c;
+  --tint-teal: #102f2e;
+  --tint-teal-fg: #8de0d9;
+    --tint-coral: #3a1d14;
+    --tint-coral-fg: #ffb59c;
+    --tint-teal: #102f2e;
+    --tint-teal-fg: #8de0d9;
 
     --success-soft: #133024;
     --success-fg: #8fe0b6;
@@ -170,6 +182,10 @@
   --color-tint-sand-fg: var(--tint-sand-fg);
   --color-tint-rose: var(--tint-rose);
   --color-tint-rose-fg: var(--tint-rose-fg);
+  --color-tint-coral: var(--tint-coral);
+  --color-tint-coral-fg: var(--tint-coral-fg);
+  --color-tint-teal: var(--tint-teal);
+  --color-tint-teal-fg: var(--tint-teal-fg);
   --color-surface: var(--surface);
   --color-surface-muted: var(--surface-muted);
   --color-surface-hover: var(--surface-hover);

@@ -7,6 +7,8 @@ import { Link } from "react-aria-components";
 import { useRole } from "@/lib/session";
 import { getNavigationModules } from "@/modules/registry";
 import { cn } from "@/ui/cn";
+import { IconChip } from "@/ui/IconChip";
+import { moduleTheme } from "@/ui/moduleTheme";
 import { Skeleton, SkeletonGroup } from "@/ui/Skeleton";
 import { Tooltip } from "@/ui/Tooltip";
 import { useEnabledModules } from "./EnabledModules";
@@ -49,20 +51,19 @@ function NavList({ collapsed }: { collapsed: boolean }) {
       <ul className="flex flex-col gap-1">
         {items.map((item) => {
           const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-          const Icon = item.icon;
           const link = (
             <Link
               href={item.href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "group flex min-h-11 items-center gap-3 rounded-[var(--radius-md)] px-3 text-[0.9375rem] outline-none transition-colors lg:min-h-10",
+                "group flex min-h-11 items-center gap-3 rounded-[var(--radius-md)] px-2 text-[0.9375rem] outline-none transition-colors",
                 collapsed && "justify-center px-0",
                 active
-                  ? "bg-accent-soft font-semibold text-accent-soft-fg"
-                  : "font-medium text-fg-muted data-[hovered]:bg-surface-hover data-[hovered]:text-fg",
+                  ? "bg-accent-soft font-bold text-fg"
+                  : "font-semibold text-fg-muted data-[hovered]:bg-surface-hover data-[hovered]:text-fg",
               )}
             >
-              <Icon aria-hidden className={cn("size-[1.125rem] shrink-0", active ? "text-accent-soft-fg" : "text-fg-subtle group-data-[hovered]:text-fg")} />
+              <IconChip icon={item.icon} solid={moduleTheme(item.id).solid} size="sm" />
               <span className={collapsed ? "sr-only" : "truncate"}>{item.label}</span>
             </Link>
           );
