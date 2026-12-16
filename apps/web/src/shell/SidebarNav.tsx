@@ -2,11 +2,14 @@
 
 import { LayoutDashboard, type LucideIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
+import { Suspense } from "react";
 import { Link } from "react-aria-components";
 import { useRole } from "@/lib/session";
 import { getNavigationModules } from "@/modules/registry";
 import { cn } from "@/ui/cn";
+import { Skeleton, SkeletonGroup } from "@/ui/Skeleton";
 import { Tooltip } from "@/ui/Tooltip";
+import { useEnabledModules } from "./EnabledModules";
 
 interface Item {
   id: string;
@@ -15,13 +18,30 @@ interface Item {
   icon: LucideIcon;
 }
 
-/** Liste de navigation construite depuis le registre des modules, filtrée par rôle. */
+/** Liste de navigation : registre des modules, filtrée par rôle et par les modules activés en base. */
 export function SidebarNav({ collapsed = false }: { collapsed?: boolean }) {
+  return (
+    <Suspense
+      fallback={
+        <SkeletonGroup label="Chargement de la navigation" className="flex flex-col gap-1">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} className="h-10 w-full" />
+          ))}
+        </SkeletonGroup>
+      }
+    >
+      <NavList collapsed={collapsed} />
+    </Suspense>
+  );
+}
+
+function NavList({ collapsed }: { collapsed: boolean }) {
   const role = useRole();
   const pathname = usePathname();
+  const enabled = useEnabledModules();
   const items: Item[] = [
     { id: "accueil", label: "Ma journée", href: "/", icon: LayoutDashboard },
-    ...getNavigationModules(role).map((m) => ({ id: m.id, label: m.label, href: m.route, icon: m.icon })),
+    ...getNavigationModules(role, enabled).map((m) => ({ id: m.id, label: m.label, href: m.route, icon: m.icon })),
   ];
 
   return (

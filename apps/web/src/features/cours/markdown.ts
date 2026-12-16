@@ -37,7 +37,6 @@ const MAX_INLINE_DEPTH = 5;
 /* Adresses                                                            */
 /* ------------------------------------------------------------------ */
 /** Caractères de contrôle, espaces et caractères invisibles retirés avant d’analyser le schéma d’une adresse. */
-// eslint-disable-next-line no-control-regex
 const UNSAFE_CHARS = new RegExp("[\\u0000-\\u0020\\u007f-\\u009f\\u200b-\\u200f\\u2028\\u2029\\ufeff]", "g");
 
 

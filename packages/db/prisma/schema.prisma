@@ -113,9 +113,12 @@ enum SessionKind {
   AUTRE
 }
 
+/// Fiche matière : BROUILLON > A_VALIDER > VALIDEE > VERROUILLEE (plus modifiable hors décision du chef).
 enum CourseStatus {
   BROUILLON
-  VALIDE
+  A_VALIDER
+  VALIDEE
+  VERROUILLEE
   HORS_SERVICE
 }
 
@@ -162,21 +165,49 @@ enum ConstraintHardness {
   PREFERENCE
 }
 
-/// Circuit : BROUILLON > SOUMISE > ACCEPTEE_DURE | ACCEPTEE_PREFERENCE | REFUSEE ; EXPIREE à l'échéance.
+/// Circuit : BROUILLON > SOUMISE > (TRANSMISE au chef de département au-delà du seuil)
+/// > ACCEPTEE_DURE | ACCEPTEE_PREFERENCE | PARTIELLE (plage retenue plus étroite que la demande) | REFUSEE ;
+/// EXPIREE à l'échéance. Une REFUSEE ou PARTIELLE peut être contestée (retour à SOUMISE, contestationCount + 1).
 enum ConstraintStatus {
   BROUILLON
   SOUMISE
+  TRANSMISE
   ACCEPTEE_DURE
   ACCEPTEE_PREFERENCE
+  PARTIELLE
   REFUSEE
   EXPIREE
 }
 
 enum DecisionOutcome {
+  TRANSMISE // transmission au chef (avis du responsable EDT dans `reason`)
   ACCEPTEE_DURE
   ACCEPTEE_PREFERENCE
+  PARTIELLE
   REFUSEE
   EXPIREE
+}
+
+/// À quoi s'applique une contrainte enseignant.
+enum ConstraintScope {
+  TOUTES_MATIERES // valable pour tous les enseignements de la personne (défaut)
+  MATIERE // restreinte à `courseId`
+  TYPE_SEANCE // restreinte à un type de séance (`sessionKind`)
+  GROUPE // restreinte à un groupe (`groupId`)
+}
+
+enum ReductionKind {
+  RESPONSABILITE_PEDAGOGIQUE
+  RECHERCHE
+  MANDAT
+  PROJET
+  AUTRE
+}
+
+enum CourseSpaceStatus {
+  A_VENIR // préparée pour une année future
+  ACTIVE
+  ARCHIVEE
 }
 
 enum DraftStatus {
@@ -233,6 +264,21 @@ enum LoanStatus {
   RENDU
   EN_RETARD
   REFUSE
+  ANNULE // annulé par l'emprunteur (distinct de REFUSE, décidé par le gestionnaire)
+}
+
+/// Unité de réservation d'une famille : par demi-journée (matin / après-midi), par créneau de retrait, ou libre.
+enum LoanBookingUnit {
+  DEMI_JOURNEE
+  CRENEAU
+  LIBRE
+}
+
+enum LoanProjectKind {
+  COURS
+  SAE
+  PERSO
+  ASSO
 }
 
 enum IncidentKind {
@@ -254,13 +300,81 @@ enum PageVisibility {
   ENSEIGNANTS // équipe pédagogique de la matière
   INSCRITS // étudiants inscrits à la matière
   ORGANISATION // tous les membres de l'organisation
+  DEPARTEMENTS // départements listés dans CoursePageAudience
+  GROUPES // groupes listés dans CoursePageAudience
 }
 
 enum GradeStatus {
   NOTE
   ABSENT
+  ABSENT_JUSTIFIE
   DISPENSE
   DEFAILLANT
+}
+
+enum AbsenceKind {
+  ABSENCE
+  RETARD // arrivée tardive : `lateMinutes` renseigné
+}
+
+enum JustificationCategory {
+  SANTE
+  FAMILIAL
+  TRANSPORT
+  CONVOCATION // convocation officielle (permis, concours, justice...)
+  PROFESSIONNEL // entreprise, alternance
+  AUTRE
+}
+
+enum MakeUpStatus {
+  DEMANDE
+  ACCEPTE
+  REFUSE
+}
+
+enum AccommodationKind {
+  TIERS_TEMPS
+  PRENEUR_NOTES
+  SALLE_ISOLEE
+  AMENAGEMENT_HORAIRE
+  AUTRE
+}
+
+enum RoomBlockKind {
+  TRAVAUX
+  MAINTENANCE
+  EVENEMENT
+  AUTRE
+}
+
+/// Mode de traitement des réservations d'un département sur une salle partagée.
+enum BookingMode {
+  AUTOMATIQUE // confirmée dès qu'aucun conflit
+  MANUELLE // validée par un responsable
+  INTERDITE
+}
+
+enum IcsFeedKind {
+  PERSONNE
+  GROUPE
+  SALLE
+  DEPARTEMENT
+}
+
+enum IntegrationKind {
+  SSO
+  SOLVEUR
+  SCOLARITE
+  STOCKAGE
+  MESSAGERIE
+  CALENDRIER
+  AUTRE
+}
+
+enum IntegrationStatus {
+  INACTIF
+  ACTIF
+  EN_ERREUR
 }
 
 enum AbsenceStatus {
@@ -271,6 +385,7 @@ enum AbsenceStatus {
 
 enum JustificationStatus {
   EN_ATTENTE
+  COMPLEMENT_DEMANDE // le secrétariat attend une pièce ou une précision
   ACCEPTEE
   REFUSEE
 }
@@ -363,10 +478,55 @@ model OrganizationSetting {
   scope          Organization @relation(fields: [scopeId], references: [id], onDelete: Cascade)
   key            String
   value          Json
+  /// Numéro de la version courante ; chaque changement ajoute une SettingRevision.
+  version        Int          @default(1)
+  updatedById    String?
   createdAt      DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
 
+  revisions SettingRevision[]
+
   @@unique([scopeId, key])
+  @@index([organizationId])
+}
+
+/// Historique des valeurs d'un paramètre (règles de scolarité, coefficients HETD, circuit des contraintes...).
+model SettingRevision {
+  id             String              @id @default(cuid())
+  organizationId String
+  settingId      String
+  setting        OrganizationSetting @relation(fields: [settingId], references: [id], onDelete: Cascade)
+  version        Int
+  value          Json
+  authorId       String?
+  note           String?
+  createdAt      DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime            @updatedAt @db.Timestamptz(3)
+
+  @@unique([settingId, version])
+  @@index([organizationId])
+}
+
+/// Connecteur d'intégration (SSO, solveur, scolarité, stockage...). Aucun secret en clair :
+/// `config` ne contient que des paramètres non sensibles (URL, mode, mapping) ; le secret est
+/// référencé par `secretRef` (nom de variable d'environnement ou identifiant de coffre).
+model IntegrationConnector {
+  id             String            @id @default(cuid())
+  organizationId String
+  /// Null = tout l'établissement ; sinon restreint à ce nœud.
+  scopeId        String?
+  kind           IntegrationKind
+  name           String
+  status         IntegrationStatus @default(INACTIF)
+  enabled        Boolean           @default(false)
+  config         Json              @default("{}")
+  secretRef      String?
+  lastCheckedAt  DateTime?         @db.Timestamptz(3)
+  lastError      String?
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+
+  @@unique([organizationId, kind, name])
   @@index([organizationId])
 }
 
@@ -389,33 +549,36 @@ model User {
   createdAt      DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
 
-  memberships      Membership[]
-  teacherProfile   TeacherProfile?
-  studentProfile   StudentProfile?
-  enrollments      Enrollment[]
-  courseStaff      CourseStaff[]
-  constraints      TeacherConstraint[]  @relation("ConstraintTeacher")
-  decisions        ConstraintDecision[] @relation("DecisionAuthor")
-  wishes           PlacementWish[]
-  sessionTeachers  SessionTeacher[]
-  sessionChanges   SessionChange[]
-  drafts           TimetableDraft[]
-  bookings         RoomBooking[]
-  loansBorrowed    Loan[]               @relation("LoanBorrower")
-  loansValidated   Loan[]               @relation("LoanValidator")
-  incidents        EquipmentIncident[]
-  pagesAuthored    CoursePage[]
-  pageVersions     CoursePageVersion[]
-  attachments      Attachment[]
-  grades           Grade[]
-  absences         Absence[]
-  justifications   Justification[]      @relation("JustificationStudent")
-  justifDecided    Justification[]      @relation("JustificationDecider")
-  semesterResults  SemesterResult[]
-  internships      Internship[]         @relation("InternshipStudent")
-  internshipsTutor Internship[]         @relation("InternshipTutor")
-  notifications    Notification[]
-  auditLogs        AuditLog[]
+  memberships       Membership[]
+  teacherProfile    TeacherProfile?
+  studentProfile    StudentProfile?
+  enrollments       Enrollment[]
+  courseStaff       CourseStaff[]
+  constraints       TeacherConstraint[]   @relation("ConstraintTeacher")
+  decisions         ConstraintDecision[]  @relation("DecisionAuthor")
+  wishes            PlacementWish[]
+  sessionTeachers   SessionTeacher[]
+  sessionChanges    SessionChange[]
+  drafts            TimetableDraft[]
+  bookings          RoomBooking[]
+  loansBorrowed     Loan[]                @relation("LoanBorrower")
+  loansValidated    Loan[]                @relation("LoanValidator")
+  incidents         EquipmentIncident[]
+  pagesAuthored     CoursePage[]
+  pageVersions      CoursePageVersion[]
+  attachments       Attachment[]
+  grades            Grade[]
+  absences          Absence[]
+  justifications    Justification[]       @relation("JustificationStudent")
+  justifDecided     Justification[]       @relation("JustificationDecider")
+  semesterResults   SemesterResult[]
+  internships       Internship[]          @relation("InternshipStudent")
+  internshipsTutor  Internship[]          @relation("InternshipTutor")
+  notifications     Notification[]
+  auditLogs         AuditLog[]
+  serviceReductions ServiceReduction[]    @relation("ReductionTeacher")
+  equipmentNeeds    CourseEquipmentNeed[] @relation("NeedDeclarer")
+  makeUps           MakeUpRequest[]       @relation("MakeUpStudent")
 
   @@unique([organizationId, ssoProvider, ssoSubject])
   @@unique([organizationId, email])
@@ -492,13 +655,14 @@ model AcademicYear {
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
-  periods        Period[]
-  calendarEvents CalendarEvent[]
-  groups         Group[]
-  enrollments    Enrollment[]
-  courses        Course[]
-  drafts         TimetableDraft[]
-  internships    Internship[]
+  periods           Period[]
+  calendarEvents    CalendarEvent[]
+  groups            Group[]
+  enrollments       Enrollment[]
+  courses           Course[]
+  drafts            TimetableDraft[]
+  internships       Internship[]
+  serviceReductions ServiceReduction[]
 
   @@unique([organizationId, label])
   @@index([organizationId])
@@ -519,11 +683,13 @@ model Period {
   createdAt      DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
 
-  courses         Course[]
-  drafts          TimetableDraft[]
-  evaluations     Evaluation[]
-  semesterResults SemesterResult[]
-  teachingUnits   TeachingUnit[]
+  courses           Course[]
+  drafts            TimetableDraft[]
+  evaluations       Evaluation[]
+  semesterResults   SemesterResult[]
+  teachingUnits     TeachingUnit[]
+  constraintWindows ConstraintWindow[]
+  juryLocks         JuryLock[]
 
   @@unique([academicYearId, code])
   @@index([organizationId])
@@ -572,6 +738,7 @@ model Program {
   groups        Group[]
   enrollments   Enrollment[]
   courses       Course[]
+  juryLocks     JuryLock[]
 
   @@unique([departmentId, code])
   @@index([organizationId])
@@ -639,6 +806,7 @@ model Group {
   calendarEvents CalendarEvent[]
   sessionGroups  SessionGroup[]
   evaluations    Evaluation[]
+  pageAudiences  CoursePageAudience[]
 
   @@unique([academicYearId, programId, name])
   @@index([organizationId])
@@ -657,15 +825,34 @@ model Enrollment {
   program        Program          @relation(fields: [programId], references: [id], onDelete: Restrict)
   regime         Regime           @default(FI)
   status         EnrollmentStatus @default(INSCRIT)
-  /// Aménagements d'études : tiers-temps, preneur de notes, salle isolée... (codes libres, sans détail médical).
-  accommodations String[]
   createdAt      DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
 
-  groups EnrollmentGroup[]
+  groups         EnrollmentGroup[]
+  accommodations Accommodation[]
 
   @@unique([studentId, academicYearId])
   @@index([organizationId, programId])
+}
+
+/// Aménagement d'études d'une inscription (tiers-temps, preneur de notes, salle isolée...).
+/// Aucun détail médical : seul le type d'aménagement est conservé.
+model Accommodation {
+  id             String            @id @default(cuid())
+  organizationId String
+  enrollmentId   String
+  enrollment     Enrollment        @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  kind           AccommodationKind
+  /// Majoration de temps pour le tiers-temps : 0.33 = un tiers de temps en plus.
+  extraTimeRatio Float?
+  validFrom      DateTime?         @db.Date
+  validUntil     DateTime?         @db.Date
+  note           String?
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId])
+  @@index([enrollmentId])
 }
 
 /// Appartenance d'une inscription à un groupe (promotion, TD, TP : une ligne par niveau).
@@ -684,10 +871,46 @@ model EnrollmentGroup {
   @@index([groupId])
 }
 
+/// Site géographique (campus, annexe). Sert au temps de trajet entre deux séances consécutives.
+model Site {
+  id             String   @id @default(cuid())
+  organizationId String
+  code           String
+  name           String
+  address        String?
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  rooms       Room[]
+  travelsFrom SiteTravel[] @relation("TravelFrom")
+  travelsTo   SiteTravel[] @relation("TravelTo")
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+}
+
+/// Temps de trajet entre deux sites, en minutes (symétrique : une seule ligne par paire).
+model SiteTravel {
+  id             String   @id @default(cuid())
+  organizationId String
+  fromSiteId     String
+  fromSite       Site     @relation("TravelFrom", fields: [fromSiteId], references: [id], onDelete: Cascade)
+  toSiteId       String
+  toSite         Site     @relation("TravelTo", fields: [toSiteId], references: [id], onDelete: Cascade)
+  minutes        Int
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([fromSiteId, toSiteId])
+  @@index([organizationId])
+}
+
 /// Salle ; peut être partagée entre plusieurs départements (RoomDepartment).
 model Room {
   id             String   @id @default(cuid())
   organizationId String
+  siteId         String?
+  site           Site?    @relation(fields: [siteId], references: [id], onDelete: SetNull)
   code           String
   name           String
   building       String?
@@ -703,6 +926,9 @@ model Room {
   departments RoomDepartment[]
   sessions    Session[]
   bookings    RoomBooking[]
+  blocks      RoomBlock[]
+  pickupFor   EquipmentCategory[]
+  loans       Loan[]
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -710,14 +936,18 @@ model Room {
 
 /// Départements autorisés à utiliser une salle (partage). `owner` = département propriétaire.
 model RoomDepartment {
-  id             String   @id @default(cuid())
+  id             String      @id @default(cuid())
   organizationId String
   roomId         String
-  room           Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  room           Room        @relation(fields: [roomId], references: [id], onDelete: Cascade)
   departmentId   String
-  owner          Boolean  @default(false)
-  createdAt      DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+  owner          Boolean     @default(false)
+  /// Règle de partage : comment sont traitées les réservations de ce département sur la salle.
+  bookingMode    BookingMode @default(MANUELLE)
+  /// Priorité en cas de conflit (plus grand = prioritaire).
+  priority       Int         @default(0)
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime    @updatedAt @db.Timestamptz(3)
 
   @@unique([roomId, departmentId])
   @@index([organizationId])
@@ -751,6 +981,13 @@ model Course {
   groupsTd       Int          @default(1)
   groupsTp       Int          @default(1)
   status         CourseStatus @default(BROUILLON)
+  /// Circuit de validation de la fiche (soumission, validation, verrouillage).
+  submittedAt    DateTime?    @db.Timestamptz(3)
+  validatedAt    DateTime?    @db.Timestamptz(3)
+  validatedById  String?
+  lockedAt       DateTime?    @db.Timestamptz(3)
+  lockedById     String?
+  statusComment  String?
   createdAt      DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
 
@@ -786,23 +1023,27 @@ model CourseCoefficient {
 
 /// Intervenant d'une matière, avec ses volumes par type.
 model CourseStaff {
-  id             String   @id @default(cuid())
-  organizationId String
-  courseId       String
-  course         Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  teacherId      String
-  teacher        User     @relation(fields: [teacherId], references: [id], onDelete: Restrict)
-  hoursCm        Float    @default(0)
-  hoursTd        Float    @default(0)
-  hoursTp        Float    @default(0)
-  hoursPtut      Float    @default(0)
+  id              String   @id @default(cuid())
+  organizationId  String
+  courseId        String
+  course          Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  teacherId       String
+  teacher         User     @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  hoursCm         Float    @default(0)
+  hoursTd         Float    @default(0)
+  hoursTp         Float    @default(0)
+  hoursPtut       Float    @default(0)
   /// Nombre de groupes de TD / TP pris en charge.
-  groupsTd       Int      @default(0)
-  groupsTp       Int      @default(0)
+  groupsTd        Int      @default(0)
+  groupsTp        Int      @default(0)
   /// Responsable de la matière.
-  lead           Boolean  @default(false)
-  createdAt      DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+  lead            Boolean  @default(false)
+  /// Co-enseignement : plusieurs intervenants simultanés sur la même séance.
+  coTeaching      Boolean  @default(false)
+  /// Part des heures comptée au service de cet intervenant en co-enseignement (1 = totalité, 0.5 = moitié).
+  coTeachingShare Float    @default(1)
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
 
   @@unique([courseId, teacherId])
   @@index([organizationId])
@@ -894,43 +1135,96 @@ model PlacementWish {
   @@index([courseId])
 }
 
+/// Décharge de service d'un enseignant pour une année (réduit son service statutaire, en heures équivalent TD).
+model ServiceReduction {
+  id             String        @id @default(cuid())
+  organizationId String
+  teacherId      String
+  teacher        User          @relation("ReductionTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
+  academicYearId String
+  academicYear   AcademicYear  @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  kind           ReductionKind
+  label          String
+  hours          Float
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId, teacherId])
+}
+
 // ============================================================================
 // CONTRAINTES ENSEIGNANTS
 // ============================================================================
 
+/// Fenêtre de saisie des contraintes pour un département et une période. Après `lockedAt`, le jeu de
+/// contraintes est verrouillé : toute nouvelle demande est marquée `afterLock`.
+model ConstraintWindow {
+  id             String    @id @default(cuid())
+  organizationId String
+  departmentId   String
+  periodId       String
+  period         Period    @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  opensOn        DateTime  @db.Date
+  closesOn       DateTime  @db.Date
+  lockedAt       DateTime? @db.Timestamptz(3)
+  lockedById     String?
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@unique([departmentId, periodId])
+  @@index([organizationId])
+}
+
 /// Contrainte déclarée par un enseignant, validée par un circuit (voir ConstraintStatus).
 model TeacherConstraint {
-  id              String               @id @default(cuid())
-  organizationId  String
-  departmentId    String
-  teacherId       String
-  teacher         User                 @relation("ConstraintTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
-  periodId        String?
-  kind            ConstraintKind
-  recurrence      ConstraintRecurrence @default(PONCTUELLE)
+  id                  String               @id @default(cuid())
+  organizationId      String
+  departmentId        String
+  teacherId           String
+  teacher             User                 @relation("ConstraintTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
+  periodId            String?
+  kind                ConstraintKind
+  recurrence          ConstraintRecurrence @default(PONCTUELLE)
   /// Bornes de dates ; pour HEBDOMADAIRE ce sont les bornes de validité.
-  startsOn        DateTime?            @db.Date
-  endsOn          DateTime?            @db.Date
+  startsOn            DateTime?            @db.Date
+  endsOn              DateTime?            @db.Date
   /// Jours concernés (1 = lundi ... 7 = dimanche) et plage horaire en minutes depuis minuit.
-  weekdays        Int[]
-  startMinute     Int?
-  endMinute       Int?
+  weekdays            Int[]
+  startMinute         Int?
+  endMinute           Int?
   /// Paramètre numérique (ex. nombre maximal d'heures par jour).
-  value           Float?
-  reason          String
+  value               Float?
+  reason              String
   /// Clé de la pièce justificative dans le stockage objet (le fichier n'est pas en base).
-  attachmentKey   String?
-  hardness        ConstraintHardness   @default(DURE)
+  attachmentKey       String?
+  hardness            ConstraintHardness   @default(DURE)
   /// Poids 1 à 10 quand la contrainte est une préférence.
-  weight          Int                  @default(5)
-  status          ConstraintStatus     @default(BROUILLON)
-  submittedAt     DateTime?            @db.Timestamptz(3)
+  weight              Int                  @default(5)
+  /// Portée : toutes les matières, une matière, un type de séance ou un groupe.
+  scope               ConstraintScope      @default(TOUTES_MATIERES)
+  courseId            String?
+  sessionKind         SessionKind?
+  groupId             String?
+  status              ConstraintStatus     @default(BROUILLON)
+  submittedAt         DateTime?            @db.Timestamptz(3)
+  /// Transmission au chef de département (avis du responsable dans `transmissionNote`).
+  transmittedAt       DateTime?            @db.Timestamptz(3)
+  transmittedById     String?
+  transmissionNote    String?
+  /// Nombre de contestations déjà déposées par l'enseignant.
+  contestationCount   Int                  @default(0)
+  /// Déposée après le verrouillage du jeu de contraintes (voir ConstraintWindow).
+  afterLock           Boolean              @default(false)
+  /// Plage retenue quand la décision est PARTIELLE (plus étroite que la demande).
+  retainedWeekdays    Int[]
+  retainedStartMinute Int?
+  retainedEndMinute   Int?
   /// Après cette date, une contrainte non traitée passe à EXPIREE.
-  expiresAt       DateTime?            @db.Timestamptz(3)
+  expiresAt           DateTime?            @db.Timestamptz(3)
   /// Impact estimé par le solveur ou l'outil de simulation : { slotsLost, sessionsAffected, score... }.
-  estimatedImpact Json?
-  createdAt       DateTime             @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime             @updatedAt @db.Timestamptz(3)
+  estimatedImpact     Json?
+  createdAt           DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime             @updatedAt @db.Timestamptz(3)
 
   decisions ConstraintDecision[]
 
@@ -1009,19 +1303,25 @@ model Session {
   roomId            String?
   room              Room?           @relation(fields: [roomId], references: [id], onDelete: SetNull)
   note              String?
+  /// Page de cours associée à la séance (support, consignes).
+  coursePageId      String?
+  coursePage        CoursePage?     @relation("SessionCoursePage", fields: [coursePageId], references: [id], onDelete: SetNull)
   createdAt         DateTime        @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime        @updatedAt @db.Timestamptz(3)
 
-  groups   SessionGroup[]
-  teachers SessionTeacher[]
-  changes  SessionChange[]
-  loans    Loan[]
-  absences Absence[]
+  groups         SessionGroup[]
+  teachers       SessionTeacher[]
+  changes        SessionChange[]
+  loans          Loan[]
+  absences       Absence[]
+  equipmentNeeds CourseEquipmentNeed[]
+  attendance     SessionAttendance?
 
   @@index([organizationId, departmentId, startsAt])
   @@index([draftId])
   @@index([roomId, startsAt])
   @@index([courseId])
+  @@index([coursePageId])
 }
 
 model SessionGroup {
@@ -1082,21 +1382,69 @@ model SessionChange {
 
 /// Réservation ponctuelle d'une salle (hors emploi du temps).
 model RoomBooking {
+  id                 String        @id @default(cuid())
+  organizationId     String
+  roomId             String
+  room               Room          @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  bookedById         String
+  bookedBy           User          @relation(fields: [bookedById], references: [id], onDelete: Restrict)
+  startsAt           DateTime      @db.Timestamptz(3)
+  endsAt             DateTime      @db.Timestamptz(3)
+  purpose            String
+  /// Effectif attendu.
+  attendance         Int?
+  status             BookingStatus @default(DEMANDEE)
+  /// Motif renseigné quand la demande est refusée ou annulée.
+  refusalReason      String?
+  decidedById        String?
+  decidedAt          DateTime?     @db.Timestamptz(3)
+  /// Réservations récurrentes : même identifiant de série pour toutes les occurrences.
+  seriesId           String?
+  /// Renseigné quand le demandeur a été notifié de la décision.
+  decisionNotifiedAt DateTime?     @db.Timestamptz(3)
+  createdAt          DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime      @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId])
+  @@index([roomId, startsAt])
+  @@index([seriesId])
+}
+
+/// Blocage d'une salle (travaux, maintenance, évènement) : la salle n'est ni réservable ni plaçable.
+model RoomBlock {
   id             String        @id @default(cuid())
   organizationId String
   roomId         String
   room           Room          @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  bookedById     String
-  bookedBy       User          @relation(fields: [bookedById], references: [id], onDelete: Restrict)
+  kind           RoomBlockKind @default(AUTRE)
   startsAt       DateTime      @db.Timestamptz(3)
   endsAt         DateTime      @db.Timestamptz(3)
-  purpose        String
-  status         BookingStatus @default(DEMANDEE)
+  reason         String
+  createdById    String?
   createdAt      DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
 
   @@index([organizationId])
   @@index([roomId, startsAt])
+}
+
+/// Flux ICS (abonnement calendrier). Le jeton signé embarque `epoch` : le révoquer incrémente `epoch`
+/// (les anciens liens cessent de fonctionner) et `revokedAt` désactive le flux jusqu'à régénération.
+model IcsFeed {
+  id             String      @id @default(cuid())
+  organizationId String
+  kind           IcsFeedKind
+  /// Identifiant de la personne, du groupe, de la salle ou du département.
+  targetId       String
+  epoch          Int         @default(0)
+  revokedAt      DateTime?   @db.Timestamptz(3)
+  revokedById    String?
+  lastUsedAt     DateTime?   @db.Timestamptz(3)
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime    @updatedAt @db.Timestamptz(3)
+
+  @@unique([organizationId, kind, targetId])
+  @@index([organizationId])
 }
 
 // ============================================================================
@@ -1109,11 +1457,16 @@ model EquipmentCategory {
   departmentId   String?
   name           String
   description    String?
+  /// Lieu de retrait du matériel de la famille : salle de l'établissement et/ou précision libre.
+  pickupRoomId   String?
+  pickupRoom     Room?    @relation(fields: [pickupRoomId], references: [id], onDelete: SetNull)
+  pickupLocation String?
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
   items    EquipmentItem[]
   loanRule LoanRule?
+  needs    CourseEquipmentNeed[]
 
   @@unique([organizationId, name])
   @@index([organizationId])
@@ -1132,6 +1485,9 @@ model LoanRule {
   /// Créneaux de retrait/retour autorisés : [{ "weekdays": [1,2,3,4,5], "start": 540, "end": 1020 }].
   allowedWindows     Json              @default("[]")
   maxItemsPerLoan    Int               @default(5)
+  /// Unité de réservation et plafond d'éléments d'un même type d'accessoire par prêt (null = pas de plafond).
+  bookingUnit        LoanBookingUnit   @default(LIBRE)
+  maxItemsPerType    Int?
   requiresValidation Boolean           @default(true)
   createdAt          DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime          @updatedAt @db.Timestamptz(3)
@@ -1162,32 +1518,67 @@ model EquipmentItem {
 }
 
 model Loan {
-  id             String     @id @default(cuid())
+  id             String               @id @default(cuid())
   organizationId String
   borrowerId     String
-  borrower       User       @relation("LoanBorrower", fields: [borrowerId], references: [id], onDelete: Restrict)
+  borrower       User                 @relation("LoanBorrower", fields: [borrowerId], references: [id], onDelete: Restrict)
   validatedById  String?
-  validatedBy    User?      @relation("LoanValidator", fields: [validatedById], references: [id], onDelete: SetNull)
-  status         LoanStatus @default(DEMANDE)
+  validatedBy    User?                @relation("LoanValidator", fields: [validatedById], references: [id], onDelete: SetNull)
+  status         LoanStatus           @default(DEMANDE)
   /// Départ et retour prévus ; les dates réelles sont renseignées à la sortie et au retour.
-  plannedStart   DateTime   @db.Timestamptz(3)
-  plannedEnd     DateTime   @db.Timestamptz(3)
-  pickedUpAt     DateTime?  @db.Timestamptz(3)
-  returnedAt     DateTime?  @db.Timestamptz(3)
-  /// Motif / projet pédagogique.
+  plannedStart   DateTime             @db.Timestamptz(3)
+  plannedEnd     DateTime             @db.Timestamptz(3)
+  pickedUpAt     DateTime?            @db.Timestamptz(3)
+  returnedAt     DateTime?            @db.Timestamptz(3)
+  /// Type de projet (cours, SAÉ, personnel, association) et motif libre.
+  projectKind    LoanProjectKind?
   projectReason  String
+  /// Lieu de retrait (copie de celui de la famille au moment de la demande, ou salle précise).
+  pickupRoomId   String?
+  pickupRoom     Room?                @relation(fields: [pickupRoomId], references: [id], onDelete: SetNull)
+  pickupLocation String?
+  cancelledAt    DateTime?            @db.Timestamptz(3)
+  cancelReason   String?
+  /// Besoin de cours à l'origine du prêt, le cas échéant.
+  needId         String?
+  need           CourseEquipmentNeed? @relation(fields: [needId], references: [id], onDelete: SetNull)
   /// Séance liée (prêt pour un TP ou un tournage dans le cadre d'une séance).
   sessionId      String?
-  session        Session?   @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  session        Session?             @relation(fields: [sessionId], references: [id], onDelete: SetNull)
   decisionNote   String?
-  createdAt      DateTime   @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime   @updatedAt @db.Timestamptz(3)
+  createdAt      DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime             @updatedAt @db.Timestamptz(3)
 
   items     LoanItem[]
   incidents EquipmentIncident[]
 
   @@index([organizationId, status])
   @@index([borrowerId])
+}
+
+/// Besoin de matériel déclaré par un enseignant pour une séance : chaque étudiant concerné peut
+/// emprunter `quantityPerStudent` éléments de la famille avant `deadline`.
+model CourseEquipmentNeed {
+  id                 String            @id @default(cuid())
+  organizationId     String
+  sessionId          String
+  session            Session           @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  categoryId         String
+  category           EquipmentCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  quantityPerStudent Int               @default(1)
+  /// Date limite d'emprunt.
+  deadline           DateTime          @db.Timestamptz(3)
+  instruction        String?
+  declaredById       String
+  declaredBy         User              @relation("NeedDeclarer", fields: [declaredById], references: [id], onDelete: Restrict)
+  createdAt          DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime          @updatedAt @db.Timestamptz(3)
+
+  loans Loan[]
+
+  @@unique([sessionId, categoryId])
+  @@index([organizationId])
+  @@index([categoryId])
 }
 
 model LoanItem {
@@ -1234,13 +1625,18 @@ model EquipmentIncident {
 
 /// Espace de cours d'une matière (la matière étant déjà propre à une année).
 model CourseSpace {
-  id             String   @id @default(cuid())
+  id             String            @id @default(cuid())
   organizationId String
-  courseId       String   @unique
-  course         Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  courseId       String            @unique
+  course         Course            @relation(fields: [courseId], references: [id], onDelete: Cascade)
   title          String
-  createdAt      DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+  /// Version de l'espace : à venir (année suivante), active ou archivée.
+  status         CourseSpaceStatus @default(ACTIVE)
+  /// Espace dont celui-ci est la duplication (passage à l'année suivante).
+  sourceSpaceId  String?
+  archivedAt     DateTime?         @db.Timestamptz(3)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
 
   pages       CoursePage[]
   attachments Attachment[]
@@ -1265,6 +1661,8 @@ model CoursePage {
   /// Numéro de la version courante.
   version        Int            @default(1)
   published      Boolean        @default(false)
+  /// Publication programmée : la page devient visible à cette date si `published` est vrai.
+  publishAt      DateTime?      @db.Timestamptz(3)
   visibility     PageVisibility @default(INSCRITS)
   authorId       String?
   author         User?          @relation(fields: [authorId], references: [id], onDelete: SetNull)
@@ -1273,9 +1671,27 @@ model CoursePage {
 
   versions    CoursePageVersion[]
   attachments Attachment[]
+  sessions    Session[]            @relation("SessionCoursePage")
+  audiences   CoursePageAudience[]
 
   @@unique([spaceId, parentId, slug])
   @@index([organizationId])
+}
+
+/// Public d'une page quand la visibilité est DEPARTEMENTS ou GROUPES (une ligne par département ou groupe).
+model CoursePageAudience {
+  id             String     @id @default(cuid())
+  organizationId String
+  pageId         String
+  page           CoursePage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  departmentId   String?
+  groupId        String?
+  group          Group?     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdAt      DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId])
+  @@index([pageId])
 }
 
 model CoursePageVersion {
@@ -1338,10 +1754,13 @@ model Evaluation {
   maxScore       Float          @default(20)
   /// Notes visibles par les étudiants.
   published      Boolean        @default(false)
+  /// Publication programmée des notes (si `published` est faux et la date passée, elles deviennent visibles).
+  publishAt      DateTime?      @db.Timestamptz(3)
   createdAt      DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
 
-  grades Grade[]
+  grades  Grade[]
+  makeUps MakeUpRequest[]
 
   @@index([organizationId])
   @@index([courseId])
@@ -1366,44 +1785,104 @@ model Grade {
 }
 
 model Absence {
-  id             String        @id @default(cuid())
-  organizationId String
-  studentId      String
-  student        User          @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  sessionId      String?
-  session        Session?      @relation(fields: [sessionId], references: [id], onDelete: SetNull)
-  startsAt       DateTime      @db.Timestamptz(3)
-  endsAt         DateTime      @db.Timestamptz(3)
-  status         AbsenceStatus @default(NON_JUSTIFIEE)
-  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
-
-  justification Justification?
+  id              String         @id @default(cuid())
+  organizationId  String
+  studentId       String
+  student         User           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  sessionId       String?
+  session         Session?       @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  startsAt        DateTime       @db.Timestamptz(3)
+  endsAt          DateTime       @db.Timestamptz(3)
+  /// Absence ou retard ; pour un retard, `lateMinutes` est la durée de retard.
+  kind            AbsenceKind    @default(ABSENCE)
+  lateMinutes     Int?
+  status          AbsenceStatus  @default(NON_JUSTIFIEE)
+  /// Justificatif qui couvre cette absence (un justificatif peut en couvrir plusieurs).
+  justificationId String?
+  justification   Justification? @relation(fields: [justificationId], references: [id], onDelete: SetNull)
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @db.Timestamptz(3)
 
   @@index([organizationId, studentId])
+  @@index([justificationId])
 }
 
-/// Justification d'absence : seule la DÉCISION est stockée. La pièce (certificat...) reste
-/// dans le système de scolarité ou un coffre séparé ; aucune clé de fichier ni motif médical ici.
+/// Clôture de l'appel d'une séance. Au-delà d'un délai, seul le secrétariat peut corriger l'appel.
+model SessionAttendance {
+  id             String   @id @default(cuid())
+  organizationId String
+  sessionId      String   @unique
+  session        Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  closedAt       DateTime @db.Timestamptz(3)
+  closedById     String?
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([organizationId])
+}
+
+/// Demande de rattrapage d'une évaluation par un étudiant.
+model MakeUpRequest {
+  id             String       @id @default(cuid())
+  organizationId String
+  evaluationId   String
+  evaluation     Evaluation   @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  studentId      String
+  student        User         @relation("MakeUpStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  status         MakeUpStatus @default(DEMANDE)
+  reason         String
+  response       String?
+  /// Refus prononcé automatiquement par les règles (absence non justifiée, délai dépassé...).
+  automatic      Boolean      @default(false)
+  decidedById    String?
+  decidedAt      DateTime?    @db.Timestamptz(3)
+  /// Date de passation fixée avec le secrétariat.
+  scheduledAt    DateTime?    @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+
+  @@unique([evaluationId, studentId])
+  @@index([organizationId, status])
+}
+
+/// Dossier de justificatif d'absence : couvre une ou plusieurs absences (Absence.justificationId).
+/// Accès restreint au secrétariat : le motif et la pièce ne sont jamais exposés aux enseignants.
+/// La pièce est dans le stockage objet (`documentKey`) et supprimée à `documentDeleteAt` (RGPD).
 model Justification {
-  id               String              @id @default(cuid())
-  organizationId   String
-  absenceId        String              @unique
-  absence          Absence             @relation(fields: [absenceId], references: [id], onDelete: Cascade)
-  studentId        String
-  student          User                @relation("JustificationStudent", fields: [studentId], references: [id], onDelete: Cascade)
-  status           JustificationStatus @default(EN_ATTENTE)
-  /// Une pièce a été remise (booléen seulement).
-  documentReceived Boolean             @default(false)
-  decidedById      String?
-  decidedBy        User?               @relation("JustificationDecider", fields: [decidedById], references: [id], onDelete: SetNull)
-  decidedAt        DateTime?           @db.Timestamptz(3)
+  id                String                @id @default(cuid())
+  organizationId    String
+  studentId         String
+  student           User                  @relation("JustificationStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  status            JustificationStatus   @default(EN_ATTENTE)
+  /// Motif choisi dans le catalogue des règles (code) et catégorie générale.
+  reasonCode        String?
+  reasonLabel       String?
+  category          JustificationCategory @default(AUTRE)
+  comment           String?
+  submittedAt       DateTime              @default(now()) @db.Timestamptz(3)
+  /// Dépôt hors délai (voir règles de scolarité).
+  late              Boolean               @default(false)
+  /// Pièce : clé de stockage, supprimée par une tâche planifiée à documentDeleteAt.
+  documentKey       String?
+  documentName      String?
+  documentMime      String?
+  documentSize      Int?
+  documentDeleteAt  DateTime?             @db.Timestamptz(3)
+  documentDeletedAt DateTime?             @db.Timestamptz(3)
+  /// Complément demandé à l'étudiant.
+  complementRequest String?
+  decidedById       String?
+  decidedBy         User?                 @relation("JustificationDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt         DateTime?             @db.Timestamptz(3)
   /// Motif administratif de la décision (sans donnée de santé).
-  decisionNote     String?
-  createdAt        DateTime            @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime            @updatedAt @db.Timestamptz(3)
+  decisionNote      String?
+  createdAt         DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime              @updatedAt @db.Timestamptz(3)
+
+  absences Absence[]
 
   @@index([organizationId, status])
+  @@index([studentId])
 }
 
 /// Résultat d'un étudiant à un semestre.
@@ -1448,13 +1927,36 @@ model JuryDecision {
   semesterResultId String
   semesterResult   SemesterResult @relation(fields: [semesterResultId], references: [id], onDelete: Cascade)
   outcome          JuryOutcome
+  /// Code de décision du jury (ADM, CMP, AJ...), défini par les règles de scolarité.
+  code             String?
   juryDate         DateTime       @db.Date
   comment          String?
+  decidedById      String?
   createdAt        DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime       @updatedAt @db.Timestamptz(3)
 
   @@index([organizationId])
   @@index([semesterResultId])
+}
+
+/// Verrou du procès-verbal d'un jury (période et parcours). Verrouillé, seul le président corrige, avec motif.
+model JuryLock {
+  id             String    @id @default(cuid())
+  organizationId String
+  periodId       String
+  period         Period    @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  programId      String
+  program        Program   @relation(fields: [programId], references: [id], onDelete: Cascade)
+  lockedAt       DateTime  @db.Timestamptz(3)
+  lockedById     String
+  /// Publication des décisions aux étudiants, immédiate ou programmée.
+  publishAt      DateTime? @db.Timestamptz(3)
+  publishedAt    DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@unique([periodId, programId])
+  @@index([organizationId])
 }
 
 model Internship {

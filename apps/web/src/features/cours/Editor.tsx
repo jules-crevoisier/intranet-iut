@@ -41,6 +41,9 @@ function insertBlock(value: string, a: number, b: number, text: string, selectFr
   return { value: out, from, to: from + selectLen };
 }
 
+/** La zone d'aperçu défile : elle doit rester atteignable au clavier (région nommée, focus par propagation d'attributs). */
+const scrollFocus = { tabIndex: 0 } as const;
+
 const calloutOptions = [
   { id: "info", label: "Information" },
   { id: "attention", label: "Attention" },
@@ -54,7 +57,7 @@ export function Editor({ spaceId, pageId, readHref, initial }: EditorProps) {
   const [published, setPublished] = useState(initial.published);
   const [visibility, setVisibility] = useState<PageVisibility>(initial.visibility);
   const [version, setVersion] = useState(initial.version);
-  const saved = useRef({ title: initial.title, content: initial.contentMd, published: initial.published, visibility: initial.visibility });
+  const [saved, setSaved] = useState({ title: initial.title, content: initial.contentMd, published: initial.published, visibility: initial.visibility });
   const [status, setStatus] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [issues, setIssues] = useState<string[]>([]);
@@ -66,7 +69,7 @@ export function Editor({ spaceId, pageId, readHref, initial }: EditorProps) {
   const deferred = useDeferredValue(content);
   const problems = useMemo(() => checkPublishable(deferred), [deferred]);
 
-  const dirty = title !== saved.current.title || content !== saved.current.content || published !== saved.current.published || visibility !== saved.current.visibility;
+  const dirty = title !== saved.title || content !== saved.content || published !== saved.published || visibility !== saved.visibility;
 
   useEffect(() => {
     if (!dirty) return;
@@ -101,7 +104,7 @@ export function Editor({ spaceId, pageId, readHref, initial }: EditorProps) {
     start(async () => {
       const res = await savePage({ spaceId, pageId, title, contentMd: content, published, visibility, expectedVersion: version });
       if (res.ok) {
-        saved.current = { title, content, published, visibility };
+        setSaved({ title, content, published, visibility });
         setVersion(res.version);
         setStatus(`Enregistré à ${new Date(res.savedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} (version ${res.version}).`);
       } else {
@@ -112,24 +115,24 @@ export function Editor({ spaceId, pageId, readHref, initial }: EditorProps) {
     });
   }
 
-  const tools: { label: string; icon: React.ReactNode; run: () => void }[] = [
-    { label: "Titre de section", icon: <Heading2 aria-hidden />, run: () => apply((v, a, b) => prefixLines(v, a, b, () => "## ", "Titre de section"), "Titre de section inséré.") },
-    { label: "Sous-titre", icon: <Heading3 aria-hidden />, run: () => apply((v, a, b) => prefixLines(v, a, b, () => "### ", "Sous-titre"), "Sous-titre inséré.") },
-    { label: "Gras", icon: <Bold aria-hidden />, run: () => apply((v, a, b) => wrap(v, a, b, "**", "**", "texte en gras"), "Texte mis en gras.") },
-    { label: "Italique", icon: <Italic aria-hidden />, run: () => apply((v, a, b) => wrap(v, a, b, "*", "*", "texte en italique"), "Texte mis en italique.") },
-    { label: "Code dans le texte", icon: <Code aria-hidden />, run: () => apply((v, a, b) => wrap(v, a, b, "`", "`", "code"), "Code inséré.") },
-    { label: "Bloc de code", icon: <FileCode aria-hidden />, run: () => apply((v, a, b) => insertBlock(v, a, b, "```js\n" + (v.slice(a, b) || "// votre code") + "\n```\n", 6, (v.slice(a, b) || "// votre code").length), "Bloc de code inséré.") },
-    { label: "Lien", icon: <Link2 aria-hidden />, run: () => apply((v, a, b) => { const e = wrap(v, a, b, "[", "](https://)", "texte du lien"); return e; }, "Lien inséré : complétez l’adresse.") },
-    { label: "Image", icon: <ImagePlus aria-hidden />, run: () => apply((v, a, b) => insertBlock(v, a, b, "![Décrivez l’image en une phrase](https://adresse-de-l-image)\n", 2, 30), "Image insérée : le texte alternatif est obligatoire.") },
-    { label: "Liste à puces", icon: <List aria-hidden />, run: () => apply((v, a, b) => prefixLines(v, a, b, () => "- ", "élément"), "Liste à puces insérée.") },
-    { label: "Liste numérotée", icon: <ListOrdered aria-hidden />, run: () => apply((v, a, b) => prefixLines(v, a, b, (i) => `${i + 1}. `, "élément"), "Liste numérotée insérée.") },
-    { label: "Tableau", icon: <Table2 aria-hidden />, run: () => apply((v, a, b) => insertBlock(v, a, b, "| Colonne 1 | Colonne 2 |\n| --- | --- |\n| Valeur | Valeur |\n", 2, 9), "Tableau inséré.") },
-    { label: "Matériel à emprunter", icon: <Package aria-hidden />, run: () => apply((v, a, b) => insertBlock(v, a, b, ":::materiel Caméra de reportage | Caméras\n", 12, 19), "Bloc matériel inséré : indiquez le libellé, puis la famille après la barre verticale.") },
-    { label: "Lier à une séance", icon: <CalendarClock aria-hidden />, run: () => apply((v, a, b) => insertBlock(v, a, b, ":::seance 1\n", 10, 1), "Lien de séance inséré : remplacez le numéro par le rang de la séance dans la progression.") },
+  const tools: { label: string; icon: React.ReactNode; edit: (value: string, a: number, b: number) => Edit; message: string }[] = [
+    { label: "Titre de section", icon: <Heading2 aria-hidden />, edit: (v, a, b) => prefixLines(v, a, b, () => "## ", "Titre de section"), message: "Titre de section inséré." },
+    { label: "Sous-titre", icon: <Heading3 aria-hidden />, edit: (v, a, b) => prefixLines(v, a, b, () => "### ", "Sous-titre"), message: "Sous-titre inséré." },
+    { label: "Gras", icon: <Bold aria-hidden />, edit: (v, a, b) => wrap(v, a, b, "**", "**", "texte en gras"), message: "Texte mis en gras." },
+    { label: "Italique", icon: <Italic aria-hidden />, edit: (v, a, b) => wrap(v, a, b, "*", "*", "texte en italique"), message: "Texte mis en italique." },
+    { label: "Code dans le texte", icon: <Code aria-hidden />, edit: (v, a, b) => wrap(v, a, b, "`", "`", "code"), message: "Code inséré." },
+    { label: "Bloc de code", icon: <FileCode aria-hidden />, edit: (v, a, b) => insertBlock(v, a, b, "```js\n" + (v.slice(a, b) || "// votre code") + "\n```\n", 6, (v.slice(a, b) || "// votre code").length), message: "Bloc de code inséré." },
+    { label: "Lien", icon: <Link2 aria-hidden />, edit: (v, a, b) => { const e = wrap(v, a, b, "[", "](https://)", "texte du lien"); return e; }, message: "Lien inséré : complétez l’adresse." },
+    { label: "Image", icon: <ImagePlus aria-hidden />, edit: (v, a, b) => insertBlock(v, a, b, "![Décrivez l’image en une phrase](https://adresse-de-l-image)\n", 2, 30), message: "Image insérée : le texte alternatif est obligatoire." },
+    { label: "Liste à puces", icon: <List aria-hidden />, edit: (v, a, b) => prefixLines(v, a, b, () => "- ", "élément"), message: "Liste à puces insérée." },
+    { label: "Liste numérotée", icon: <ListOrdered aria-hidden />, edit: (v, a, b) => prefixLines(v, a, b, (i) => `${i + 1}. `, "élément"), message: "Liste numérotée insérée." },
+    { label: "Tableau", icon: <Table2 aria-hidden />, edit: (v, a, b) => insertBlock(v, a, b, "| Colonne 1 | Colonne 2 |\n| --- | --- |\n| Valeur | Valeur |\n", 2, 9), message: "Tableau inséré." },
+    { label: "Matériel à emprunter", icon: <Package aria-hidden />, edit: (v, a, b) => insertBlock(v, a, b, ":::materiel Caméra de reportage | Caméras\n", 12, 19), message: "Bloc matériel inséré : indiquez le libellé, puis la famille après la barre verticale." },
+    { label: "Lier à une séance", icon: <CalendarClock aria-hidden />, edit: (v, a, b) => insertBlock(v, a, b, ":::seance 1\n", 10, 1), message: "Lien de séance inséré : remplacez le numéro par le rang de la séance dans la progression." },
   ];
 
   return (
-    <div className="flex flex-col gap-6" onKeyDown={(e) => {
+    <div role="presentation" className="flex flex-col gap-6" onKeyDown={(e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         save();
@@ -157,7 +160,7 @@ export function Editor({ spaceId, pageId, readHref, initial }: EditorProps) {
       <div className="flex flex-col gap-2">
         <Toolbar aria-label="Mise en forme du texte" className="flex flex-wrap gap-1 rounded-lg border border-border bg-surface p-1">
           {tools.map((t) => (
-            <Button key={t.label} variant="ghost" onPress={t.run} aria-label={t.label} className="min-h-11 px-3 md:min-h-9 md:px-2.5">
+            <Button key={t.label} variant="ghost" onPress={() => apply(t.edit, t.message)} aria-label={t.label} className="min-h-11 px-3 md:min-h-9 md:px-2.5">
               {t.icon}
             </Button>
           ))}
@@ -189,7 +192,7 @@ export function Editor({ spaceId, pageId, readHref, initial }: EditorProps) {
           <h2 id="apercu" className="text-sm font-medium">
             Aperçu tel que le verront les lecteurs
           </h2>
-          <div className="min-h-64 rounded-md border border-border bg-surface p-4 lg:max-h-[38rem] lg:overflow-y-auto" tabIndex={0} role="region" aria-labelledby="apercu">
+          <div className="min-h-64 rounded-md border border-border bg-surface p-4 lg:max-h-[38rem] lg:overflow-y-auto" role="region" aria-labelledby="apercu" {...scrollFocus}>
             {deferred.trim() ? <MarkdownView source={deferred} /> : <p className="text-fg-muted">L’aperçu apparaît ici dès que vous écrivez.</p>}
           </div>
         </section>

@@ -2,7 +2,7 @@
 
 import { CornerDownLeft, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { Suspense, useEffect, type ReactNode } from "react";
 import {
   Autocomplete,
   Dialog,
@@ -20,6 +20,7 @@ import { setRole, useRole } from "@/lib/session";
 import { setThemePreference, themeLabels, type ThemePreference } from "@/lib/theme";
 import { getNavigationModules, roleLabels, roles } from "@/modules/registry";
 import { LayoutDashboard } from "lucide-react";
+import { useEnabledModules } from "./EnabledModules";
 
 export interface CommandPaletteProps {
   isOpen: boolean;
@@ -54,11 +55,21 @@ function Entry({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
   );
 }
 
-export function CommandPalette({ isOpen, onOpenChange }: CommandPaletteProps) {
+/** La liste des pages dépend des modules activés en base : lecture sous Suspense, sans bloquer la barre supérieure. */
+export function CommandPalette(props: CommandPaletteProps) {
+  return (
+    <Suspense fallback={null}>
+      <Palette {...props} />
+    </Suspense>
+  );
+}
+
+function Palette({ isOpen, onOpenChange }: CommandPaletteProps) {
   const router = useRouter();
   const role = useRole();
+  const enabled = useEnabledModules();
   const { contains } = useFilter({ sensitivity: "base" });
-  const pages = getNavigationModules(role);
+  const pages = getNavigationModules(role, enabled);
 
   const go = (path: string) => {
     onOpenChange(false);

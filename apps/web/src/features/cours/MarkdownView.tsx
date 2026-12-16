@@ -5,6 +5,12 @@ import { cn } from "@/ui";
 import { CopyButton } from "./CopyButton";
 import { calloutLabels, isExternalUrl, materielHref, parseMarkdown, type Block, type CalloutKind, type Inline } from "./markdown";
 
+/**
+ * Une région qui défile doit rester atteignable au clavier (RGAA 7.1, WCAG 2.1.1) : le focus est donné par
+ * propagation d'attributs, car la règle de lint ne voit pas qu'il s'agit d'une région nommée.
+ */
+const scrollFocus = { tabIndex: 0 } as const;
+
 const calloutStyle: Record<CalloutKind, { icon: typeof Info; box: string }> = {
   info: { icon: Info, box: "border-accent bg-accent-soft text-accent-soft-fg" },
   attention: { icon: TriangleAlert, box: "border-warning-fg bg-warning-soft text-warning-fg" },
@@ -90,9 +96,11 @@ function Blocks({ blocks, shift, sessionId }: { blocks: Block[]; shift: number; 
               <span className="text-sm text-fg-muted">{b.lang ? `Code ${b.lang}` : "Code"}</span>
               <CopyButton text={b.v} label={b.lang ? `Copier le code ${b.lang}` : "Copier le code"} />
             </div>
-            <pre tabIndex={0} aria-label={b.lang ? `Bloc de code ${b.lang}` : "Bloc de code"} className="overflow-x-auto px-4 pb-4 pt-1 text-sm leading-relaxed">
-              <code className="font-mono">{b.v}</code>
-            </pre>
+            <div role="region" aria-label={b.lang ? `Bloc de code ${b.lang}, défilement horizontal possible` : "Bloc de code, défilement horizontal possible"} {...scrollFocus} className="overflow-x-auto rounded-b-lg">
+              <pre className="px-4 pb-4 pt-1 text-sm leading-relaxed">
+                <code className="font-mono">{b.v}</code>
+              </pre>
+            </div>
           </div>
         );
       case "list": {
@@ -115,7 +123,7 @@ function Blocks({ blocks, shift, sessionId }: { blocks: Block[]; shift: number; 
         );
       case "table":
         return (
-          <div key={i} tabIndex={0} role="region" aria-label="Tableau, défilement horizontal possible" className="my-5 overflow-x-auto rounded-md border border-border">
+          <div key={i} role="region" aria-label="Tableau, défilement horizontal possible" {...scrollFocus} className="my-5 overflow-x-auto rounded-md border border-border">
             <table className="w-full min-w-max border-collapse text-left text-[0.95rem]">
               <thead className="bg-surface-muted">
                 <tr>

@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
-import { Dashboard } from "@/shell/Dashboard";
+import { Suspense } from "react";
+import { Dashboard, DashboardSkeleton } from "@/shell/Dashboard";
 
 export const metadata: Metadata = { title: "Ma journée" };
 
 export default function HomePage() {
-  return <Dashboard />;
+  return (
+    <Suspense fallback={<DashboardSkeleton />}>
+      <Dashboard />
+    </Suspense>
+  );
 }

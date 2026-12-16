@@ -1,3 +1,4 @@
+import type { CleModule } from "@/features/administration/modules-etat";
 import {
   BookOpen,
   CalendarDays,
@@ -5,18 +6,33 @@ import {
   DoorOpen,
   GraduationCap,
   Package,
+  Palette,
   Settings,
   type LucideIcon,
 } from "lucide-react";
 
-export const roles = ["etudiant", "enseignant", "responsable-edt", "gestionnaire", "administrateur"] as const;
+export const roles = [
+  "etudiant",
+  "enseignant",
+  "responsable-edt",
+  "responsable-formation",
+  "chef-departement",
+  "gestionnaire",
+  "secretariat",
+  "direction",
+  "administrateur",
+] as const;
 export type Role = (typeof roles)[number];
 
 export const roleLabels: Record<Role, string> = {
   etudiant: "Étudiant",
   enseignant: "Enseignant",
   "responsable-edt": "Responsable de l’emploi du temps",
+  "responsable-formation": "Responsable de formation",
+  "chef-departement": "Chef de département",
   gestionnaire: "Gestionnaire",
+  secretariat: "Secrétariat",
+  direction: "Direction de l’IUT",
   administrateur: "Administrateur",
 };
 
@@ -27,7 +43,8 @@ export type ModuleId =
   | "emploi-du-temps"
   | "salles"
   | "scolarite"
-  | "administration";
+  | "administration"
+  | "design";
 
 export interface ModuleDefinition {
   id: ModuleId;
@@ -39,6 +56,11 @@ export interface ModuleDefinition {
   description: string;
   /** Rôles qui voient le module dans la navigation et peuvent l'ouvrir. */
   roles: readonly Role[];
+  /**
+   * Modules de base de données qui portent ce module (OrganizationModule). Le module est actif dès qu'un
+   * d'eux l'est pour le nœud courant. Vide : toujours actif (administration, design system).
+   */
+  dbKeys: readonly CleModule[];
   /** Un module désactivé disparaît de la navigation et répond 404. */
   enabled: boolean;
   /** Texte de l'état vide tant que le module n'est pas rempli. */
@@ -56,7 +78,8 @@ export const modules: readonly ModuleDefinition[] = [
     route: "/emploi-du-temps",
     icon: CalendarDays,
     description: "Consultez vos séances, les changements de salle et les contraintes de la semaine.",
-    roles: ["etudiant", "enseignant", "responsable-edt", "administrateur"],
+    roles: ["etudiant", "enseignant", "responsable-edt", "responsable-formation", "chef-departement", "secretariat", "direction", "administrateur"],
+    dbKeys: ["EMPLOI_DU_TEMPS"],
     enabled: true,
     empty: { title: "Aucune séance planifiée", description: "L’emploi du temps de la période n’a pas encore été publié. Vous serez averti dès sa mise en ligne." },
   },
@@ -66,7 +89,8 @@ export const modules: readonly ModuleDefinition[] = [
     route: "/cours",
     icon: BookOpen,
     description: "Supports, ressources et informations de chaque enseignement.",
-    roles: ["etudiant", "enseignant", "responsable-edt", "administrateur"],
+    roles: ["etudiant", "enseignant", "responsable-edt", "responsable-formation", "chef-departement", "administrateur"],
+    dbKeys: ["COURS"],
     enabled: true,
     empty: { title: "Aucun cours à afficher", description: "Les enseignements de votre semestre apparaîtront ici dès leur ouverture." },
   },
@@ -76,7 +100,8 @@ export const modules: readonly ModuleDefinition[] = [
     route: "/materiel",
     icon: Package,
     description: "Réservez du matériel, suivez les prêts en cours et les retours attendus.",
-    roles: ["etudiant", "enseignant", "gestionnaire", "administrateur"],
+    roles: ["etudiant", "enseignant", "responsable-formation", "chef-departement", "gestionnaire", "administrateur"],
+    dbKeys: ["MATERIEL"],
     enabled: true,
     empty: { title: "Aucune réservation en cours", description: "Les réservations et les prêts de matériel apparaîtront ici." },
   },
@@ -86,7 +111,8 @@ export const modules: readonly ModuleDefinition[] = [
     route: "/salles",
     icon: DoorOpen,
     description: "Occupation, capacités et équipements des salles du département.",
-    roles: ["enseignant", "responsable-edt", "gestionnaire", "administrateur"],
+    roles: ["enseignant", "responsable-edt", "responsable-formation", "chef-departement", "gestionnaire", "secretariat", "administrateur"],
+    dbKeys: ["SALLES"],
     enabled: true,
     empty: { title: "Aucune salle déclarée", description: "Les salles du département et leur occupation apparaîtront ici." },
   },
@@ -95,8 +121,9 @@ export const modules: readonly ModuleDefinition[] = [
     label: "Prévisionnel",
     route: "/previsionnel",
     icon: ChartNoAxesColumn,
-    description: "Répartition des heures d’enseignement par enseignant, groupe et ressource.",
-    roles: ["enseignant", "responsable-edt", "administrateur"],
+    description: "Répartition des heures d’enseignement par enseignant, groupe et ressource, et contraintes des enseignants.",
+    roles: ["enseignant", "responsable-edt", "responsable-formation", "chef-departement", "direction", "administrateur"],
+    dbKeys: ["PREVISIONNEL", "CONTRAINTES"],
     enabled: true,
     empty: { title: "Aucun prévisionnel ouvert", description: "La campagne de saisie de l’année en cours n’a pas encore commencé." },
   },
@@ -106,7 +133,8 @@ export const modules: readonly ModuleDefinition[] = [
     route: "/scolarite",
     icon: GraduationCap,
     description: "Absences, justificatifs, notes et démarches administratives.",
-    roles: ["etudiant", "gestionnaire", "administrateur"],
+    roles: ["etudiant", "enseignant", "responsable-edt", "responsable-formation", "chef-departement", "gestionnaire", "secretariat", "direction", "administrateur"],
+    dbKeys: ["SCOLARITE"],
     enabled: true,
     empty: { title: "Aucune démarche en cours", description: "Vos absences, justificatifs et résultats apparaîtront ici." },
   },
@@ -116,9 +144,21 @@ export const modules: readonly ModuleDefinition[] = [
     route: "/administration",
     icon: Settings,
     description: "Modules activés, comptes, rôles et paramètres de l’établissement.",
-    roles: ["administrateur"],
+    roles: ["administrateur", "responsable-edt", "chef-departement"],
+    dbKeys: [],
     enabled: true,
     empty: { title: "Rien à configurer pour l’instant", description: "Les paramètres de l’établissement apparaîtront ici." },
+  },
+  {
+    id: "design",
+    label: "Design system",
+    route: "/design",
+    icon: Palette,
+    description: "Composants et principes visuels de l’application.",
+    roles: ["administrateur"],
+    dbKeys: [],
+    enabled: true,
+    empty: { title: "Rien à afficher", description: "Le catalogue des composants apparaîtra ici." },
   },
 ];
 
@@ -128,7 +168,16 @@ export function getModule(id: ModuleId): ModuleDefinition {
   return found;
 }
 
-/** Modules visibles dans la navigation pour un rôle (actifs uniquement). */
-export function getNavigationModules(role: Role): ModuleDefinition[] {
-  return modules.filter((m) => m.enabled && m.roles.includes(role));
+/**
+ * Modules visibles dans la navigation pour un rôle (actifs uniquement).
+ * `enabledIds` : modules activés en base pour le contexte courant (voir src/server/modules.ts) ;
+ * absent, seul le registre statique décide.
+ */
+export function getNavigationModules(role: Role, enabledIds?: readonly ModuleId[] | null): ModuleDefinition[] {
+  return modules.filter((m) => m.enabled && m.roles.includes(role) && (!enabledIds || enabledIds.includes(m.id)));
+}
+
+/** Module du registre qui porte une route (préfixe le plus long). */
+export function findModuleByPath(pathname: string): ModuleDefinition | undefined {
+  return modules.find((m) => pathname === m.route || pathname.startsWith(`${m.route}/`));
 }

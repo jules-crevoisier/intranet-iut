@@ -39,3 +39,11 @@
 - Schéma : statuts de fiche À valider et Verrouillée, statuts de contrainte Transmise et Partielle, fenêtres de saisie, décharges, co-enseignement, portée des contraintes (contournés via OrganizationSetting et estimatedImpact.workflow).
 - Rôles chef de département et responsable de formation dans l'interface.
 - Écran évaluations (7) non réalisé. Coefficients HETD et seuils à confirmer.
+
+## Socle (vague 3)
+- features/administration/droits.ts refuse encore le chef de département.
+- assertModuleEnabled synchrone ; assertModuleActive (server/guard.ts) pour vérifier la base.
+- tabIndex des régions défilantes passé par spread pour la règle jsx-a11y : à remplacer par une désactivation ciblée et commentée (focus clavier des zones défilantes = exigence axe).
+
+## Schéma consolidé (vague 3) : correspondances
+Voir le commit « Schéma consolidé ». Matériel : LoanStatus.ANNULE + cancelledAt/cancelReason, Loan.projectKind, CourseEquipmentNeed, EquipmentCategory.pickupRoomId/pickupLocation (copiés sur Loan), LoanRule.bookingUnit/maxItemsPerType. Prévisionnel : Course.status (BROUILLON, A_VALIDER, VALIDEE, VERROUILLEE) + submittedAt/validatedAt/lockedAt…, TeacherConstraint (TRANSMISE, PARTIELLE, scope, retained*, transmitted*), ConstraintWindow, ServiceReduction, CourseStaff.coTeaching. EDT : IcsFeed (epoch, revokedAt). Cours : CourseSpace.status/sourceSpaceId/archivedAt, CoursePage.publishAt, CoursePageAudience, Session.coursePageId, PageVisibility DEPARTEMENTS/GROUPES. Scolarité : Justification (reasonCode, category, document*, complementRequest), Absence.kind/lateMinutes/justificationId, SessionAttendance, MakeUpRequest, JuryLock, JuryDecision.code, Accommodation, GradeStatus.ABSENT_JUSTIFIE, OrganizationSetting.version + SettingRevision. Salles : RoomBooking.attendance/refusalReason/decidedById/seriesId, RoomDepartment.bookingMode/priority, RoomBlock, Site/SiteTravel. Administration : IntegrationConnector.

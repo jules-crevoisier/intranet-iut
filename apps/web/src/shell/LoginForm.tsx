@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Form } from "react-aria-components";
-import { demoUsers } from "@/mocks/data";
+import { demoUsers } from "@/lib/demo-users";
 import { setRole, useRole } from "@/lib/session";
 import { roleLabels, roles, type Role } from "@/modules/registry";
 import { Button } from "@/ui/Button";

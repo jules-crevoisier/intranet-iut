@@ -5,6 +5,9 @@ import { Inbox, Plus, Settings, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Selection } from "react-aria-components";
 import { designRows, type DemoRow } from "@/mocks/data";
+import { useRole } from "@/lib/session";
+import { getModule } from "@/modules/registry";
+import { ModuleGate } from "./ModuleGate";
 import { setThemePreference, themeLabels, useThemePreference, type ThemePreference } from "@/lib/theme";
 import {
   Breadcrumbs,
@@ -91,7 +94,14 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
+/** Catalogue réservé à l'administrateur : les autres rôles voient l'écran « module non disponible ». */
 export function DesignShowcase() {
+  const role = useRole();
+  if (!getModule("design").roles.includes(role)) return <ModuleGate id="design" />;
+  return <DesignShowcaseContent />;
+}
+
+function DesignShowcaseContent() {
   const theme = useThemePreference();
   const [selected, setSelected] = useState<Selection>(new Set(["d2"]));
   const [confirmOpen, setConfirmOpen] = useState(false);

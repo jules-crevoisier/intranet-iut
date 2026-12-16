@@ -17,7 +17,7 @@
 --
 -- Ce fichier est idempotent : le rejouer après chaque migration qui ajoute une table
 -- (`pnpm db:rls`). Il équipe automatiquement toute table portant une colonne "organizationId".
--- Une copie figure dans la migration *_rls ; garder les deux alignées.
+-- Une copie figure dans chaque migration *_rls (init, puis une par vague de nouvelles tables : consolidation) ; garder le fichier et la dernière copie alignés.
 
 DO $$
 DECLARE

@@ -12,7 +12,7 @@ import {
   Separator,
   type Selection,
 } from "react-aria-components";
-import { demoUsers } from "@/mocks/data";
+import { demoUsers } from "@/lib/demo-users";
 import { setRole, useRole } from "@/lib/session";
 import { setThemePreference, themeLabels, useThemePreference, type ThemePreference } from "@/lib/theme";
 import { roleLabels, roles, type Role } from "@/modules/registry";

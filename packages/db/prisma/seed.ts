@@ -50,15 +50,11 @@ async function main() {
   });
   const O = orgId; // tenant
 
+  // Tous les modules sont activés sur l'établissement (et donc sur ses composantes et départements).
   await prisma.organizationModule.createMany({
-    data: [
-      ...(['REFERENTIEL', 'PREVISIONNEL', 'CONTRAINTES', 'EMPLOI_DU_TEMPS', 'SALLES', 'MATERIEL', 'COURS', 'SCOLARITE', 'NOTIFICATIONS'] as const).map(
-        (module) => ({ organizationId: O, scopeId: orgId, module, enabled: true }),
-      ),
-      // Le département Informatique n'utilise pas (encore) le matériel ni la scolarité.
-      { organizationId: O, scopeId: infoId, module: 'MATERIEL' as const, enabled: false },
-      { organizationId: O, scopeId: infoId, module: 'SCOLARITE' as const, enabled: false },
-    ],
+    data: (['REFERENTIEL', 'PREVISIONNEL', 'CONTRAINTES', 'EMPLOI_DU_TEMPS', 'SALLES', 'MATERIEL', 'COURS', 'SCOLARITE', 'NOTIFICATIONS'] as const).map(
+      (module) => ({ organizationId: O, scopeId: orgId, module, enabled: true }),
+    ),
   });
   await prisma.organizationSetting.createMany({
     data: [
@@ -87,6 +83,18 @@ async function main() {
         value: { constraintDeadlineDays: 21, maxHoursPerDay: 8, lunchBreakMinutes: 60, defaultSessionMinutes: 90 },
       },
       { organizationId: O, scopeId: mmiId, key: 'vocabulary', value: { course: 'Ressource / SAÉ', group: 'Groupe' } },
+    ],
+  });
+  // Paramètre versionné : les règles de gestion en sont à leur version 2.
+  const reglesRow = await prisma.organizationSetting.findFirstOrThrow({ where: { scopeId: orgId, key: 'rules' } });
+  await prisma.organizationSetting.update({
+    where: { id: reglesRow.id },
+    data: { version: 2, value: { constraintDeadlineDays: 21, maxHoursPerDay: 8, lunchBreakMinutes: 60, defaultSessionMinutes: 90, maxConsecutiveHours: 4 } },
+  });
+  await prisma.settingRevision.createMany({
+    data: [
+      { organizationId: O, settingId: reglesRow.id, version: 1, value: { constraintDeadlineDays: 21, maxHoursPerDay: 8, lunchBreakMinutes: 60, defaultSessionMinutes: 90 }, note: 'Version initiale' },
+      { organizationId: O, settingId: reglesRow.id, version: 2, value: { constraintDeadlineDays: 21, maxHoursPerDay: 8, lunchBreakMinutes: 60, defaultSessionMinutes: 90, maxConsecutiveHours: 4 }, note: 'Plafond de 4 h consécutives' },
     ],
   });
 
@@ -126,35 +134,52 @@ async function main() {
   const chefUser = teachers[0]!.user;
   teachers[0]!.status = 'TITULAIRE';
   const edtUser = teachers[1]!.user;
-  void chefMmi;
-  void edtMmi;
+  const respFormationUser = teachers[2]!.user;
+  const demoTeacher = teachers[3]!.user;
 
   // 150 étudiants : 90 en MMI, 60 en Informatique.
   const students: { user: NewUser; dept: 'MMI' | 'INFO'; index: number }[] = [];
   for (let i = 0; i < 150; i++) students.push({ user: newUser('etu'), dept: i < 90 ? 'MMI' : 'INFO', index: i });
 
+  // Comptes de démonstration : un par rôle, identifiés par ssoSubject « demo-<rôle> ». Leurs memberships portent un
+  // createdAt ancien : l'application (sélecteur de rôle) retient le plus ancien membership d'un rôle.
+  const demoAccounts: [NewUser, string, string][] = [
+    [students[0]!.user, 'etudiant', 'ETUDIANT'],
+    [demoTeacher, 'enseignant', 'ENSEIGNANT'],
+    [edtUser, 'responsable-edt', 'RESPONSABLE_EDT'],
+    [respFormationUser, 'responsable-formation', 'RESPONSABLE_FORMATION'],
+    [chefUser, 'chef-departement', 'CHEF_DEPARTEMENT'],
+    [gestionnaire, 'gestionnaire', 'GESTIONNAIRE'],
+    [secretariat, 'secretariat', 'SECRETARIAT'],
+    [direction, 'direction', 'DIRECTION'],
+    [admin, 'admin', 'ADMIN'],
+  ];
+  for (const [u, slug] of demoAccounts) u.ssoSubject = `demo-${slug}`;
   await prisma.user.createMany({ data: users });
 
-  const mb = (u: NewUser, scopeId: string, role: Prisma.MembershipCreateManyInput['role']): Prisma.MembershipCreateManyInput => ({
+  const ancien = new Date('2026-01-01T00:00:00Z');
+  const mb = (u: NewUser, scopeId: string, role: Prisma.MembershipCreateManyInput['role'], demo = false): Prisma.MembershipCreateManyInput => ({
     organizationId: O,
     userId: u.id!,
     scopeId,
     role,
+    ...(demo ? { createdAt: ancien } : {}),
   });
   const memberships: Prisma.MembershipCreateManyInput[] = [
-    mb(admin, orgId, 'ADMIN'),
-    mb(direction, iutId, 'DIRECTION'),
-    mb(chefMmi, mmiId, 'GESTIONNAIRE'),
-    mb(chefUser, mmiId, 'CHEF_DEPARTEMENT'),
-    mb(edtUser, mmiId, 'RESPONSABLE_EDT'),
-    mb(teachers[2]!.user, mmiId, 'RESPONSABLE_FORMATION'),
-    mb(edtMmi, mmiId, 'SECRETARIAT'),
-    mb(secretariat, infoId, 'SECRETARIAT'),
-    mb(gestionnaire, mmiId, 'GESTIONNAIRE'),
+    mb(admin, orgId, 'ADMIN', true),
+    mb(direction, iutId, 'DIRECTION', true),
+    mb(chefMmi, infoId, 'GESTIONNAIRE'),
+    mb(chefUser, mmiId, 'CHEF_DEPARTEMENT', true),
+    mb(edtUser, mmiId, 'RESPONSABLE_EDT', true),
+    mb(respFormationUser, mmiId, 'RESPONSABLE_FORMATION', true),
+    mb(secretariat, mmiId, 'SECRETARIAT', true),
+    mb(edtMmi, infoId, 'SECRETARIAT'),
+    mb(gestionnaire, mmiId, 'GESTIONNAIRE', true),
   ];
   for (const t of teachers)
-    for (const dept of t.depts) memberships.push(mb(t.user, dept, t.status === 'VACATAIRE' ? 'VACATAIRE' : 'ENSEIGNANT'));
-  for (const s of students) memberships.push(mb(s.user, s.dept === 'MMI' ? mmiId : infoId, 'ETUDIANT'));
+    for (const dept of t.depts)
+      memberships.push(mb(t.user, dept, t.status === 'VACATAIRE' ? 'VACATAIRE' : 'ENSEIGNANT', t.user === demoTeacher && dept === mmiId));
+  for (const s of students) memberships.push(mb(s.user, s.dept === 'MMI' ? mmiId : infoId, 'ETUDIANT', s.index === 0));
   await prisma.membership.createMany({ data: memberships });
 
   const codes = new Set<string>();
@@ -188,6 +213,20 @@ async function main() {
     data: [
       { id: s1, organizationId: O, academicYearId: yearId, code: 'S1', number: 1, startsOn: d('2026-09-01'), endsOn: d('2027-01-31') },
       { id: s2, organizationId: O, academicYearId: yearId, code: 'S2', number: 2, startsOn: d('2027-02-01'), endsOn: d('2027-06-30') },
+    ],
+  });
+
+  // Année universitaire suivante, non courante : permet de dupliquer les espaces de cours.
+  const nextYearId = nid();
+  const n1 = nid();
+  const n2 = nid();
+  await prisma.academicYear.create({
+    data: { id: nextYearId, organizationId: O, label: '2027-2028', startsOn: d('2027-09-01'), endsOn: d('2028-08-31'), current: false },
+  });
+  await prisma.period.createMany({
+    data: [
+      { id: n1, organizationId: O, academicYearId: nextYearId, code: 'S1', number: 1, startsOn: d('2027-09-01'), endsOn: d('2028-01-31') },
+      { id: n2, organizationId: O, academicYearId: nextYearId, code: 'S2', number: 2, startsOn: d('2028-02-01'), endsOn: d('2028-06-30') },
     ],
   });
 
@@ -256,6 +295,7 @@ async function main() {
   const enrollments: Prisma.EnrollmentCreateManyInput[] = [];
   const enrollmentGroups: Prisma.EnrollmentGroupCreateManyInput[] = [];
   const enrollmentOf = new Map<string, string>(); // userId -> enrollmentId
+  const accommodations: Prisma.AccommodationCreateManyInput[] = [];
   for (const s of students) {
     const g = s.dept === 'MMI' ? gMmi : gInfo;
     const rank = s.dept === 'MMI' ? s.index : s.index - 90;
@@ -272,13 +312,17 @@ async function main() {
       academicYearId: yearId,
       programId: s.dept === 'MMI' ? progMmi1 : progInfo1,
       regime: alternant ? 'ALTERNANCE' : 'FI',
-      accommodations: rank % 23 === 0 ? ['tiers-temps'] : rank % 41 === 0 ? ['salle-isolee'] : [],
     });
+    if (rank % 23 === 0)
+      accommodations.push({ organizationId: O, enrollmentId, kind: 'TIERS_TEMPS', extraTimeRatio: 0.33, validFrom: d('2026-09-01'), validUntil: d('2027-06-30') });
+    else if (rank % 41 === 0)
+      accommodations.push({ organizationId: O, enrollmentId, kind: 'SALLE_ISOLEE', validFrom: d('2026-09-01'), validUntil: d('2027-06-30') });
     for (const gid of [g.promo.id, entry.td.id, entry.tps[tpIndex]!.id])
       enrollmentGroups.push({ organizationId: O, enrollmentId, groupId: gid });
   }
   await prisma.enrollment.createMany({ data: enrollments });
   await prisma.enrollmentGroup.createMany({ data: enrollmentGroups });
+  await prisma.accommodation.createMany({ data: accommodations });
 
   // Calendrier.
   await prisma.calendarEvent.createMany({
@@ -294,6 +338,17 @@ async function main() {
     ],
   });
 
+  // Sites : le campus principal et une annexe en centre-ville (studios), 15 minutes de trajet.
+  const siteCampus = nid();
+  const siteAnnexe = nid();
+  await prisma.site.createMany({
+    data: [
+      { id: siteCampus, organizationId: O, code: 'CAMPUS', name: 'Campus principal', address: '1 rue de la Démonstration' },
+      { id: siteAnnexe, organizationId: O, code: 'ANNEXE', name: 'Annexe du centre-ville', address: '12 place de l’Exemple' },
+    ],
+  });
+  await prisma.siteTravel.createMany({ data: [{ organizationId: O, fromSiteId: siteCampus, toSiteId: siteAnnexe, minutes: 15 }] });
+
   // Salles (certaines partagées entre départements).
   const rooms: { id: string; code: string; name: string; capacity: number; type: Prisma.RoomCreateManyInput['type']; equipment: string[]; pmr: boolean; depts: string[]; owner: string }[] = [
     ['A1', 'Amphi 1', 160, 'AMPHI', ['videoprojecteur', 'sono'], true, [mmiId, infoId], iutId],
@@ -308,40 +363,59 @@ async function main() {
     ['S2', 'Studio son', 12, 'STUDIO', ['cabine-son', 'mixage'], false, [mmiId], mmiId],
     ['L1', 'Laboratoire réseau', 24, 'LABO', ['baies-reseau'], false, [infoId], infoId],
     ['B104', 'Salle B104', 40, 'SALLE_TD', ['videoprojecteur'], true, [mmiId, infoId], iutId],
+    ['MAT', 'Magasin du matériel', 6, 'AUTRE', [], true, [mmiId], mmiId],
   ].map(([code, name, capacity, type, equipment, pmr, depts, owner]) => ({
     id: nid(), code: code as string, name: name as string, capacity: capacity as number, type: type as Prisma.RoomCreateManyInput['type'], equipment: equipment as string[], pmr: pmr as boolean, depts: depts as string[], owner: owner as string,
   }));
   await prisma.room.createMany({
-    data: rooms.map((r) => ({ id: r.id, organizationId: O, code: r.code, name: r.name, building: r.code[0], capacity: r.capacity, type: r.type, equipment: r.equipment, accessiblePmr: r.pmr })),
+    data: rooms.map((r) => ({ id: r.id, organizationId: O, siteId: ['S1', 'S2'].includes(r.code) ? siteAnnexe : siteCampus, code: r.code, name: r.name, building: r.code[0], capacity: r.capacity, type: r.type, equipment: r.equipment, accessiblePmr: r.pmr })),
   });
   await prisma.roomDepartment.createMany({
-    data: rooms.flatMap((r) => r.depts.map((dep) => ({ organizationId: O, roomId: r.id, departmentId: dep, owner: r.owner === dep }))),
+    data: rooms.flatMap((r) =>
+      r.depts.map((dep) => ({
+        organizationId: O, roomId: r.id, departmentId: dep, owner: r.owner === dep,
+        bookingMode: r.owner === dep || r.owner === iutId ? ('AUTOMATIQUE' as const) : ('MANUELLE' as const),
+        priority: r.owner === dep ? 10 : 5,
+      })),
+    ),
   });
 
   // ---------------------------------------------------------------- Prévisionnel : maquette MMI S1
   const mmiTeachers = teachers.filter((t) => t.depts.includes(mmiId));
-  type CourseSeed = { code: string; title: string; cm: number; td: number; tp: number; ptut: number; status: 'BROUILLON' | 'VALIDE' | 'HORS_SERVICE'; ue: string[] };
+  type CourseSeed = { code: string; title: string; cm: number; td: number; tp: number; ptut: number; status: 'BROUILLON' | 'A_VALIDER' | 'VALIDEE' | 'VERROUILLEE' | 'HORS_SERVICE'; ue: string[] };
   const maquette: CourseSeed[] = [
-    { code: 'R1.01', title: 'Intégration web', cm: 4, td: 10, tp: 18, ptut: 0, status: 'VALIDE', ue: ['BC4'] },
-    { code: 'R1.02', title: 'Culture numérique', cm: 8, td: 12, tp: 0, ptut: 0, status: 'VALIDE', ue: ['BC1'] },
-    { code: 'R1.03', title: 'Production graphique', cm: 2, td: 8, tp: 16, ptut: 0, status: 'VALIDE', ue: ['BC3', 'BC2'] },
-    { code: 'R1.04', title: 'Production audio et vidéo', cm: 2, td: 6, tp: 20, ptut: 0, status: 'VALIDE', ue: ['BC3'] },
-    { code: 'R1.05', title: 'Anglais', cm: 0, td: 24, tp: 0, ptut: 0, status: 'VALIDE', ue: ['BC1', 'BC5'] },
-    { code: 'R1.06', title: 'Expression, communication', cm: 4, td: 16, tp: 0, ptut: 0, status: 'VALIDE', ue: ['BC5'] },
+    { code: 'R1.01', title: 'Intégration web', cm: 4, td: 10, tp: 18, ptut: 0, status: 'VALIDEE', ue: ['BC4'] },
+    { code: 'R1.02', title: 'Culture numérique', cm: 8, td: 12, tp: 0, ptut: 0, status: 'VALIDEE', ue: ['BC1'] },
+    { code: 'R1.03', title: 'Production graphique', cm: 2, td: 8, tp: 16, ptut: 0, status: 'VALIDEE', ue: ['BC3', 'BC2'] },
+    { code: 'R1.04', title: 'Production audio et vidéo', cm: 2, td: 6, tp: 20, ptut: 0, status: 'VALIDEE', ue: ['BC3'] },
+    { code: 'R1.05', title: 'Anglais', cm: 0, td: 24, tp: 0, ptut: 0, status: 'VALIDEE', ue: ['BC1', 'BC5'] },
+    { code: 'R1.06', title: 'Expression, communication', cm: 4, td: 16, tp: 0, ptut: 0, status: 'VALIDEE', ue: ['BC5'] },
     { code: 'R1.07', title: 'Ergonomie et accessibilité', cm: 4, td: 8, tp: 8, ptut: 0, status: 'BROUILLON', ue: ['BC2'] },
-    { code: 'R1.08', title: 'Projet personnel et professionnel', cm: 0, td: 12, tp: 0, ptut: 0, status: 'VALIDE', ue: ['BC5'] },
-    { code: 'R1.09', title: 'Algorithmique et programmation', cm: 4, td: 8, tp: 16, ptut: 0, status: 'VALIDE', ue: ['BC4'] },
-    { code: 'R1.10', title: 'Économie et gestion', cm: 6, td: 10, tp: 0, ptut: 0, status: 'BROUILLON', ue: ['BC5'] },
-    { code: 'S1.01', title: 'SAÉ 1.01 Concevoir un site vitrine', cm: 0, td: 4, tp: 0, ptut: 30, status: 'VALIDE', ue: ['BC2', 'BC4'] },
+    { code: 'R1.08', title: 'Projet personnel et professionnel', cm: 0, td: 12, tp: 0, ptut: 0, status: 'VERROUILLEE', ue: ['BC5'] },
+    { code: 'R1.09', title: 'Algorithmique et programmation', cm: 4, td: 8, tp: 16, ptut: 0, status: 'VALIDEE', ue: ['BC4'] },
+    { code: 'R1.10', title: 'Économie et gestion', cm: 6, td: 10, tp: 0, ptut: 0, status: 'A_VALIDER', ue: ['BC5'] },
+    { code: 'S1.01', title: 'SAÉ 1.01 Concevoir un site vitrine', cm: 0, td: 4, tp: 0, ptut: 30, status: 'VERROUILLEE', ue: ['BC2', 'BC4'] },
     { code: 'R1.11', title: 'Ancienne ressource (supprimée de la maquette)', cm: 0, td: 10, tp: 0, ptut: 0, status: 'HORS_SERVICE', ue: [] },
   ];
   type C = { id: string; seed: CourseSeed; leadIdx: number };
-  const courses: C[] = maquette.map((seed, i) => ({ id: nid(), seed, leadIdx: i % mmiTeachers.length }));
+  const courses: C[] = maquette.map((seed, i) => ({ id: nid(), seed, leadIdx: (i + 3) % mmiTeachers.length }));
   await prisma.course.createMany({
     data: courses.map(({ id, seed }) => ({
       id, organizationId: O, departmentId: mmiId, academicYearId: yearId, programId: progMmi1, periodId: s1,
       code: seed.code, title: seed.title, hoursCm: seed.cm, hoursTd: seed.td, hoursTp: seed.tp, hoursPtut: seed.ptut,
       sessionMinutes: 90, groupsTd: 3, groupsTp: 6, status: seed.status,
+      ...(seed.status === 'VALIDEE' || seed.status === 'VERROUILLEE' ? { submittedAt: at('2026-06-02T09:00:00Z'), validatedAt: at('2026-06-10T09:00:00Z'), validatedById: chefUser.id! } : {}),
+      ...(seed.status === 'A_VALIDER' ? { submittedAt: at('2026-12-02T09:00:00Z') } : {}),
+      ...(seed.status === 'VERROUILLEE' ? { lockedAt: at('2026-07-01T09:00:00Z'), lockedById: chefUser.id!, statusComment: 'Maquette figée pour l’année' } : {}),
+    })),
+  });
+  // Année suivante : fiches en brouillon, prêtes à recevoir la duplication des espaces de cours.
+  const nextCourses = [courses[0]!, courses[1]!, courses[8]!].map((from) => ({ id: nid(), from }));
+  await prisma.course.createMany({
+    data: nextCourses.map(({ id, from }) => ({
+      id, organizationId: O, departmentId: mmiId, academicYearId: nextYearId, programId: progMmi1, periodId: n1,
+      code: from.seed.code, title: from.seed.title, hoursCm: from.seed.cm, hoursTd: from.seed.td, hoursTp: from.seed.tp, hoursPtut: from.seed.ptut,
+      sessionMinutes: 90, groupsTd: 3, groupsTp: 6, status: 'BROUILLON' as const,
     })),
   });
   await prisma.courseCoefficient.createMany({
@@ -351,11 +425,20 @@ async function main() {
   for (const c of courses) {
     const lead = mmiTeachers[c.leadIdx]!.user;
     const second = mmiTeachers[(c.leadIdx + 3) % mmiTeachers.length]!.user;
-    staff.push({ organizationId: O, courseId: c.id, teacherId: lead.id!, lead: true, hoursCm: c.seed.cm, hoursTd: Math.ceil(c.seed.td / 2), hoursTp: Math.ceil(c.seed.tp / 2), hoursPtut: c.seed.ptut, groupsTd: 2, groupsTp: 3 });
+    const co = ['R1.04', 'S1.01'].includes(c.seed.code); // co-enseignement : les heures sont partagées
+    staff.push({ organizationId: O, courseId: c.id, teacherId: lead.id!, lead: true, coTeaching: co, coTeachingShare: co ? 0.5 : 1, hoursCm: c.seed.cm, hoursTd: Math.ceil(c.seed.td / 2), hoursTp: Math.ceil(c.seed.tp / 2), hoursPtut: c.seed.ptut, groupsTd: 2, groupsTp: 3 });
     if (c.seed.td + c.seed.tp > 0)
-      staff.push({ organizationId: O, courseId: c.id, teacherId: second.id!, lead: false, hoursTd: Math.floor(c.seed.td / 2), hoursTp: Math.floor(c.seed.tp / 2), groupsTd: 1, groupsTp: 3 });
+      staff.push({ organizationId: O, courseId: c.id, teacherId: second.id!, lead: false, coTeaching: co, coTeachingShare: co ? 0.5 : 1, hoursTd: Math.floor(c.seed.td / 2), hoursTp: Math.floor(c.seed.tp / 2), groupsTd: 1, groupsTp: 3 });
   }
   await prisma.courseStaff.createMany({ data: staff });
+  await prisma.serviceReduction.createMany({
+    data: [
+      { organizationId: O, teacherId: chefUser.id!, academicYearId: yearId, kind: 'MANDAT', label: 'Direction du département', hours: 96 },
+      { organizationId: O, teacherId: edtUser.id!, academicYearId: yearId, kind: 'RESPONSABILITE_PEDAGOGIQUE', label: 'Responsable des emplois du temps', hours: 24 },
+      { organizationId: O, teacherId: respFormationUser.id!, academicYearId: yearId, kind: 'RESPONSABILITE_PEDAGOGIQUE', label: 'Responsable de la formation', hours: 48 },
+      { organizationId: O, teacherId: mmiTeachers[6]!.user.id!, academicYearId: yearId, kind: 'RECHERCHE', label: 'Décharge de recherche', hours: 32 },
+    ],
+  });
 
   // Progression détaillée de R1.01 et R1.09, avec dépendances.
   const progItems: Prisma.ProgressionItemCreateManyInput[] = [];
@@ -404,6 +487,17 @@ async function main() {
     tc(7, { status: 'EXPIREE', recurrence: 'PONCTUELLE', startsOn: d('2026-09-14'), endsOn: d('2026-09-18'), weekdays: [], reason: 'Colloque en septembre', submittedAt: at('2026-05-02T08:00:00Z'), expiresAt: at('2026-06-30T00:00:00Z') }),
     tc(8, { status: 'ACCEPTEE_DURE', kind: 'MAX_HEURES_JOUR', recurrence: 'PERIODE', weekdays: [], value: 6, reason: 'Limitation médicale du temps de présence (aménagement de poste)', submittedAt: at('2026-06-10T09:00:00Z') }),
     tc(9, { status: 'SOUMISE', kind: 'REGROUPEMENT_JOURS', recurrence: 'PERIODE', weekdays: [], value: 3, reason: 'Concentrer les enseignements sur trois jours', submittedAt: at('2026-06-22T16:00:00Z'), hardness: 'PREFERENCE', weight: 4 }),
+    // 8 : transmise au chef (au-dessus du seuil).
+    tc(10, { status: 'TRANSMISE', recurrence: 'HEBDOMADAIRE', weekdays: [1, 2], startMinute: 480, endMinute: 1035, reason: 'Mission d’enseignement dans une autre composante le lundi et le mardi', submittedAt: at('2026-06-16T09:00:00Z'), transmittedAt: at('2026-06-19T09:00:00Z'), transmittedById: edtUser.id!, transmissionNote: 'Retire 20 créneaux : au-dessus du seuil, décision du chef de département.', estimatedImpact: { slotsLost: 20, sessionsAffected: 9, score: 0.22 } }),
+    // 9 : acceptée en partie (plage retenue plus étroite).
+    tc(11, { status: 'PARTIELLE', recurrence: 'HEBDOMADAIRE', weekdays: [3], startMinute: 480, endMinute: 1035, reason: 'Responsabilité d’un laboratoire le mercredi', submittedAt: at('2026-06-13T09:00:00Z'), retainedWeekdays: [3], retainedStartMinute: 480, retainedEndMinute: 780, estimatedImpact: { slotsLost: 3, sessionsAffected: 2, score: 0.05 } }),
+    // 10 : refusée puis contestée, déposée après le verrouillage du jeu de contraintes.
+    tc(12, { status: 'SOUMISE', recurrence: 'PERIODE', weekdays: [1, 2, 3, 4, 5], startMinute: 480, endMinute: 570, reason: 'Contestation : contrainte d’horaires de crèche', submittedAt: at('2026-07-08T09:00:00Z'), contestationCount: 1, afterLock: true }),
+    // 11 : portée restreinte à une matière.
+    tc(13, { status: 'ACCEPTEE_PREFERENCE', scope: 'MATIERE', courseId: courses[3]!.id, kind: 'PLAGE_SOUHAITEE', recurrence: 'HEBDOMADAIRE', weekdays: [2, 4], startMinute: 840, endMinute: 1035, reason: 'Studio disponible seulement l’après-midi', submittedAt: at('2026-06-11T09:00:00Z'), hardness: 'PREFERENCE', weight: 7 }),
+    // 12 et 13 : semestre 2, fenêtre de saisie ouverte.
+    tc(4, { periodId: s2, status: 'SOUMISE', recurrence: 'HEBDOMADAIRE', weekdays: [5], startMinute: 840, endMinute: 1035, reason: 'Activité professionnelle le vendredi après-midi', submittedAt: at('2026-12-07T09:00:00Z'), estimatedImpact: { slotsLost: 2, sessionsAffected: 1, score: 0.02 } }),
+    tc(3, { periodId: s2, status: 'BROUILLON', scope: 'TYPE_SEANCE', sessionKind: 'TP', recurrence: 'HEBDOMADAIRE', weekdays: [1], startMinute: 480, endMinute: 780, reason: 'Pas de TP le lundi matin (déplacement)' }),
   ];
   await prisma.teacherConstraint.createMany({ data: constraints });
   const decisionOf = (c: (typeof constraints)[number], outcome: Prisma.ConstraintDecisionCreateManyInput['outcome'], reason: string, iso: string): Prisma.ConstraintDecisionCreateManyInput => ({
@@ -416,6 +510,16 @@ async function main() {
       decisionOf(constraints[4]!, 'REFUSEE', 'Incompatible avec les créneaux de la promotion.', '2026-06-21T10:00:00Z'),
       decisionOf(constraints[5]!, 'EXPIREE', 'Délai de dépôt dépassé.', '2026-07-01T00:00:00Z'),
       decisionOf(constraints[6]!, 'ACCEPTEE_DURE', 'Aménagement de poste confirmé par la direction.', '2026-06-12T10:00:00Z'),
+      decisionOf(constraints[8]!, 'TRANSMISE', 'Retire 20 créneaux : au-dessus du seuil, décision du chef de département.', '2026-06-19T09:00:00Z'),
+      decisionOf(constraints[9]!, 'PARTIELLE', 'Seule la matinée est retenue : l’après-midi est nécessaire aux TP.', '2026-06-20T09:00:00Z'),
+      decisionOf(constraints[10]!, 'REFUSEE', 'Incompatible avec les créneaux de la promotion.', '2026-06-30T09:00:00Z'),
+      decisionOf(constraints[11]!, 'ACCEPTEE_PREFERENCE', 'Préférence retenue pour le studio.', '2026-06-18T09:00:00Z'),
+    ],
+  });
+  await prisma.constraintWindow.createMany({
+    data: [
+      { organizationId: O, departmentId: mmiId, periodId: s1, opensOn: d('2026-05-15'), closesOn: d('2026-06-30'), lockedAt: at('2026-07-05T00:00:00Z'), lockedById: edtUser.id! },
+      { organizationId: O, departmentId: mmiId, periodId: s2, opensOn: d('2026-11-02'), closesOn: d('2027-01-10') },
     ],
   });
 
@@ -455,7 +559,7 @@ async function main() {
   const roomsTd = rooms.filter((r) => ['B101', 'B102', 'B104'].includes(r.code));
   const roomsTp = rooms.filter((r) => ['D001', 'D002', 'C201'].includes(r.code));
   const firstSessions: string[] = [];
-  for (const c of courses.filter((x) => x.seed.status === 'VALIDE')) {
+  for (const c of courses.filter((x) => x.seed.status === 'VALIDEE' || x.seed.status === 'VERROUILLEE')) {
     const lead = mmiTeachers[c.leadIdx]!.user.id!;
     const add = (kind: 'CM' | 'TD' | 'TP', groupId: string, room: string) => {
       const { startsAt, endsAt } = prochainCreneau();
@@ -480,6 +584,39 @@ async function main() {
     sessionGroups.push({ organizationId: O, sessionId: id, groupId: gMmi.tds[0]!.td.id });
     sessionTeachers.push({ organizationId: O, sessionId: id, teacherId: mmiTeachers[c.leadIdx]!.user.id! });
   }
+
+  // Semaines publiées de décembre 2026 à janvier 2027 (hors vacances de Noël et semaine d'évaluations) :
+  // trois matières par semaine en rotation, un créneau par séance (aucun conflit par construction).
+  const semainesHiver = ['2026-11-30', '2026-12-07', '2026-12-14', '2027-01-04', '2027-01-18', '2027-01-25'];
+  const coursPlaces = courses.filter((x) => x.seed.status === 'VALIDEE' || x.seed.status === 'VERROUILLEE');
+  const winter: { id: string; courseId: string; code: string; kind: 'CM' | 'TD' | 'TP'; startsAt: Date }[] = [];
+  semainesHiver.forEach((lundi, w) => {
+    let slot = 0;
+    for (let k = 0; k < 3; k++) {
+      const c = coursPlaces[(w * 3 + k) % coursPlaces.length]!;
+      const lead = mmiTeachers[c.leadIdx]!.user.id!;
+      const add = (kind: 'CM' | 'TD' | 'TP', groupId: string, room: string) => {
+        const jour = Math.floor(slot / heures.length);
+        const heure = heures[slot % heures.length]!;
+        slot++;
+        const day = new Date(Date.parse(`${lundi}T00:00:00Z`) + jour * 86400000).toISOString().slice(0, 10);
+        const startsAt = at(`${day}T${heure}:00${day < '2026-10-25' ? '+02:00' : '+01:00'}`);
+        const id = nid();
+        sessions.push({ id, organizationId: O, departmentId: mmiId, draftId: draft1, courseId: c.id, kind, status: 'PUBLIEE', startsAt, endsAt: new Date(startsAt.getTime() + 90 * 60000), roomId: room });
+        sessionGroups.push({ organizationId: O, sessionId: id, groupId });
+        sessionTeachers.push({ organizationId: O, sessionId: id, teacherId: lead });
+        winter.push({ id, courseId: c.id, code: c.seed.code, kind, startsAt });
+      };
+      if (c.seed.cm > 0) add('CM', gMmi.promo.id, amphi.id);
+      gMmi.tds.forEach(({ td, tps }, i) => {
+        if (c.seed.td > 0) add('TD', td.id, roomsTd[i % roomsTd.length]!.id);
+        if (c.seed.tp > 0) add('TP', tps[0]!.id, roomsTp[i % roomsTp.length]!.id);
+      });
+    }
+  });
+  const maintenant = new Date('2026-12-16T12:00:00Z');
+  const aVenir = winter.filter((x) => x.startsAt > maintenant);
+
   await prisma.session.createMany({ data: sessions });
   await prisma.sessionGroup.createMany({ data: sessionGroups });
   await prisma.sessionTeacher.createMany({ data: sessionTeachers });
@@ -489,20 +626,44 @@ async function main() {
       { organizationId: O, sessionId: firstSessions[5]!, kind: 'DEPLACEMENT', authorId: edtUser.id!, reason: 'Absence de l’enseignant', before: { startsAt: '2026-09-08T08:00:00+02:00' }, after: { startsAt: '2026-09-10T08:00:00+02:00' } },
     ],
   });
+  const roomByCode = (code: string) => rooms.find((r) => r.code === code)!;
+  const serieId = nid();
   await prisma.roomBooking.createMany({
     data: [
-      { organizationId: O, roomId: rooms.find((r) => r.code === 'S1')!.id, bookedById: mmiTeachers[4]!.user.id!, startsAt: at('2026-10-01T17:30:00+02:00'), endsAt: at('2026-10-01T19:00:00+02:00'), purpose: 'Tournage libre du club vidéo', status: 'CONFIRMEE' },
-      { organizationId: O, roomId: amphi.id, bookedById: mmiTeachers[5]!.user.id!, startsAt: at('2026-10-08T17:30:00+02:00'), endsAt: at('2026-10-08T19:30:00+02:00'), purpose: 'Conférence invitée', status: 'DEMANDEE' },
+      { organizationId: O, roomId: roomByCode('S1').id, bookedById: mmiTeachers[4]!.user.id!, startsAt: at('2027-01-06T17:30:00+01:00'), endsAt: at('2027-01-06T19:00:00+01:00'), purpose: 'Tournage libre du club vidéo', attendance: 12, status: 'CONFIRMEE', decidedById: gestionnaire.id!, decidedAt: at('2026-12-10T09:00:00Z'), decisionNotifiedAt: at('2026-12-10T09:05:00Z') },
+      { organizationId: O, roomId: amphi.id, bookedById: mmiTeachers[5]!.user.id!, startsAt: at('2027-01-14T17:30:00+01:00'), endsAt: at('2027-01-14T19:30:00+01:00'), purpose: 'Conférence invitée', attendance: 120, status: 'DEMANDEE' },
+      { organizationId: O, roomId: roomByCode('B104').id, bookedById: mmiTeachers[6]!.user.id!, startsAt: at('2026-12-17T17:30:00+01:00'), endsAt: at('2026-12-17T19:00:00+01:00'), purpose: 'Réunion de préparation du forum', attendance: 55, status: 'REFUSEE', refusalReason: 'L’effectif dépasse la capacité de la salle (40 places).', decidedById: gestionnaire.id!, decidedAt: at('2026-12-12T10:00:00Z'), decisionNotifiedAt: at('2026-12-12T10:02:00Z') },
+      { organizationId: O, roomId: roomByCode('S2').id, bookedById: mmiTeachers[7]!.user.id!, startsAt: at('2026-12-18T12:00:00+01:00'), endsAt: at('2026-12-18T13:30:00+01:00'), purpose: 'Enregistrement du podcast de l’association', attendance: 6, status: 'ANNULEE', refusalReason: 'Annulée par le demandeur.' },
+      ...[7, 14, 21].map((jour) => ({ organizationId: O, roomId: roomByCode('D002').id, bookedById: mmiTeachers[8]!.user.id!, startsAt: at(`2027-01-${String(jour).padStart(2, '0')}T17:30:00+01:00`), endsAt: at(`2027-01-${String(jour).padStart(2, '0')}T19:00:00+01:00`), purpose: 'Atelier hebdomadaire de montage', attendance: 15, status: 'CONFIRMEE' as const, seriesId: serieId, decidedById: gestionnaire.id!, decidedAt: at('2026-12-14T09:00:00Z') })),
+    ],
+  });
+  await prisma.roomBlock.createMany({
+    data: [
+      { organizationId: O, roomId: roomByCode('S1').id, kind: 'TRAVAUX', startsAt: at('2027-01-25T08:00:00+01:00'), endsAt: at('2027-01-27T18:00:00+01:00'), reason: 'Remplacement de l’éclairage du plateau', createdById: gestionnaire.id! },
+      { organizationId: O, roomId: amphi.id, kind: 'EVENEMENT', startsAt: at('2027-01-12T07:00:00+01:00'), endsAt: at('2027-01-12T19:00:00+01:00'), reason: 'Épreuve commune de la semaine d’évaluations', createdById: edtUser.id! },
     ],
   });
 
-  // ---------------------------------------------------------------- Matériel
-  const categories = [
-    { name: 'Caméras', prefix: 'CAM', items: ['Caméra hybride', 'Caméra de poing'], acc: ['batterie', 'carte SD', 'sacoche'], h: 72 },
-    { name: 'Trépieds et stabilisateurs', prefix: 'TRP', items: ['Trépied vidéo', 'Stabilisateur'], acc: ['plateau'], h: 72 },
-    { name: 'Micros et enregistreurs', prefix: 'MIC', items: ['Micro canon', 'Enregistreur audio'], acc: ['bonnette', 'câble XLR'], h: 48 },
-    { name: 'Éclairage', prefix: 'ECL', items: ['Panneau LED', 'Projecteur Fresnel'], acc: ['pied', 'alimentation'], h: 48 },
-    { name: 'Ordinateurs portables', prefix: 'PC', items: ['Portable de prêt'], acc: ['chargeur', 'souris'], h: 168 },
+  // ---------------------------------------------------------------- Matériel (règles façon Matos MMI)
+  const lieuRetrait = 'Magasin du matériel, bâtiment D : de 9 h à 12 h et de 14 h à 17 h';
+  const salleRetrait = roomByCode('MAT').id;
+  const demiJournees = [
+    { label: 'Matin', weekdays: [1, 2, 3, 4, 5], start: 480, end: 720 },
+    { label: 'Après-midi', weekdays: [1, 2, 3, 4, 5], start: 780, end: 1080 },
+  ];
+  const creneauxRetrait = [
+    { label: 'Retrait du matin', weekdays: [1, 2, 3, 4, 5], start: 540, end: 720 },
+    { label: 'Retrait de l’après-midi', weekdays: [1, 2, 3, 4, 5], start: 840, end: 1020 },
+  ];
+  type Cat = { name: string; items: string[]; acc: string[]; h: number; unit: 'DEMI_JOURNEE' | 'CRENEAU'; perLoan: number; perType: number | null; validation: boolean };
+  const categories: Cat[] = [
+    { name: 'Caméras', items: ['Caméra hybride', 'Caméra de poing'], acc: ['batterie', 'carte SD', 'sacoche'], h: 24, unit: 'DEMI_JOURNEE', perLoan: 3, perType: null, validation: true },
+    { name: 'Trépieds et stabilisateurs', items: ['Trépied vidéo', 'Stabilisateur'], acc: ['plateau'], h: 24, unit: 'DEMI_JOURNEE', perLoan: 3, perType: null, validation: true },
+    { name: 'Micros et enregistreurs', items: ['Micro canon', 'Enregistreur audio'], acc: ['bonnette', 'câble XLR'], h: 24, unit: 'DEMI_JOURNEE', perLoan: 4, perType: null, validation: true },
+    { name: 'Éclairage', items: ['Panneau LED', 'Projecteur Fresnel'], acc: ['pied', 'alimentation'], h: 24, unit: 'DEMI_JOURNEE', perLoan: 4, perType: null, validation: true },
+    { name: 'Casques VR', items: ['Casque de réalité virtuelle'], acc: ['manettes', 'chargeur'], h: 168, unit: 'CRENEAU', perLoan: 1, perType: null, validation: true },
+    { name: 'Tablettes', items: ['Tablette graphique', 'Tablette tactile'], acc: ['stylet', 'chargeur'], h: 168, unit: 'CRENEAU', perLoan: 1, perType: null, validation: false },
+    { name: 'Accessoires', items: ['Batterie de rechange', 'Carte SD 128 Go', 'Câble XLR 5 m'], acc: [], h: 24, unit: 'DEMI_JOURNEE', perLoan: 6, perType: 1, validation: false },
   ];
   const catIds: string[] = [];
   const itemIds: { id: string; cat: number }[] = [];
@@ -510,13 +671,13 @@ async function main() {
     data: categories.map((c) => {
       const id = nid();
       catIds.push(id);
-      return { id, organizationId: O, departmentId: mmiId, name: c.name, description: `Matériel du département MMI : ${c.name.toLowerCase()}` };
+      return { id, organizationId: O, departmentId: mmiId, name: c.name, description: `Matériel du département MMI : ${c.name.toLowerCase()}`, pickupRoomId: salleRetrait, pickupLocation: lieuRetrait };
     }),
   });
   await prisma.loanRule.createMany({
     data: categories.map((c, i) => ({
-      organizationId: O, categoryId: catIds[i]!, maxDurationHours: c.h, minNoticeHours: 24, maxItemsPerLoan: 4,
-      allowedWindows: [{ weekdays: [1, 2, 3, 4, 5], start: 540, end: 1020 }], requiresValidation: i !== 4,
+      organizationId: O, categoryId: catIds[i]!, maxDurationHours: c.h, minNoticeHours: 24, maxItemsPerLoan: c.perLoan, maxItemsPerType: c.perType,
+      bookingUnit: c.unit, allowedWindows: c.unit === 'DEMI_JOURNEE' ? demiJournees : creneauxRetrait, requiresValidation: c.validation,
     })),
   });
   const items: Prisma.EquipmentItemCreateManyInput[] = [];
@@ -534,32 +695,57 @@ async function main() {
   });
   await prisma.equipmentItem.createMany({ data: items });
 
-  const studentsMmi = students.filter((s) => s.dept === 'MMI');
-  const loanDefs: { status: Prisma.LoanCreateManyInput['status']; cat: number; day: string; reason: string }[] = [
-    { status: 'DEMANDE', cat: 0, day: '2026-10-05', reason: 'Tournage du court-métrage de la SAÉ 1.01' },
-    { status: 'VALIDE', cat: 2, day: '2026-10-06', reason: 'Enregistrement d’un podcast' },
-    { status: 'SORTI', cat: 0, day: '2026-09-28', reason: 'Reportage sur le festival du quartier' },
-    { status: 'RENDU', cat: 1, day: '2026-09-14', reason: 'Prises de vue pour le portfolio' },
-    { status: 'RENDU', cat: 3, day: '2026-09-16', reason: 'Portrait en studio' },
-    { status: 'EN_RETARD', cat: 0, day: '2026-09-21', reason: 'Interview pour la ressource Culture numérique' },
-    { status: 'REFUSE', cat: 4, day: '2026-09-24', reason: 'Demande de portable pour un usage personnel' },
-    { status: 'RENDU', cat: 2, day: '2026-09-10', reason: 'Prise de son pour un montage' },
+  // Besoins de matériel déclarés par les enseignants pour des séances à venir.
+  const besoinsDef: [string, number, number, string][] = [
+    ['R1.04', 0, 1, 'Une caméra par binôme ; batterie et carte SD fournies par le magasin.'],
+    ['R1.04', 2, 1, 'Un enregistreur audio par binôme.'],
+    ['R1.03', 3, 1, 'Un panneau LED pour la séance de portrait.'],
+    ['R1.09', 5, 1, 'Une tablette pour tester l’interface tactile.'],
+    ['R1.01', 4, 1, 'Un casque pour la démonstration de réalité virtuelle.'],
   ];
-  const loans: Prisma.LoanCreateManyInput[] = [];
+  const besoins: (Prisma.CourseEquipmentNeedCreateManyInput & { id: string; startsAt: Date })[] = [];
+  for (const [code, cat, qty, instruction] of besoinsDef) {
+    const seance = aVenir.find((x) => x.code === code && x.kind === 'TP');
+    const cours = courses.find((x) => x.seed.code === code)!;
+    if (!seance) continue;
+    besoins.push({
+      id: nid(), organizationId: O, sessionId: seance.id, categoryId: catIds[cat]!, quantityPerStudent: qty,
+      deadline: new Date(seance.startsAt.getTime() - 48 * 3600000), instruction, declaredById: mmiTeachers[cours.leadIdx]!.user.id!, startsAt: seance.startsAt,
+    });
+  }
+  await prisma.courseEquipmentNeed.createMany({ data: besoins.map(({ startsAt, ...b }) => (void startsAt, b)) });
+
+  const studentsMmi = students.filter((s) => s.dept === 'MMI');
+  type LoanDef = { status: Prisma.LoanCreateManyInput['status']; cat: number; start: string; reason: string; kind: 'COURS' | 'SAE' | 'PERSO' | 'ASSO'; need?: number; cancel?: string; note?: string };
+  const loanDefs: LoanDef[] = [
+    { status: 'DEMANDE', cat: 0, start: '2027-01-17T13:00:00+01:00', reason: 'Tournage de la séance de production audio et vidéo', kind: 'COURS', need: 0 },
+    { status: 'VALIDE', cat: 2, start: '2026-12-17T08:00:00+01:00', reason: 'Enregistrement d’un podcast', kind: 'SAE' },
+    { status: 'SORTI', cat: 0, start: '2026-12-16T09:00:00+01:00', reason: 'Reportage sur le marché de Noël', kind: 'PERSO' },
+    { status: 'RENDU', cat: 1, start: '2026-11-18T08:00:00+01:00', reason: 'Prises de vue pour le portfolio', kind: 'PERSO' },
+    { status: 'RENDU', cat: 3, start: '2026-11-25T13:00:00+01:00', reason: 'Portrait en studio', kind: 'COURS' },
+    { status: 'EN_RETARD', cat: 0, start: '2026-12-10T08:00:00+01:00', reason: 'Interview pour la ressource Culture numérique', kind: 'COURS' },
+    { status: 'REFUSE', cat: 4, start: '2026-12-03T09:00:00+01:00', reason: 'Demande de casque pour un usage personnel', kind: 'PERSO', note: 'Le prêt est réservé aux projets pédagogiques.' },
+    { status: 'RENDU', cat: 2, start: '2026-11-12T08:00:00+01:00', reason: 'Captation du gala de l’association', kind: 'ASSO' },
+    { status: 'ANNULE', cat: 5, start: '2026-12-14T13:00:00+01:00', reason: 'Prise de notes graphiques pendant le CM', kind: 'COURS', cancel: 'Séance déplacée : l’emprunt n’est plus nécessaire.' },
+  ];
+  const loans: (Prisma.LoanCreateManyInput & { id: string })[] = [];
   const loanItems: Prisma.LoanItemCreateManyInput[] = [];
   loanDefs.forEach((l, i) => {
     const id = nid();
-    const start = at(`${l.day}T10:00:00+02:00`);
-    const end = new Date(start.getTime() + 48 * 3600000);
+    const besoin = l.need !== undefined ? besoins[l.need] : undefined;
+    const start = besoin ? new Date(besoin.startsAt.getTime() - 3600000) : at(l.start);
+    const end = new Date(start.getTime() + categories[l.cat]!.h * 3600000);
     const out = ['SORTI', 'RENDU', 'EN_RETARD'].includes(l.status!);
     loans.push({
-      id, organizationId: O, borrowerId: studentsMmi[i * 7]!.user.id!, validatedById: l.status === 'DEMANDE' ? null : gestionnaire.id!,
+      id, organizationId: O, borrowerId: studentsMmi[i * 7]!.user.id!, validatedById: ['DEMANDE', 'ANNULE'].includes(l.status!) ? null : gestionnaire.id!,
       status: l.status, plannedStart: start, plannedEnd: end, pickedUpAt: out ? start : null,
-      returnedAt: l.status === 'RENDU' ? end : null, projectReason: l.reason,
-      sessionId: i === 0 ? firstSessions[3]! : null, decisionNote: l.status === 'REFUSE' ? 'Le prêt est réservé aux projets pédagogiques.' : null,
+      returnedAt: l.status === 'RENDU' ? end : null, projectKind: l.kind, projectReason: l.reason,
+      pickupRoomId: salleRetrait, pickupLocation: lieuRetrait,
+      cancelledAt: l.status === 'ANNULE' ? at('2026-12-13T16:00:00Z') : null, cancelReason: l.cancel ?? null,
+      needId: besoin?.id ?? null, sessionId: besoin?.sessionId ?? null, decisionNote: l.note ?? null,
     });
     const owned = itemIds.filter((it) => it.cat === l.cat);
-    for (let k = 0; k < 2; k++)
+    for (let k = 0; k < (categories[l.cat]!.perLoan > 1 ? 2 : 1); k++)
       loanItems.push({ organizationId: O, loanId: id, itemId: owned[(i + k) % owned.length]!.id, returnCondition: l.status === 'RENDU' ? 'BON' : null });
   });
   await prisma.loan.createMany({ data: loans });
@@ -567,20 +753,26 @@ async function main() {
   await prisma.equipmentIncident.createMany({
     data: [
       { organizationId: O, itemId: itemIds[5]!.id, kind: 'PANNE', description: 'La batterie ne tient plus la charge.', status: 'EN_REPARATION', reportedById: gestionnaire.id! },
-      { organizationId: O, itemId: itemIds[12]!.id, loanId: loans[3]!.id, kind: 'DEGRADATION', description: 'Rayure sur la plaque de fixation.', status: 'RESOLU', reportedById: gestionnaire.id!, resolvedAt: at('2026-09-20T12:00:00Z') },
+      { organizationId: O, itemId: itemIds[8]!.id, loanId: loans[3]!.id, kind: 'DEGRADATION', description: 'Rayure sur la plaque de fixation.', status: 'RESOLU', reportedById: gestionnaire.id!, resolvedAt: at('2026-11-20T12:00:00Z') },
     ],
   });
 
   // ---------------------------------------------------------------- Cours en ligne
   const spaces = [courses[0]!, courses[8]!, courses[1]!].map((c) => ({ id: nid(), course: c }));
-  await prisma.courseSpace.createMany({ data: spaces.map((s) => ({ id: s.id, organizationId: O, courseId: s.course.id, title: s.course.seed.title })) });
+  await prisma.courseSpace.createMany({ data: spaces.map((s) => ({ id: s.id, organizationId: O, courseId: s.course.id, title: s.course.seed.title, status: 'ACTIVE' as const })) });
+  // Espaces de l'année suivante, préparés par duplication des espaces actifs.
+  await prisma.courseSpace.createMany({
+    data: nextCourses.map((n, i) => ({ organizationId: O, courseId: n.id, title: n.from.seed.title, status: 'A_VENIR' as const, sourceSpaceId: spaces[i]!.id })),
+  });
+  const pageOf = new Map<string, { racine: string; chap1: string }>();
+  const audiences: Prisma.CoursePageAudienceCreateManyInput[] = [];
   const pages: Prisma.CoursePageCreateManyInput[] = [];
   const versions: Prisma.CoursePageVersionCreateManyInput[] = [];
   const attachments: Prisma.AttachmentCreateManyInput[] = [];
   for (const sp of spaces) {
     const author = mmiTeachers[sp.course.leadIdx]!.user.id!;
     const racine = nid();
-    const mk = (id: string, parentId: string | null, slug: string, title: string, position: number, md: string, published: boolean, visibility: 'ENSEIGNANTS' | 'INSCRITS' | 'ORGANISATION', version = 1) => {
+    const mk = (id: string, parentId: string | null, slug: string, title: string, position: number, md: string, published: boolean, visibility: 'ENSEIGNANTS' | 'INSCRITS' | 'ORGANISATION' | 'DEPARTEMENTS' | 'GROUPES', version = 1) => {
       pages.push({ id, organizationId: O, spaceId: sp.id, parentId, slug, title, position, contentMd: md, version, published, visibility, authorId: author });
       for (let v = 1; v <= version; v++)
         versions.push({ organizationId: O, pageId: id, version: v, title, contentMd: v === version ? md : md.replace(/\n.*$/, '\n(première rédaction)'), authorId: author });
@@ -590,11 +782,29 @@ async function main() {
     mk(chap1, null, 'chapitre-1', 'Chapitre 1', 1, '# Chapitre 1\n\nNotions de base et premiers exercices.\n', true, 'INSCRITS');
     mk(nid(), chap1, 'exercices', 'Exercices', 0, '## Exercices\n\n1. Premier exercice\n2. Second exercice\n', true, 'INSCRITS');
     mk(nid(), null, 'corriges', 'Corrigés (enseignants)', 2, '# Corrigés\n\nRéservé à l’équipe pédagogique.\n', false, 'ENSEIGNANTS');
+    pageOf.set(sp.course.id, { racine, chap1 });
+    // Publication programmée : visible à la reprise de janvier.
+    const programmee = nid();
+    mk(programmee, null, 'ressources-janvier', 'Ressources de la reprise', 3, '# Ressources de la reprise\n\nSujets et consignes de la semaine d’évaluations.\n', true, 'INSCRITS');
+    pages.find((p) => p.id === programmee)!.publishAt = at('2027-01-04T07:00:00Z');
+    // Visibilité par département, puis par groupe.
+    const annonce = nid();
+    mk(annonce, null, 'annonce-departement', 'Annonce au département', 4, '# Annonce\n\nInformation à destination de tout le département.\n', true, 'DEPARTEMENTS');
+    audiences.push({ organizationId: O, pageId: annonce, departmentId: mmiId });
+    const consignes = nid();
+    mk(consignes, null, 'consignes-td-a', 'Consignes du groupe TD A', 5, '# Consignes\n\nTravail préparatoire pour le groupe MMI1-A.\n', true, 'GROUPES');
+    audiences.push({ organizationId: O, pageId: consignes, groupId: gMmi.tds[0]!.td.id });
     attachments.push({ organizationId: O, spaceId: sp.id, pageId: chap1, fileName: 'support-chapitre-1.pdf', mimeType: 'application/pdf', sizeBytes: 248_000, storageKey: `demo/cours/${sp.id}/support-chapitre-1.pdf`, uploadedById: author });
   }
   await prisma.coursePage.createMany({ data: pages });
   await prisma.coursePageVersion.createMany({ data: versions });
   await prisma.attachment.createMany({ data: attachments });
+  await prisma.coursePageAudience.createMany({ data: audiences });
+  // Séances liées aux pages de cours : le CM à la présentation, les TD et TP au chapitre.
+  for (const [courseId, { racine, chap1 }] of pageOf) {
+    await prisma.session.updateMany({ where: { organizationId: O, courseId, kind: 'CM' }, data: { coursePageId: racine } });
+    await prisma.session.updateMany({ where: { organizationId: O, courseId, kind: { in: ['TD', 'TP'] } }, data: { coursePageId: chap1 } });
+  }
 
   // ---------------------------------------------------------------- Scolarité (MMI)
   const evals = [courses[0]!, courses[1]!, courses[8]!].map((c, i) => ({
@@ -610,26 +820,74 @@ async function main() {
       grades.push({ organizationId: O, evaluationId: e.id, studentId: s.user.id!, status: absent ? 'ABSENT' : 'NOTE', value: absent ? null : faker.number.float({ min: 5, max: 19, fractionDigits: 2 }) });
     }
   await prisma.grade.createMany({ data: grades });
+  await prisma.grade.updateMany({
+    where: { evaluationId: evals[1]!.id, studentId: studentsMmi[3]!.user.id! },
+    data: { status: 'ABSENT_JUSTIFIE', value: null, comment: 'Absence justifiée (convocation)' },
+  });
+  // Évaluation à venir dont les notes seront publiées automatiquement.
+  await prisma.evaluation.create({
+    data: { organizationId: O, courseId: courses[3]!.id, periodId: s1, title: 'Évaluation R1.04 (reprise)', kind: 'TP_NOTE', date: d('2027-01-12'), maxScore: 20, published: false, publishAt: at('2027-01-20T07:00:00Z') },
+  });
+  await prisma.makeUpRequest.createMany({
+    data: [
+      { organizationId: O, evaluationId: evals[0]!.id, studentId: studentsMmi[3]!.user.id!, status: 'DEMANDE', reason: 'Absent à l’évaluation pour une convocation officielle.' },
+      { organizationId: O, evaluationId: evals[0]!.id, studentId: studentsMmi[5]!.user.id!, status: 'ACCEPTE', reason: 'Absence justifiée le jour de l’évaluation.', response: 'Rattrapage accordé.', decidedById: mmiTeachers[courses[0]!.leadIdx]!.user.id!, decidedAt: at('2026-10-24T09:00:00Z'), scheduledAt: at('2027-01-20T09:45:00+01:00') },
+      { organizationId: O, evaluationId: evals[0]!.id, studentId: studentsMmi[9]!.user.id!, status: 'REFUSE', reason: 'Je n’étais pas disponible.', response: 'Aucune absence justifiée à cette date : le rattrapage est refusé.', automatic: true, decidedAt: at('2026-10-23T09:00:00Z') },
+    ],
+  });
 
   const absences: (Prisma.AbsenceCreateManyInput & { id: string })[] = [];
-  const justifs: Prisma.JustificationCreateManyInput[] = [];
+  const justifs: (Prisma.JustificationCreateManyInput & { id: string })[] = [];
+  const motifs = [
+    { code: 'sante', label: 'Raison de santé', category: 'SANTE' as const },
+    { code: 'transport', label: 'Panne de transport', category: 'TRANSPORT' as const },
+    { code: 'convocation', label: 'Convocation officielle', category: 'CONVOCATION' as const },
+    { code: 'entreprise', label: 'Obligation en entreprise', category: 'PROFESSIONNEL' as const },
+  ];
+  let courant: { studentId: string; jid: string } | null = null;
   for (let i = 0; i < 16; i++) {
-    const s = studentsMmi[faker.number.int({ min: 0, max: studentsMmi.length - 1 })]!;
+    const studentId: string = i === 1 && courant ? (courant as { studentId: string }).studentId : studentsMmi[faker.number.int({ min: 0, max: studentsMmi.length - 1 })]!.user.id!;
     const sid = firstSessions[i]!;
     const sess = sessions.find((x) => x.id === sid)!;
-    const justif = i % 3 !== 2;
-    const status = !justif ? 'NON_JUSTIFIEE' : i % 3 === 0 ? 'JUSTIFIEE' : 'EN_ATTENTE';
-    const a = { id: nid(), organizationId: O, studentId: s.user.id!, sessionId: sid, startsAt: sess.startsAt as Date, endsAt: sess.endsAt as Date, status } as const;
-    absences.push(a);
-    if (justif)
-      justifs.push({
-        organizationId: O, absenceId: a.id, studentId: s.user.id!, status: status === 'JUSTIFIEE' ? 'ACCEPTEE' : 'EN_ATTENTE',
-        documentReceived: true, decidedById: status === 'JUSTIFIEE' ? chefUser.id! : null, decidedAt: status === 'JUSTIFIEE' ? at('2026-09-30T09:00:00Z') : null,
-        decisionNote: status === 'JUSTIFIEE' ? 'Absence justifiée' : null,
-      });
+    const retard = i % 4 === 1;
+    const lateMinutes = retard ? 10 + i : null;
+    const justif = i % 3 !== 2 || i === 1;
+    const etat: 'ACCEPTEE' | 'EN_ATTENTE' | 'COMPLEMENT_DEMANDE' | 'REFUSEE' | null = !justif ? null : i === 1 ? 'ACCEPTEE' : i % 3 === 0 ? 'ACCEPTEE' : i === 4 ? 'COMPLEMENT_DEMANDE' : i === 10 ? 'REFUSEE' : 'EN_ATTENTE';
+    const status = etat === 'ACCEPTEE' ? 'JUSTIFIEE' : etat === null || etat === 'REFUSEE' ? 'NON_JUSTIFIEE' : 'EN_ATTENTE';
+    let jid: string | null = null;
+    if (justif) {
+      if (i === 1 && courant) jid = (courant as { jid: string }).jid; // un même justificatif couvre deux absences
+      else {
+        jid = nid();
+        const m = motifs[i % motifs.length]!;
+        const decide = etat === 'ACCEPTEE' || etat === 'REFUSEE';
+        justifs.push({
+          id: jid, organizationId: O, studentId, status: etat!, reasonCode: m.code, reasonLabel: m.label, category: m.category,
+          comment: i % 5 === 0 ? 'Merci de tenir compte de la pièce jointe.' : null, submittedAt: at('2026-09-29T08:00:00Z'), late: i === 7,
+          documentKey: `demo/justificatifs/${jid}.pdf`, documentName: 'justificatif.pdf', documentMime: 'application/pdf', documentSize: 118_000 + i * 1000,
+          documentDeleteAt: decide ? at('2026-10-30T09:00:00Z') : null,
+          complementRequest: etat === 'COMPLEMENT_DEMANDE' ? 'Merci de joindre la page complète du document.' : null,
+          decidedById: decide ? secretariat.id! : null, decidedAt: decide ? at('2026-09-30T09:00:00Z') : null,
+          decisionNote: etat === 'ACCEPTEE' ? 'Absence justifiée' : etat === 'REFUSEE' ? 'Pièce non conforme' : null,
+        });
+        courant = { studentId, jid };
+      }
+    }
+    absences.push({
+      id: nid(), organizationId: O, studentId, sessionId: sid, startsAt: sess.startsAt as Date,
+      endsAt: retard ? new Date((sess.startsAt as Date).getTime() + lateMinutes! * 60000) : (sess.endsAt as Date),
+      kind: retard ? 'RETARD' : 'ABSENCE', lateMinutes, status, justificationId: jid,
+    });
   }
-  await prisma.absence.createMany({ data: absences });
   await prisma.justification.createMany({ data: justifs });
+  await prisma.absence.createMany({ data: absences });
+  // Appels clôturés : les séances de septembre sont closes ; seul le secrétariat peut les corriger.
+  const enseignantDeSeance = new Map(sessionTeachers.map((t) => [t.sessionId, t.teacherId]));
+  await prisma.sessionAttendance.createMany({
+    data: firstSessions.slice(0, 40).map((sid) => ({
+      organizationId: O, sessionId: sid, closedAt: new Date((sessions.find((x) => x.id === sid)!.endsAt as Date).getTime() + 5 * 60000), closedById: enseignantDeSeance.get(sid) ?? null,
+    })),
+  });
 
   const results: (Prisma.SemesterResultCreateManyInput & { id: string })[] = studentsMmi.slice(0, 30).map((s) => ({
     id: nid(), organizationId: O, studentId: s.user.id!, periodId: s1, average: faker.number.float({ min: 7, max: 17, fractionDigits: 2 }), ectsEarned: 30,
@@ -643,8 +901,9 @@ async function main() {
   });
   await prisma.juryDecision.createMany({
     data: results.map((r, i) => ({
-      organizationId: O, semesterResultId: r.id, juryDate: d('2027-02-04'),
-      outcome: Number(r.average) >= 10 ? 'VALIDE' : i % 2 === 0 ? 'VALIDE_PAR_COMPENSATION' : 'AJOURNE',
+      organizationId: O, semesterResultId: r.id, juryDate: d('2027-02-04'), decidedById: chefUser.id!,
+      outcome: Number(r.average) >= 10 ? ('VALIDE' as const) : i % 2 === 0 ? ('VALIDE_PAR_COMPENSATION' as const) : ('AJOURNE' as const),
+      code: Number(r.average) >= 10 ? 'ADM' : i % 2 === 0 ? 'CMP' : 'AJ',
     })),
   });
   const entreprises = ['Atelier Pixel', 'Studio Lumen', 'Agence Boréal', 'Fabrique Numérique', 'Collectif Horizon', 'Agence Mistral'];
@@ -669,6 +928,22 @@ async function main() {
       { organizationId: O, userId: studentsMmi[2]!.user.id!, kind: 'COURS', title: 'Nouvelle page dans Intégration web', link: '/cours' },
     ],
   });
+  await prisma.icsFeed.createMany({
+    data: [
+      { organizationId: O, kind: 'PERSONNE', targetId: demoTeacher.id!, epoch: 1, lastUsedAt: at('2026-12-15T07:30:00Z') },
+      { organizationId: O, kind: 'GROUPE', targetId: gMmi.tds[0]!.td.id, epoch: 0 },
+      { organizationId: O, kind: 'GROUPE', targetId: gMmi.tds[1]!.td.id, epoch: 2, revokedAt: at('2026-12-10T10:00:00Z'), revokedById: edtUser.id! },
+      { organizationId: O, kind: 'SALLE', targetId: amphi.id, epoch: 0 },
+    ],
+  });
+  await prisma.integrationConnector.createMany({
+    data: [
+      { organizationId: O, kind: 'SSO', name: 'CAS de démonstration', status: 'INACTIF', enabled: false, config: { protocole: 'cas', url: 'https://cas.demo.invalid', attributs: { identifiant: 'uid', courriel: 'mail' } }, secretRef: 'CAS_CLIENT_SECRET' },
+      { organizationId: O, kind: 'SOLVEUR', name: 'Solveur d’emploi du temps', status: 'ACTIF', enabled: true, config: { url: 'http://localhost:8000', delaiMaxSecondes: 120 }, secretRef: 'SOLVER_API_KEY', lastCheckedAt: at('2026-12-15T08:00:00Z') },
+      { organizationId: O, kind: 'SCOLARITE', name: 'Application de scolarité', status: 'EN_ERREUR', enabled: true, config: { mode: 'connecte', url: 'https://scolarite.demo.invalid/api' }, secretRef: 'SCOLARITE_API_TOKEN', lastCheckedAt: at('2026-12-15T08:00:00Z'), lastError: 'Délai de réponse dépassé' },
+      { organizationId: O, kind: 'STOCKAGE', name: 'Stockage objet des pièces', status: 'ACTIF', enabled: true, config: { fournisseur: 's3', bucket: 'nexus-demo', region: 'eu-west-3' }, secretRef: 'S3_SECRET_KEY' },
+    ],
+  });
   await prisma.auditLog.createMany({
     data: [
       { organizationId: O, actorId: edtUser.id!, action: 'constraint.decide', entityType: 'TeacherConstraint', entityId: constraints[2]!.id, details: { outcome: 'ACCEPTEE_DURE' } },
@@ -678,6 +953,8 @@ async function main() {
     ],
   });
 
+  console.log('Comptes de démonstration (ssoSubject, courriel) :');
+  for (const [u, slug, role] of demoAccounts) console.log(`  ${role.padEnd(22)} demo-${slug.padEnd(22)} ${u.email}`);
   const compte = await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*)::bigint AS n FROM "User"`;
   console.log(`Seed terminé : tenant ${orgId}, ${compte[0]!.n} utilisateurs.`);
 }

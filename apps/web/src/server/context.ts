@@ -11,7 +11,11 @@ const ROLE_MAP: Record<Role, DbRole> = {
   etudiant: "ETUDIANT",
   enseignant: "ENSEIGNANT",
   "responsable-edt": "RESPONSABLE_EDT",
+  "responsable-formation": "RESPONSABLE_FORMATION",
+  "chef-departement": "CHEF_DEPARTEMENT",
   gestionnaire: "GESTIONNAIRE",
+  secretariat: "SECRETARIAT",
+  direction: "DIRECTION",
   administrateur: "ADMIN",
 };
 
