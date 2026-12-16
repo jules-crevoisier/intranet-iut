@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Eye, EyeOff, GripVertical, LayoutDashboard, RotateCcw } from "lucide-react";
+import { Eye, EyeOff, GripVertical, LayoutDashboard, Move, RotateCcw } from "lucide-react";
+import { Button as AriaButton, Menu, MenuItem, MenuTrigger, Popover } from "react-aria-components";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type DragEvent, type ReactNode } from "react";
 import { Button, IconButton, showToast } from "@/ui";
@@ -95,55 +96,69 @@ export function HomeGrid({ layout: initial, titles, nodes, profile, heading }: H
           <p className="rounded-lg border-2 border-dashed border-border p-6 text-center text-fg-muted">Déposez un bloc ici, ou utilisez les flèches d’un bloc pour le déplacer dans cette colonne.</p>
         ) : null}
         {list.map((key, i) => (
-          <div key={key} data-block-key={key} className={`flex min-w-0 flex-col gap-2 ${editing ? "rounded-lg border-2 border-dashed border-border p-2" : ""}`}>
+          <div
+            key={key}
+            data-block-key={key}
+            {...(editing
+              ? {
+                  draggable: true,
+                  onDragStart: (e: DragEvent) => {
+                    e.dataTransfer.setData("text/plain", key);
+                    e.dataTransfer.effectAllowed = "move";
+                    setDrag(key);
+                  },
+                  onDragEnd: () => {
+                    setDrag(null);
+                    setOver(null);
+                  },
+                }
+              : {})}
+            className={`relative flex min-w-0 flex-col gap-2 ${editing ? "cursor-grab rounded-lg border-2 border-dashed border-border p-2 pt-6 active:cursor-grabbing" : ""} ${editing && drag === key ? "opacity-40" : ""}`}
+          >
             {hint === i && drag ? <div aria-hidden className="h-1.5 rounded-full bg-accent" /> : null}
             {editing ? (
-              <div
-                draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.setData("text/plain", key);
-                  e.dataTransfer.effectAllowed = "move";
-                  setDrag(key);
-                }}
-                onDragEnd={() => {
-                  setDrag(null);
-                  setOver(null);
-                }}
-                className="flex cursor-grab flex-col gap-1 rounded-md bg-chip px-2 py-1.5 active:cursor-grabbing"
-                title="Glisser pour déplacer"
-              >
-                <div className="flex items-center gap-2">
-                  <GripVertical aria-hidden className="size-5 shrink-0 text-fg-muted" />
-                  <span className="min-w-0 font-medium">{titles[key]}</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-1">
-                  <IconButton label={`Monter « ${titles[key]} »`} icon={<ArrowUp aria-hidden />} isDisabled={i === 0} onPress={() => commit(shiftBlock(layout, key, -1), `« ${titles[key]} » monté : ${where(key)}.`)} />
-                  <IconButton label={`Descendre « ${titles[key]} »`} icon={<ArrowDown aria-hidden />} isDisabled={i === list.length - 1} onPress={() => commit(shiftBlock(layout, key, 1), `« ${titles[key]} » descendu : ${where(key)}.`)} />
-                  {zone !== "gauche" ? (
-                    <IconButton
-                      label={`Déplacer « ${titles[key]} » vers ${zone === "centre" ? zoneLabels.gauche.toLowerCase() : zoneLabels.centre.toLowerCase()}`}
-                      icon={<ArrowLeft aria-hidden />}
-                      onPress={() => {
-                        const to = zone === "centre" ? "gauche" : "centre";
-                        commit(moveBlock(layout, key, to), `« ${titles[key]} » déplacé : ${zoneLabels[to].toLowerCase()}.`);
+              <div className="absolute -top-4 right-3 z-10 flex items-center gap-0.5 rounded-md border border-border bg-surface px-1">
+                <GripVertical aria-hidden className="size-4 text-fg-muted" />
+                <MenuTrigger>
+                  <AriaButton
+                    aria-label={`Déplacer « ${titles[key]} »`}
+                    className="inline-flex size-9 items-center justify-center rounded-md text-fg-muted outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-accent data-[hovered]:bg-chip md:size-7"
+                  >
+                    <Move aria-hidden className="size-4" />
+                  </AriaButton>
+                  <Popover placement="bottom end" offset={4} className="z-50 min-w-56 rounded-[10px] border border-border bg-surface p-1 data-[entering]:animate-[ui-pop-in_120ms_ease-out]">
+                    <Menu
+                      aria-label={`Déplacer « ${titles[key]} »`}
+                      className="outline-none"
+                      onAction={(k) => {
+                        const t = titles[key];
+                        if (k === "haut") commit(shiftBlock(layout, key, -1), `« ${t} » monté : ${where(key)}.`);
+                        else if (k === "bas") commit(shiftBlock(layout, key, 1), `« ${t} » descendu : ${where(key)}.`);
+                        else commit(moveBlock(layout, key, k as Zone), `« ${t} » déplacé : ${zoneLabels[k as Zone].toLowerCase()}.`);
                       }}
-                    />
-                  ) : null}
-                  {zone !== "droite" ? (
-                    <IconButton
-                      label={`Déplacer « ${titles[key]} » vers ${zone === "gauche" ? zoneLabels.centre.toLowerCase() : zoneLabels.droite.toLowerCase()}`}
-                      icon={<ArrowRight aria-hidden />}
-                      onPress={() => {
-                        const to = zone === "gauche" ? "centre" : "droite";
-                        commit(moveBlock(layout, key, to), `« ${titles[key]} » déplacé : ${zoneLabels[to].toLowerCase()}.`);
-                      }}
-                    />
-                  ) : null}
-                  <IconButton label={`Masquer « ${titles[key]} »`} icon={<EyeOff aria-hidden />} onPress={() => commit(hideBlock(layout, key), `« ${titles[key]} » masqué.`)} />
-                </div>
+                      disabledKeys={[...(i === 0 ? ["haut"] : []), ...(i === list.length - 1 ? ["bas"] : []), zone]}
+                    >
+                      {[
+                        { id: "haut", label: "Monter" },
+                        { id: "bas", label: "Descendre" },
+                        ...ZONES.map((z) => ({ id: z, label: `Vers la ${zoneLabels[z].toLowerCase()}` })),
+                      ].map((m) => (
+                        <MenuItem
+                          key={m.id}
+                          id={m.id}
+                          textValue={m.label}
+                          className={({ isFocused, isDisabled }) => `flex min-h-9 cursor-pointer items-center rounded-md px-2.5 text-base outline-none ${isFocused ? "bg-surface-hover" : ""} ${isDisabled ? "cursor-default opacity-50" : ""}`}
+                        >
+                          {m.label}
+                        </MenuItem>
+                      ))}
+                    </Menu>
+                  </Popover>
+                </MenuTrigger>
+                <IconButton label={`Masquer « ${titles[key]} »`} icon={<EyeOff aria-hidden />} onPress={() => commit(hideBlock(layout, key), `« ${titles[key]} » masqué.`)} />
               </div>
             ) : null}
-            <div className={editing ? "pointer-events-none select-none opacity-70" : undefined} {...(editing ? { inert: true } : {})}>
+            <div className={editing ? "pointer-events-none select-none" : undefined} {...(editing ? { inert: true } : {})}>
               {nodes[key] ?? <div className="h-40 animate-pulse rounded-lg bg-chip" />}
             </div>
           </div>
@@ -176,7 +191,7 @@ export function HomeGrid({ layout: initial, titles, nodes, profile, heading }: H
             Organiser mon accueil
           </h2>
           <p className="text-fg-muted">
-            Glissez un bloc par sa poignée vers une autre colonne, ou utilisez les flèches. Masquez ce qui ne vous sert pas : par exemple « À la une » pour garder « Prochains rendus » en haut. Vos choix sont enregistrés pour votre compte.
+            Glissez un bloc n’importe où pour le déplacer, ou utilisez son bouton « Déplacer ». Masquez ce qui ne vous sert pas : par exemple « À la une » pour garder « Prochains rendus » en haut. Vos choix sont enregistrés pour votre compte.
           </p>
           {layout.hidden.length > 0 ? (
             <div className="flex flex-col gap-2">
