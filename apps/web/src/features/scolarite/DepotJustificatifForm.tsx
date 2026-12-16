@@ -56,7 +56,7 @@ export function DepotJustificatifForm({ absences, motifs, delaiJours, preselecti
     <form onSubmit={soumettre(action)} className="flex max-w-2xl flex-col gap-6" noValidate>
       <fieldset className="flex flex-col gap-3" aria-describedby={e.absenceIds ? "err-absences" : undefined}>
         <legend className="mb-1 text-sm font-medium">
-          Absences concernées <span className="font-normal text-fg-subtle">(obligatoire)</span>
+          Absences concernées <span aria-hidden className="font-bold text-danger-fg">*</span><span className="sr-only"> (obligatoire)</span>
         </legend>
         {absences.length === 0 ? (
           <p className="text-fg-muted">Aucune absence à justifier pour le moment.</p>

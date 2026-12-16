@@ -5,16 +5,21 @@ import { FieldError, Label, Text } from "react-aria-components";
 import { cn } from "./cn";
 
 /** Éléments communs aux champs de formulaire. */
-export const fieldRoot = "flex flex-col gap-1.5 w-full";
+export const fieldRoot = "nx-field flex flex-col gap-1.5 w-full";
 
 export const inputBox =
-  "w-full min-h-11 md:min-h-10 rounded-md border border-border-input bg-surface px-3 text-base text-fg placeholder:text-fg-subtle data-[disabled]:opacity-60 data-[invalid]:border-danger data-[invalid]:border-2 transition-colors";
+  "w-full min-h-11 md:min-h-10 rounded-md border border-border-input bg-surface px-3 text-base text-fg placeholder:text-fg-subtle [&[type=date]]:min-w-[10.5rem] [&[type=date]]:pr-2 data-[disabled]:opacity-60 data-[invalid]:border-danger data-[invalid]:border-2 transition-colors";
 
 export function FieldLabel({ children, isRequired }: { children: ReactNode; isRequired?: boolean }) {
   return (
     <Label className="text-sm font-medium text-fg">
       {children}
-      {isRequired ? <span className="font-normal text-fg-subtle"> (obligatoire)</span> : null}
+      {isRequired ? (
+        <>
+          <span aria-hidden className="font-bold text-danger-fg"> *</span>
+          <span className="sr-only"> (obligatoire)</span>
+        </>
+      ) : null}
     </Label>
   );
 }

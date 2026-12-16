@@ -20,6 +20,9 @@ export function FormAction({ action, submitLabel, children, confirmLabel, classN
   const f = useFormulaire(formAction, etat.ok);
   return (
     <form onSubmit={f} className={className ?? "flex flex-col gap-4"}>
+      <p className="text-sm text-fg-muted">
+        Les champs marqués d’un astérisque (<span className="font-bold text-danger-fg">*</span>) sont obligatoires.
+      </p>
       {children}
       {etat.message ? (
         <div

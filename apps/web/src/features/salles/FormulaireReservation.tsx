@@ -17,7 +17,7 @@ export function FormulaireReservation({ salleId, capacite, date, debut, fin, eff
   return (
     <FormAction action={creerReservation} submitLabel="Envoyer la réservation" confirmLabel="Confirmer pour les dates libres">
       <input type="hidden" name="salleId" value={salleId} />
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-x-4 gap-y-4 sm:grid-cols-[minmax(11rem,1.2fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <TextField label="Date" name="date" type="date" isRequired defaultValue={date} />
         <TextField label="Heure de début" name="debut" type="time" isRequired defaultValue={debut ?? "14:00"} />
         <TextField label="Heure de fin" name="fin" type="time" isRequired defaultValue={fin ?? "16:00"} />
