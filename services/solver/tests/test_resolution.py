@@ -96,3 +96,38 @@ def test_grande_instance_temps():
     print(f"\n[mesure] grande : {len(inst.seances)} séances, {time.monotonic() - t:.1f} s, statut {res.statut}, décomposition {res.stats.decomposition}")
     assert res.solution is not None
     assert verifier(inst, res.solution).conforme
+
+
+def test_temps_ecoule_sans_solution_statut_distinct():
+    """Temps épuisé sans preuve d'infaisabilité : statut « temps_ecoule », jamais « infaisable »."""
+    from solveur_edt.generateur import instance_mmi_s1
+
+    inst = instance_mmi_s1()
+    inst.options.temps_max_s = 0.5
+    res = resoudre(inst)
+    assert res.statut == "temps_ecoule"
+    assert res.stats.statut == "temps_ecoule"
+    assert res.solution is None
+    assert res.message and "Temps écoulé" in res.message and "limite" in res.message
+
+
+@pytest.mark.lent
+@pytest.mark.parametrize("souples, limite_s", [(False, 60), (True, 60)])
+def test_instance_500_seances_premiere_solution_sous_30_s(souples, limite_s):
+    """Instance de la taille d'un semestre construit par l'application web (499 séances, une promotion,
+    salles en seconde passe) : première solution conforme en moins de 30 s, puis amélioration."""
+    from solveur_edt.generateur import instance_mmi_s1
+
+    inst = instance_mmi_s1(souples=souples)
+    assert 480 <= len(inst.seances) <= 520
+    inst.options.temps_max_s = limite_s
+    t = time.monotonic()
+    res = resoudre(inst)
+    duree = time.monotonic() - t
+    premiere = next(p["temps_s"] for p in res.stats.paliers if p.get("palier") == "faisabilite")
+    print(f"\n[mesure] 500 séances, souples={souples} : première solution {premiere:.1f} s, fin {duree:.1f} s, "
+          f"statut {res.statut}, objectif {res.stats.objectif}")
+    assert res.statut in ("optimal", "realisable")
+    assert premiere < 30
+    assert res.stats.salles == "seconde_passe"
+    assert verifier(inst, res.solution).conforme

@@ -30,6 +30,7 @@ from .modeles import (
     NonChevauchement,
     Options,
     PlafondHebdo,
+    PlafondJournalier,
     Plage,
     Cible,
     Progression,
@@ -156,3 +157,69 @@ def instance_moyenne(**kw) -> Instance:
 
 def instance_grande(**kw) -> Instance:
     return generer_instance("grande", promos=3, tds=3, tp_par_td=2, matieres=6, semaines=15, cm=4, td=4, tp=3, graine=3, **kw)
+
+
+def instance_mmi_s1(souples: bool = False, graine: int = 5) -> Instance:
+    """Instance FICTIVE de la taille d'un premier semestre de BUT construit par l'application web.
+
+    499 séances d'un seul créneau, une promotion (1 CM, 3 TD, 6 TP), 22 semaines dont deux en
+    entreprise et une de vacances, 12 enseignants, 10 salles (amphi, salles de TD, salles
+    informatiques, studios). Les salles ne sont pas typées pour les TD, qui prennent toute
+    salle assez grande. Charge des groupes proche de la saturation (130 créneaux sur 550)."""
+    rng = random.Random(graine)
+    grille = Grille(
+        jours=["lundi", "mardi", "mercredi", "jeudi", "vendredi"],
+        creneaux=[Creneau(id=i, debut=a, fin=b) for i, a, b in [("M1", "08:00", "09:30"), ("M2", "09:45", "11:15"), ("M3", "11:30", "13:00"),
+                                                                   ("A1", "14:00", "15:30"), ("A2", "15:45", "17:15")]],
+        coupures=[2],
+    )
+    nsem = 22
+    ferme = [JourFerme(date=LUNDI_DEPART + timedelta(days=7 * 8 + d), motif="Vacances fictives") for d in range(7)]
+    cal = Calendrier(semaines=[Semaine(numero=i + 1, lundi=LUNDI_DEPART + timedelta(days=7 * i)) for i in range(nsem)], jours_fermes=ferme)
+    groupes = [Groupe(id="PROMO", libelle="Promotion", effectif=90, niveau="promotion")]
+    tps: list[str] = []
+    tds: list[str] = []
+    for t in range(1, 4):
+        groupes.append(Groupe(id=f"TD{t}", parent="PROMO", effectif=30, niveau="td"))
+        tds.append(f"TD{t}")
+        for a in "AB":
+            groupes.append(Groupe(id=f"TD{t}-{a}", parent=f"TD{t}", effectif=15, niveau="tp"))
+            tps.append(f"TD{t}-{a}")
+    ens = [Enseignant(id=f"E{i + 1:02d}", libelle=f"Enseignant {i + 1:02d}") for i in range(12)]
+    salles = [Salle(id="AMPHI", capacite=160, type="amphi")]
+    salles += [Salle(id=f"TD{i + 1}", capacite=c, type="salle_td") for i, c in enumerate([32, 32, 40])]
+    salles += [Salle(id=f"INFO{i + 1}", capacite=c, type="salle_info") for i, c in enumerate([30, 28, 28])]
+    salles += [Salle(id=f"STUDIO{i + 1}", capacite=20, type="studio") for i in range(2)]
+    salles += [Salle(id="AUTRE", capacite=12, type="autre")]
+    nb_cm = [2, 2, 2, 2, 2, 2, 2, 2, 0]
+    nb_td = [8, 8, 8, 8, 8, 7, 7, 7, 6]
+    nb_tp = [6, 6, 6, 5, 6, 5, 5, 4, 4]
+    type_tp = ["salle_info"] * 4 + [None, None] + ["studio"] * 3
+    seances: list[Seance] = []
+    for m in range(9):
+        mat = f"R1.{m + 1:02d}"
+        pool = [ens[(m * 5 + k * 3 + rng.randrange(2)) % 12].id for k in range(6)]
+        for sorte, groupes_s, nb, duree in (("CM", ["PROMO"], nb_cm[m], 1), ("TD", tds, nb_td[m], 1), ("TP", tps, nb_tp[m], 1)):
+            for gi, g in enumerate(groupes_s):
+                prof = pool[0] if sorte == "CM" else pool[(1 + gi) % 6]
+                for n in range(1, nb + 1):
+                    besoin = BesoinSalle(type="amphi" if sorte == "CM" else (type_tp[m] if sorte == "TP" else None))
+                    seances.append(Seance(id=f"{mat}|{sorte}|{g}|{n}", matiere=mat, type=sorte, duree=duree, groupes=[g], enseignants=[prof],
+                                          numero=n, progression=Progression(suite=f"{mat}|{sorte}|{g}", rang=n), salle=besoin))
+    contraintes = [
+        NonChevauchement(id="nc", libelle="Non-chevauchement des ressources"),
+        PlafondJournalier(id="plaf-j", libelle="Au plus 4 créneaux par jour", cible=Cible(genre="enseignant", ids=["E02"]), max_creneaux=4),
+        Indisponibilite(id="ind-1", cible=Cible(genre="enseignant", ids=["E03"]), plages=[Plage(jours=[4])]),
+        Indisponibilite(id="ind-2", cible=Cible(genre="enseignant", ids=["E04"]), plages=[Plage(jours=[2], creneaux=[3, 4])]),
+        Indisponibilite(id="ind-3", cible=Cible(genre="enseignant", ids=["E05"]), plages=[Plage(jours=[2], creneaux=[0, 1, 2])]),
+        Indisponibilite(id="ind-4", severite="souple", poids=50, cible=Cible(genre="enseignant", ids=["E06"]), plages=[Plage(creneaux=[4])]),
+        Indisponibilite(id="entreprise-1", libelle="Semaine en entreprise", cible=Cible(genre="groupe", ids=[g.id for g in groupes]), plages=[Plage(semaines=[5])]),
+        Indisponibilite(id="entreprise-2", libelle="Semaine en entreprise", cible=Cible(genre="groupe", ids=[g.id for g in groupes]), plages=[Plage(semaines=[17])]),
+    ]
+    if souples:
+        contraintes += [
+            Trous(id="trous-grp", libelle="Limiter les trous des groupes", cible=Cible(genre="groupe"), poids=3, palier=1),
+            CreneauxDefavorables(id="defav", libelle="Éviter premier et dernier créneaux", premier=True, dernier=True, poids=1, palier=2),
+        ]
+    return Instance(nom="mmi-s1-fictif", grille=grille, calendrier=cal, enseignants=ens, groupes=groupes, salles=salles,
+                    seances=seances, contraintes=contraintes, options=Options(temps_max_s=60))

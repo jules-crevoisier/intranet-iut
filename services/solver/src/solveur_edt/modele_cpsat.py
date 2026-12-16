@@ -320,10 +320,19 @@ class ModeleEdt:
                     lit = self.regle(f"chevauchement:salle:{r}", f"Une salle ne peut accueillir qu'une séance à la fois ({r})")
                     m.add_no_overlap([self._intervalle(s, r, lit, extra_pres=self.r[s][r], tag=f"r{r}") for s in sids])
         if self._active("salle") and not self.salles_dans_modele and self.inst.salles and not self.explication:
-            # relaxation : au plus autant de séances simultanées que de salles
-            besoin = [s for s in ids if ctx.salles_compatibles(s) is not None]
-            if len(besoin) > len(self.inst.salles):
-                m.add_cumulative([self._intervalle(s, "", []) for s in besoin], [1] * len(besoin), len(self.inst.salles))
+            # Relaxation (condition de Hall) : pour chaque ensemble de salles compatibles R, les séances
+            # dont toutes les salles possibles sont dans R ne dépassent jamais |R| simultanément.
+            compat = {s: frozenset(c) for s in ids if (c := ctx.salles_compatibles(s)) is not None}
+            ensembles = set(compat.values()) | {frozenset(r.id for r in self.inst.salles)}
+            for R in sorted(ensembles, key=lambda e: (len(e), sorted(e))):
+                sous = [s for s, c in compat.items() if c <= R]
+                if len(sous) <= len(R):
+                    continue
+                ivs = [self._intervalle(s, "", []) for s in sous]
+                if len(R) == 1:
+                    m.add_no_overlap(ivs)
+                else:
+                    m.add_cumulative(ivs, [1] * len(ivs), len(R))
 
     # ---- ordre -------------------------------------------------------
     def _avant(self, a: str, b: str, lit: list) -> None:
@@ -662,6 +671,18 @@ class ModeleEdt:
         self.ajouter_terme("deplacements", "Séances déplacées", palier, poids, cp_model.LinearExpr.sum(moved) if moved else 0)
         if autres:
             self.ajouter_terme("changements_salle", "Changements de salle", palier, poids_salle, cp_model.LinearExpr.sum(autres))
+
+    def ordre_glouton(self) -> list:
+        """Débuts de séances dans l'ordre de la stratégie gloutonne : par rang de progression
+        (les premières séances de chaque suite d'abord), puis par identifiant."""
+        res = []
+        for sid in self.ids:
+            v = self.debut.get(sid)
+            if isinstance(v, cp_model.IntVar) and self.x.get(sid):
+                se = self.ctx.seances[sid]
+                res.append(((se.progression.rang if se.progression else 0), sid, v))
+        res.sort(key=lambda t: (t[0], t[1]))
+        return [v for _, _, v in res]
 
     def hint(self, solution: Solution) -> None:
         ctx = self.ctx

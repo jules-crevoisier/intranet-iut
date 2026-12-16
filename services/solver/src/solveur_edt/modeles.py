@@ -301,9 +301,9 @@ Contrainte = Annotated[
 # --------------------------------------------------------------------------
 class Options(Base):
     mode: Literal["pondere", "lexicographique"] = "pondere"
-    temps_max_s: float = Field(default=60.0, gt=0)
+    temps_max_s: float = Field(default=120.0, gt=0, description="Limite recommandée : 120 s (une instance de 500 séances donne une première solution en moins de 30 s)")
     graine: int = 0
-    workers: int = Field(default=1, ge=1, description="1 = résultat reproductible (même graine, même solution)")
+    workers: int = Field(default=1, ge=0, description="1 = résultat reproductible (même graine, même solution) ; 0 = automatique (selon la machine, non reproductible)")
     decomposition: Literal["auto", "aucune", "par_promotion"] = "auto"
     seuil_decomposition: int = Field(default=400, description="Nombre de séances au-delà duquel 'auto' décompose")
     salles: Literal["dans_le_modele", "seconde_passe", "auto"] = "auto"
@@ -396,7 +396,7 @@ class CritereSouple(Base):
 
 
 class StatistiquesCalcul(Base):
-    statut: Literal["optimal", "realisable", "infaisable", "inconnu", "erreur"]
+    statut: Literal["optimal", "realisable", "infaisable", "temps_ecoule", "inconnu", "erreur"]
     temps_s: float
     objectif: float | None = None
     borne: float | None = None
@@ -408,7 +408,7 @@ class StatistiquesCalcul(Base):
 
 
 class ResultatCalcul(Base):
-    statut: Literal["optimal", "realisable", "infaisable", "inconnu", "erreur"]
+    statut: Literal["optimal", "realisable", "infaisable", "temps_ecoule", "inconnu", "erreur"]
     solution: Solution | None = None
     criteres: list[CritereSouple] = Field(default_factory=list)
     stats: StatistiquesCalcul
@@ -468,7 +468,7 @@ class ModificationsReplanification(Base):
 
 
 class ResultatReplanification(Base):
-    statut: Literal["optimal", "realisable", "infaisable", "inconnu", "erreur"]
+    statut: Literal["optimal", "realisable", "infaisable", "temps_ecoule", "inconnu", "erreur"]
     solution: Solution | None = None
     nb_deplacees: int = 0
     nb_ajoutees: int = 0
