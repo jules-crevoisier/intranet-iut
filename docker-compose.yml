@@ -1,3 +1,5 @@
+# Les images sont construites par GitHub Actions et publiées sur ghcr.io (voir .github/workflows/images.yml) :
+# le serveur ne construit rien. Pour construire en local : docker compose -f docker-compose.yml -f docker-compose.build.yml up --build.
 # Déploiement Dokploy (ou tout hôte Docker) : base PostgreSQL, solveur d'emploi du temps,
 # migrations puis application web. Variables à définir : POSTGRES_PASSWORD, APP_DB_PASSWORD,
 # AUTH_SECRET, SOLVER_API_KEY (valeurs aléatoires, sans caractère spécial).
@@ -22,15 +24,15 @@ services:
       retries: 20
 
   solver:
-    build: ./services/solver
+    image: ghcr.io/jules-crevoisier/nexus-solver:latest
+    pull_policy: always
     restart: unless-stopped
     environment:
       SOLVEUR_API_KEY: ${SOLVER_API_KEY}
 
   migrate:
-    build:
-      context: .
-      dockerfile: Dockerfile.web
+    image: ghcr.io/jules-crevoisier/nexus-web:latest
+    pull_policy: always
     command: ["sh", "deploy/migrer.sh"]
     restart: "no"
     environment:
@@ -40,9 +42,8 @@ services:
         condition: service_healthy
 
   web:
-    build:
-      context: .
-      dockerfile: Dockerfile.web
+    image: ghcr.io/jules-crevoisier/nexus-web:latest
+    pull_policy: always
     restart: unless-stopped
     environment:
       NODE_ENV: production

@@ -1,0 +1,15 @@
+# Construction locale des images (hors GitHub) : docker compose -f docker-compose.yml -f docker-compose.build.yml up --build
+services:
+  solver:
+    build: ./services/solver
+    pull_policy: never
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    pull_policy: never
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    pull_policy: never
