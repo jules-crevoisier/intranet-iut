@@ -1,7 +1,7 @@
 "use client";
 
 import { Search } from "lucide-react";
-import { useCallback, useState } from "react";
+import { Suspense, useCallback, useState } from "react";
 import { Button } from "react-aria-components";
 import { IconButton } from "@/ui/IconButton";
 import { CommandPalette, useCommandPaletteShortcut } from "./CommandPalette";
@@ -18,7 +18,10 @@ export function Topbar() {
 
   return (
     <header className="sticky top-0 z-20 flex h-[var(--topbar-height)] items-center gap-2 border-b border-border bg-surface px-3 md:gap-3 md:px-6">
-      <MobileMenu />
+      {/* usePathname : sous Suspense pour les routes dynamiques (Cache Components). */}
+      <Suspense fallback={<span aria-hidden className="size-11 shrink-0 lg:hidden" />}>
+        <MobileMenu />
+      </Suspense>
       <Brand className="lg:hidden" />
       <Button
         onPress={() => setPaletteOpen(true)}

@@ -710,8 +710,12 @@ async function decideMove(sessionId: string, requestId: string, approve: boolean
   return res;
 }
 
-export const validateMoveAction = (sessionId: string, requestId: string) => decideMove(sessionId, requestId, true);
-export const refuseMoveAction = (sessionId: string, requestId: string) => decideMove(sessionId, requestId, false);
+export async function validateMoveAction(sessionId: string, requestId: string) {
+  return decideMove(sessionId, requestId, true);
+}
+export async function refuseMoveAction(sessionId: string, requestId: string) {
+  return decideMove(sessionId, requestId, false);
+}
 
 export async function publishDraftAction(draftId: string, acknowledged: boolean): Promise<ActionResult> {
   const m = await managerContext();
