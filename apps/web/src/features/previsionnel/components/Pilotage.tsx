@@ -1,0 +1,41 @@
+import NextLink from "next/link";
+import { Card, StatusIcon } from "@/ui";
+import { COURSE_LEVEL_LABEL, type CourseLevel } from "../lib/labels";
+import type { Pilotage } from "../server/pilotage";
+
+function Row({ label, count, href, linkLabel, tone }: { label: string; count: number | null; href: string; linkLabel: string; tone: "danger" | "warning" | "success" }) {
+  if (count == null) return null;
+  const ok = count === 0;
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+      <span className="flex items-center gap-2">
+        <StatusIcon tone={ok ? "success" : tone} className="size-4" />
+        <span>
+          <strong className="tabular-nums">{count}</strong> {label}
+          {ok ? " : rien à signaler" : ""}
+        </span>
+      </span>
+      {ok ? null : <NextLink href={href} className="font-medium text-accent underline underline-offset-[3px]">{linkLabel}</NextLink>}
+    </li>
+  );
+}
+
+/** Tableau de pilotage : indicateurs en texte, chacun mène à la liste à traiter. */
+export function PilotagePanel({ data }: { data: Pilotage }) {
+  const { counts, byLevel, maquette } = data;
+  return (
+    <Card title="Points d’attention" headingLevel={2}>
+      <p className="text-fg-muted">
+        Année {maquette.scope.year?.label ?? "non ouverte"}, {counts.activeCourses} matière{counts.activeCourses > 1 ? "s" : ""} en service.{" "}
+        {(["BROUILLON", "A_VALIDER", "VALIDEE", "VERROUILLEE"] as CourseLevel[]).map((l) => `${COURSE_LEVEL_LABEL[l]} : ${byLevel[l] ?? 0}`).join(", ")}.
+      </p>
+      <ul className="flex flex-col divide-y divide-border">
+        <Row label="matière(s) sans responsable" count={counts.noLead} href="/previsionnel/qualite#NO_LEAD" linkLabel="Voir les matières concernées" tone="danger" />
+        <Row label="matière(s) dont la progression n’est pas définie" count={counts.noProgression} href="/previsionnel/qualite#NO_PROGRESSION" linkLabel="Voir les matières concernées" tone="warning" />
+        <Row label="matière(s) aux volumes incohérents" count={counts.volumes} href="/previsionnel/qualite#STAFF_VOLUME" linkLabel="Voir les matières concernées" tone="warning" />
+        <Row label="enseignant(s) au-dessus de leur service" count={counts.servicesOver} href="/previsionnel/services" linkLabel="Ouvrir les services" tone="warning" />
+        <Row label="contrainte(s) en attente d’instruction" count={counts.pendingConstraints} href="/previsionnel/contraintes" linkLabel="Ouvrir la file d’instruction" tone="warning" />
+      </ul>
+    </Card>
+  );
+}

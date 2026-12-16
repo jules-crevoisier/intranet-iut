@@ -1,0 +1,291 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useRouter } from "next/navigation";
+import { CalendarDays, ChevronLeft, ChevronRight, List, MapPin, Users } from "lucide-react";
+import { Button, LinkButton, StatusBadge } from "@/ui";
+import { addDays, formatDayLong, formatDayShort, formatRange, formatWeekday, parisParts, weekStart } from "./dates";
+import { layoutLanes } from "./layout";
+import { kindShort } from "./labels";
+import { SessionDetail, type DetailLinks, type EditorConfig } from "./SessionDetail";
+import { sessionAccessibleName, stateLabels, type DayInfo, type SessionView } from "./types";
+
+export interface WeekViewProps {
+  basePath: string;
+  /** Paramètres d'URL à conserver (filtres), sans « semaine » ni « vue ». */
+  params: Record<string, string>;
+  monday: string;
+  view: "grille" | "liste";
+  sessions: SessionView[];
+  days: DayInfo[];
+  links: DetailLinks;
+  editor?: EditorConfig;
+}
+
+const PX_PER_MINUTE = 1;
+
+function href(base: string, params: Record<string, string>, extra: Record<string, string>) {
+  const q = new URLSearchParams({ ...params, ...extra });
+  return `${base}?${q.toString()}`;
+}
+
+/** Vue semaine : grille et liste par jour d'égale fonction ; la liste est seule affichée sur mobile. */
+export function WeekView({ basePath, params, monday, view, sessions, days, links, editor }: WeekViewProps) {
+  const router = useRouter();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const open = sessions.find((s) => s.id === openId) ?? null;
+
+  const weekHref = useCallback((ymd: string, v = view) => href(basePath, params, { semaine: ymd, vue: v }), [basePath, params, view]);
+
+  // Raccourcis : Alt + flèches pour changer de semaine, T pour aujourd'hui.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.closest("input, textarea, select, [role=dialog], [role=listbox]") || t.isContentEditable)) return;
+      if (e.altKey && e.key === "ArrowLeft") {
+        e.preventDefault();
+        router.push(weekHref(addDays(monday, -7)));
+      } else if (e.altKey && e.key === "ArrowRight") {
+        e.preventDefault();
+        router.push(weekHref(addDays(monday, 7)));
+      } else if (!e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "t" || e.key === "T")) {
+        e.preventDefault();
+        router.push(weekHref(weekStart(parisParts(new Date()).ymd)));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [router, weekHref, monday]);
+
+  const byDay = useMemo(() => {
+    const map = new Map<string, SessionView[]>();
+    for (const d of days) map.set(d.ymd, []);
+    for (const s of sessions) map.get(s.ymd)?.push(s);
+    for (const list of map.values()) list.sort((a, b) => a.startMinute - b.startMinute || a.courseTitle.localeCompare(b.courseTitle, "fr"));
+    return map;
+  }, [sessions, days]);
+
+  // Jours affichés : lundi à vendredi, plus samedi et dimanche s'ils ont des séances.
+  const shownDays = days.filter((d, i) => i < 5 || (byDay.get(d.ymd)?.length ?? 0) > 0);
+  const todayLabel = "Aujourd’hui";
+
+  const tabbable = focusId && sessions.some((s) => s.id === focusId) ? focusId : sessions[0]?.id;
+
+  const move = (from: SessionView, key: string): SessionView | null => {
+    const sameDay = byDay.get(from.ymd) ?? [];
+    const idx = sameDay.findIndex((s) => s.id === from.id);
+    if (key === "ArrowDown") return sameDay[idx + 1] ?? null;
+    if (key === "ArrowUp") return sameDay[idx - 1] ?? null;
+    if (key === "Home") return sameDay[0] ?? null;
+    if (key === "End") return sameDay[sameDay.length - 1] ?? null;
+    const dir = key === "ArrowRight" ? 1 : -1;
+    const di = shownDays.findIndex((d) => d.ymd === from.ymd);
+    for (let i = di + dir; i >= 0 && i < shownDays.length; i += dir) {
+      const list = byDay.get(shownDays[i]!.ymd) ?? [];
+      if (list.length) return list.reduce((best, s) => (Math.abs(s.startMinute - from.startMinute) < Math.abs(best.startMinute - from.startMinute) ? s : best));
+    }
+    return null;
+  };
+
+  const onGridKey = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const id = (e.target as HTMLElement).closest<HTMLElement>("[data-session-id]")?.dataset.sessionId;
+    if (!id || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key) || e.altKey) return;
+    const current = sessions.find((s) => s.id === id);
+    if (!current) return;
+    e.preventDefault();
+    const next = move(current, e.key);
+    if (next) {
+      setFocusId(next.id);
+      buttons.current.get(next.id)?.focus();
+    }
+  };
+
+  const minStart = Math.min(480, ...sessions.map((s) => Math.floor(s.startMinute / 60) * 60));
+  const maxEnd = Math.max(1080, ...sessions.map((s) => Math.ceil(s.endMinute / 60) * 60));
+  const hours = Array.from({ length: (maxEnd - minStart) / 60 + 1 }, (_, i) => minStart + i * 60);
+  const height = (maxEnd - minStart) * PX_PER_MINUTE;
+
+  const close = () => {
+    const id = openId;
+    setOpenId(null);
+    if (id) window.setTimeout(() => buttons.current.get(id)?.focus(), 0);
+  };
+
+  const gridCls = view === "grille" ? "hidden md:block" : "hidden";
+  const listCls = view === "grille" ? "md:hidden" : "";
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Navigation dans les semaines">
+        <LinkButton variant="secondary" href={weekHref(addDays(monday, -7))} aria-label="Semaine précédente">
+          <ChevronLeft aria-hidden /> <span className="hidden sm:inline">Semaine précédente</span>
+        </LinkButton>
+        <Button variant="secondary" onPress={() => router.push(weekHref(weekStart(parisParts(new Date()).ymd)))}>
+          <CalendarDays aria-hidden /> {todayLabel}
+        </Button>
+        <LinkButton variant="secondary" href={weekHref(addDays(monday, 7))} aria-label="Semaine suivante">
+          <span className="hidden sm:inline">Semaine suivante</span> <ChevronRight aria-hidden />
+        </LinkButton>
+        <div className="ml-auto hidden items-center gap-2 md:flex" role="group" aria-label="Mode d’affichage">
+          <LinkButton variant={view === "grille" ? "primary" : "secondary"} href={weekHref(monday, "grille")} aria-current={view === "grille" ? "true" : undefined}>
+            <CalendarDays aria-hidden /> Grille
+          </LinkButton>
+          <LinkButton variant={view === "liste" ? "primary" : "secondary"} href={weekHref(monday, "liste")} aria-current={view === "liste" ? "true" : undefined}>
+            <List aria-hidden /> Liste par jour
+          </LinkButton>
+        </div>
+      </div>
+      <p className="text-sm text-fg-muted">Raccourcis : Alt + flèche gauche ou droite pour changer de semaine, T pour revenir à aujourd’hui. Dans la grille, les flèches passent d’une séance à l’autre, Entrée ouvre la séance, Échap referme le détail.</p>
+
+      {/* Grille (écran large) */}
+      <div className={gridCls}>
+        <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+          <div
+            role="group"
+            aria-label={`Grille de la semaine du ${formatDayLong(monday)}`}
+            className="grid min-w-[44rem]"
+            style={{ gridTemplateColumns: `3.5rem repeat(${shownDays.length}, minmax(0, 1fr))` }}
+          >
+            <div aria-hidden />
+            {shownDays.map((d) => (
+              <div key={d.ymd} className="border-l border-border px-2 py-2.5 text-center">
+                <p className="font-semibold">{formatWeekday(d.ymd)}</p>
+                <p className="text-sm text-fg-muted">{formatDayShort(d.ymd)}</p>
+                {d.notices.map((n) => (
+                  <p key={n} className="mt-1 rounded-sm bg-surface-muted px-1.5 py-0.5 text-xs text-fg-muted">
+                    {n}
+                  </p>
+                ))}
+              </div>
+            ))}
+            <div aria-hidden className="relative border-t border-border" style={{ height }}>
+              {hours.map((h) => (
+                <span key={h} className="absolute right-2 -translate-y-1/2 text-xs text-fg-subtle" style={{ top: (h - minStart) * PX_PER_MINUTE }}>
+                  {h / 60} h
+                </span>
+              ))}
+            </div>
+            {shownDays.map((d) => (
+              <div key={d.ymd} className="relative border-l border-t border-border" style={{ height }}>
+                {hours.map((h) => (
+                  <div key={h} aria-hidden className="absolute inset-x-0 border-t border-border/60" style={{ top: (h - minStart) * PX_PER_MINUTE }} />
+                ))}
+                {layoutLanes(byDay.get(d.ymd) ?? []).map(({ item: s, lane, lanes }) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    ref={(el) => {
+                      if (el) buttons.current.set(s.id, el);
+                      else buttons.current.delete(s.id);
+                    }}
+                    data-session-id={s.id}
+                    tabIndex={s.id === tabbable ? 0 : -1}
+                    aria-label={sessionAccessibleName(s)}
+                    aria-haspopup="dialog"
+                    onKeyDown={onGridKey}
+                    onFocus={() => setFocusId(s.id)}
+                    onClick={() => setOpenId(s.id)}
+                    className={`absolute flex min-h-6 flex-col gap-0.5 overflow-hidden rounded-md border bg-surface-muted p-1.5 text-left text-sm leading-tight outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent data-[open=true]:bg-accent-soft hover:bg-surface-hover ${
+                      s.cancelled ? "border-2 border-dashed border-danger-fg" : "border-border-input"
+                    }`}
+                    style={{
+                      top: (s.startMinute - minStart) * PX_PER_MINUTE + 1,
+                      height: Math.max(28, (s.endMinute - s.startMinute) * PX_PER_MINUTE - 2),
+                      left: `calc(${(lane / lanes) * 100}% + 2px)`,
+                      width: `calc(${100 / lanes}% - 4px)`,
+                    }}
+                  >
+                    <span className={`font-semibold ${s.cancelled ? "line-through" : ""}`}>
+                      {kindShort[s.kind] ?? s.kind} {s.courseTitle}
+                    </span>
+                    <span className="text-fg-muted">{formatRange(s.startMinute, s.endMinute)}</span>
+                    {s.room ? <span className="text-fg-muted">Salle {s.room.name}</span> : null}
+                    {stateLabels(s).map((st) => (
+                      <span key={st} className="font-medium text-danger-fg">
+                        {st}
+                      </span>
+                    ))}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Liste par jour : alternative équivalente, seule vue sur mobile */}
+      <div className={listCls}>
+        <ol className="flex flex-col gap-5">
+          {shownDays.map((d) => {
+            const list = byDay.get(d.ymd) ?? [];
+            const id = `jour-${d.ymd}`;
+            return (
+              <li key={d.ymd}>
+                <section aria-labelledby={id} className="flex flex-col gap-2">
+                  <h3 id={id} className="text-lg font-semibold">
+                    {formatDayLong(d.ymd)}
+                  </h3>
+                  {d.notices.map((n) => (
+                    <p key={n} className="text-fg-muted">
+                      {n}
+                    </p>
+                  ))}
+                  {list.length === 0 ? (
+                    <p className="text-fg-muted">Aucune séance ce jour.</p>
+                  ) : (
+                    <ul className="flex flex-col gap-2">
+                      {list.map((s) => (
+                        <li key={s.id}>
+                          <button
+                            type="button"
+                            data-list-id={s.id}
+                            aria-label={sessionAccessibleName(s)}
+                            aria-haspopup="dialog"
+                            onClick={() => setOpenId(s.id)}
+                            className={`flex min-h-11 w-full flex-col gap-1 rounded-lg border bg-surface p-3 text-left outline-offset-2 hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-accent ${
+                              s.cancelled ? "border-2 border-dashed border-danger-fg" : "border-border"
+                            }`}
+                          >
+                            <span className="flex flex-wrap items-baseline gap-x-3">
+                              <span className="font-semibold tabular-nums">{formatRange(s.startMinute, s.endMinute)}</span>
+                              <span className={`font-semibold ${s.cancelled ? "line-through" : ""}`}>
+                                {kindShort[s.kind] ?? s.kind}, {s.courseTitle}
+                              </span>
+                            </span>
+                            <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-fg-muted">
+                              <span className="inline-flex items-center gap-1.5">
+                                <MapPin aria-hidden className="size-4" />
+                                {s.room ? `Salle ${s.room.name}` : "Sans salle"}
+                              </span>
+                              <span className="inline-flex items-center gap-1.5">
+                                <Users aria-hidden className="size-4" />
+                                {[...s.groups.map((g) => g.name), ...s.teachers.map((t) => t.name)].join(", ") || "Sans groupe"}
+                              </span>
+                            </span>
+                            {stateLabels(s).length ? (
+                              <span className="flex flex-wrap gap-2">
+                                {stateLabels(s).map((st) => (
+                                  <StatusBadge key={st} tone={st === "Annulée" ? "danger" : st === "Brouillon" ? "neutral" : "warning"}>
+                                    {st}
+                                  </StatusBadge>
+                                ))}
+                              </span>
+                            ) : null}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+
+      {open ? <SessionDetail session={open} links={links} editor={editor} onClose={close} /> : null}
+    </div>
+  );
+}

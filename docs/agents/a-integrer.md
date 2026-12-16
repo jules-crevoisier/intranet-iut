@@ -22,3 +22,20 @@
 - Liens à harmoniser : cours pointe vers /cours/seance/<id> (pas /cours?seance=), /materiel?seance=, /salles?salle=, /previsionnel?matiere=.
 - Annulation de calcul : pas de route d'annulation côté solveur.
 - Reste : PDF du rapport, validation chef de département au-delà du seuil, mini-calendrier, vues jour et mois, relecture par lien, rattrapages.
+
+## Scolarité
+- registry.ts : ajouter les rôles secrétariat, responsable de formation, chef de département ; ouvrir scolarite aux enseignants.
+- Schéma : tables Justification complète (motif, pièce), règles versionnées, verrou de jury, clôture d'appel, rattrapages, aménagements ; statut « absent justifié » ; retard distinct ; code de décision de jury en champ (pas en commentaire) ; publication programmée. Remplacer les stockages provisoires dans OrganizationSetting.
+- Reste : stages, SAÉ, annonces, documents officiels, quorum du jury, surveillances et plan de salle, bonification par étudiant.
+
+## Matériel
+- Schéma : LoanStatus.ANNULE, type de projet sur Loan, modèle CourseEquipmentNeed (besoin de cours), lieu de retrait lié à la famille ou à une salle. Remplacer les contournements (motif « Annulé », préfixe projectReason, OrganizationSetting materiel.*).
+- Seed : règles façon Matos MMI (audiovisuel 24 h, VR et tablettes 168 h, 1 par type d'accessoire), séances futures pour pouvoir déclarer des besoins.
+- Liens : compteur d'accueil via countMyOpenLoans ; emploi du temps -> /materiel/emprunter?besoin=<séance>.<famille>.
+- Dépendance QR code pour le retrait.
+- Reste : prolongation, actions de masse, rappels J-1 et 2 h (tâche planifiée), éditeur de règles, pénalités, statistiques, import CSV, étiquettes QR, emprunt créé par le gestionnaire, remplaçant après panne, alerte de retour, partage entre départements.
+
+## Prévisionnel et contraintes
+- Schéma : statuts de fiche À valider et Verrouillée, statuts de contrainte Transmise et Partielle, fenêtres de saisie, décharges, co-enseignement, portée des contraintes (contournés via OrganizationSetting et estimatedImpact.workflow).
+- Rôles chef de département et responsable de formation dans l'interface.
+- Écran évaluations (7) non réalisé. Coefficients HETD et seuils à confirmer.

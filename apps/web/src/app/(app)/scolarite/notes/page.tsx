@@ -1,0 +1,187 @@
+import type { Metadata } from "next";
+import { ClipboardList } from "lucide-react";
+import { Suspense } from "react";
+import { assertModuleEnabled } from "@/modules/guard";
+import { getContext, inTenant } from "@/server/context";
+import { Card, EmptyState, LinkButton, PageHeader, StatusBadge, type DataColumn } from "@/ui";
+import { calculerPourEtudiant, chargerSemestre, lireRegles } from "@/features/scolarite/data";
+import { CreerEvaluationForm } from "@/features/scolarite/CreerEvaluationForm";
+import { moyenneCompetence, moyenneMatiere } from "@/features/scolarite/calcul";
+import { LIBELLE_EVALUATION, formaterDate, formaterNombre } from "@/features/scolarite/libelles";
+import * as droits from "@/features/scolarite/permissions";
+import { listeEvaluations, matieresGerables, type LigneEvaluation } from "@/features/scolarite/queries";
+import { Tableau } from "@/features/scolarite/Tableau";
+import { AccesRefuse, BadgeEvaluation, BadgeUE, ChargementPage, Glossaire, PageShell, SousNav, fil } from "@/features/scolarite/ui-parts";
+
+export const metadata: Metadata = { title: "Notes – Scolarité" };
+
+export default function Page() {
+  assertModuleEnabled("scolarite");
+  return (
+    <Suspense fallback={<ChargementPage />}>
+      <Contenu />
+    </Suspense>
+  );
+}
+
+async function Contenu() {
+  const ctx = await getContext();
+  if (droits.estEtudiant(ctx.dbRole)) return <MesNotes />;
+  const fi = fil("Évaluations et notes", "/scolarite/notes");
+  if (!droits.peutSaisirNotes(ctx.dbRole))
+    return (
+      <PageShell>
+        <PageHeader title="Évaluations et notes" breadcrumbs={fi} />
+        <AccesRefuse />
+      </PageShell>
+    );
+  const mine = !droits.peutGererToutesMatieres(ctx.dbRole);
+  const { evals, matieres } = await inTenant(ctx, async (tx) => ({ evals: await listeEvaluations(tx, ctx, mine), matieres: await matieresGerables(tx, ctx, mine) }));
+  const colonnes: DataColumn<LigneEvaluation>[] = [
+    { id: "titre", header: "Évaluation", isRowHeader: true, sortValue: (e) => e.titre, cell: (e) => <><span className="font-medium">{e.titre}</span><span className="block text-sm text-fg-subtle">{LIBELLE_EVALUATION[e.kind] ?? e.kind}</span></> },
+    { id: "matiere", header: "Matière", sortValue: (e) => e.matiere, cell: (e) => e.matiere },
+    { id: "date", header: "Date", sortValue: (e) => e.dateTri, cell: (e) => e.date ?? "Sans date" },
+    { id: "bareme", header: "Barème", align: "end", cell: (e) => `sur ${e.bareme}` },
+    { id: "poids", header: "Coefficient", align: "end", cell: (e) => formaterNombre(e.poids, 1) },
+    { id: "notes", header: "Notes saisies", align: "end", cell: (e) => `${e.notes} sur ${e.effectif}` },
+    { id: "etat", header: "État", cell: (e) => <BadgeEvaluation etat={e.etat} /> },
+    { id: "action", header: "Saisie", cell: (e) => <LinkButton href={`/scolarite/notes/${e.id}`} variant="secondary">Ouvrir<span className="sr-only"> la saisie de {e.titre}</span></LinkButton> },
+  ];
+  return (
+    <PageShell>
+      <PageHeader
+        title="Évaluations et notes"
+        description={mine ? "Les évaluations de vos matières : saisie, import, publication." : "Les évaluations du département : saisie, correction tracée, publication."}
+        breadcrumbs={fi}
+        actions={<CreerEvaluationForm matieres={matieres} />}
+      />
+      <SousNav role={ctx.dbRole} courant="/scolarite/notes" />
+      <Tableau
+        label="Évaluations"
+        columns={colonnes}
+        rows={evals}
+        emptyState={<EmptyState icon={ClipboardList} title="Aucune évaluation" description="Créez une évaluation pour ouvrir la saisie des notes." headingLevel={2} />}
+      />
+      <Glossaire />
+    </PageShell>
+  );
+}
+
+async function MesNotes() {
+  const ctx = await getContext();
+  const periodes = await inTenant(ctx, async (tx) => {
+    const regles = await lireRegles(tx, ctx.organizationId);
+    const insc = await tx.enrollment.findMany({
+      where: { organizationId: ctx.organizationId, studentId: ctx.userId },
+      select: { programId: true, academicYearId: true, academicYear: { select: { startsOn: true } } },
+      orderBy: { academicYear: { startsOn: "desc" } },
+      take: 2,
+    });
+    const sortie = [];
+    for (const i of insc) {
+      const periods = await tx.period.findMany({
+        where: { organizationId: ctx.organizationId, academicYearId: i.academicYearId, teachingUnits: { some: { programId: i.programId } } },
+        orderBy: { number: "desc" },
+      });
+      for (const p of periods) {
+        const d = await chargerSemestre(tx, ctx, p.id, i.programId, { etudiantIds: [ctx.userId], publieesSeulement: true });
+        sortie.push({ code: p.code, d, r: calculerPourEtudiant(d, ctx.userId, regles) });
+      }
+    }
+    return { sortie, regles };
+  });
+  const fi = fil("Mes notes", "/scolarite/notes");
+  return (
+    <PageShell>
+      <PageHeader title="Mes notes" description="Notes publiées par évaluation, moyennes par UE et par compétence. Les moyennes sont calculées avec les règles de votre établissement." breadcrumbs={fi} />
+      <SousNav role={ctx.dbRole} courant="/scolarite/notes" />
+      <p className="max-w-3xl text-fg-muted">
+        Une moyenne est dite « provisoire » tant que des notes d’une matière ne sont pas publiées. Règles appliquées (MCC, version {periodes.regles.version}) : une UE est validée à partir de {formaterNombre(periodes.regles.seuilUE, 1)} sur 20
+        {periodes.regles.compensation.active ? `, et compensée entre UE du semestre à partir de ${formaterNombre(periodes.regles.compensation.planchUE, 1)} si la moyenne du semestre atteint ${formaterNombre(periodes.regles.seuilSemestre, 1)}` : ""}
+        {periodes.regles.bonificationPlafond > 0 ? `. Bonification : jusqu’à ${formaterNombre(periodes.regles.bonificationPlafond, 1)} point(s) par UE` : ""}.
+      </p>
+      {periodes.sortie.every((p) => p.d.evaluations.length === 0) ? (
+        <EmptyState icon={ClipboardList} title="Aucune note publiée" description="Les notes de chaque matière seront publiées par l’enseignant. Vous serez prévenu à chaque publication." />
+      ) : null}
+      {periodes.sortie.map(({ code, d, r }) => {
+        if (d.evaluations.length === 0) return null;
+        const comps = new Map<string, { moyenne: number | null; ects: number }[]>();
+        for (const u of r.ues) if (u.competenceId) comps.set(u.competenceId, [...(comps.get(u.competenceId) ?? []), { moyenne: u.moyenne, ects: u.ects }]);
+        return (
+          <section key={`${code}-${d.programId}`} aria-labelledby={`s-${code}`} className="flex flex-col gap-4">
+            <h2 id={`s-${code}`} className="text-xl font-semibold">
+              Semestre {code}
+            </h2>
+            {[...comps.entries()].length ? (
+              <Card title="Moyennes par compétence" headingLevel={3}>
+                <ul className="grid gap-x-8 gap-y-2 md:grid-cols-2">
+                  {[...comps.entries()].map(([id, ues]) => {
+                    const c = d.competences.get(id);
+                    const m = moyenneCompetence(ues);
+                    return (
+                      <li key={id}>
+                        <span className="font-medium">{c ? `${c.code} ${c.nom}` : "Compétence"}</span> : {m.moyenne === null ? "pas encore de moyenne" : `${formaterNombre(m.moyenne)} sur 20`}
+                        {m.moyenne !== null && !m.complete ? " (provisoire)" : ""}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Card>
+            ) : null}
+            {r.ues.map((ue) => {
+              const def = d.ues.find((u) => u.id === ue.ueId)!;
+              return (
+                <Card key={ue.ueId} title={`${ue.nom}`} headingLevel={3} actions={<BadgeUE statut={ue.statut} />}>
+                  <p>
+                    <span className="sr-only">{ue.code}, </span>
+                    Moyenne : <strong className="tabular-nums">{formaterNombre(ue.moyenne)} sur 20</strong>
+                    {ue.provisoire ? " (provisoire)" : ""}
+                    {ue.bonification > 0 ? `, bonification de ${formaterNombre(ue.bonification)} point(s) incluse` : ""}
+                  </p>
+                  {def.matieres.map((m) => {
+                    const evs = d.evaluations.filter((e) => e.courseId === m.matiereId);
+                    const nom = d.nomsMatieres[m.matiereId] ?? "Matière";
+                    const moy = moyenneMatiere(m.matiereId, evs.map((e) => ({ id: e.id, matiereId: e.courseId, poids: e.poids, bareme: e.bareme, note: d.notes.get(ctx.userId)?.get(e.id)?.note ?? null })), periodes.regles.absenceEvaluation);
+                    return (
+                      <div key={m.matiereId} className="flex flex-col gap-2">
+                        <h4 className="font-medium">
+                          {nom} <span className="font-normal text-fg-muted">(coefficient {formaterNombre(m.coefficient, 1)} dans l’UE, moyenne {moy.moyenne === null ? "indisponible" : `${formaterNombre(moy.moyenne)}${moy.provisoire ? ", provisoire" : ""}`})</span>
+                        </h4>
+                        {evs.length === 0 ? (
+                          <p className="text-fg-muted">Les notes de cette matière seront publiées par l’enseignant.</p>
+                        ) : (
+                          <Tableau
+                            label={`Notes de ${nom}`}
+                            columns={[
+                              { id: "t", header: "Évaluation", isRowHeader: true, cell: (e) => e.titre },
+                              { id: "d", header: "Date", cell: (e) => (e.date ? formaterDate(e.date) : "—") },
+                              { id: "c", header: "Coefficient", align: "end", cell: (e) => formaterNombre(e.poids, 1) },
+                              {
+                                id: "n",
+                                header: "Note",
+                                align: "end",
+                                cell: (e) => {
+                                  const n = d.notes.get(ctx.userId)?.get(e.id);
+                                  if (!n) return <StatusBadge tone="neutral">Pas de note</StatusBadge>;
+                                  if (n.note.statut === "NOTE") return `${formaterNombre(n.note.valeur)} sur ${e.bareme}`;
+                                  return <StatusBadge tone="warning">{{ ABSENT: "Absent", DISPENSE: "Dispensé", DEFAILLANT: "Défaillant" }[n.note.statut]}</StatusBadge>;
+                                },
+                              },
+                              { id: "k", header: "Commentaire", cell: (e) => d.notes.get(ctx.userId)?.get(e.id)?.commentaire ?? "" },
+                            ]}
+                            rows={evs}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </Card>
+              );
+            })}
+          </section>
+        );
+      })}
+      <Glossaire />
+    </PageShell>
+  );
+}
