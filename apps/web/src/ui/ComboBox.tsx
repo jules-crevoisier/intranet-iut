@@ -33,7 +33,7 @@ export function ComboBox({ label, options, placeholder, description, errorMessag
       <FieldLabel isRequired={props.isRequired}>{label}</FieldLabel>
       <div className="relative">
         <Input placeholder={placeholder} className={cn(inputBox, "pr-11")} />
-        <Button className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-md text-fg-subtle data-[hovered]:text-fg">
+        <Button className="absolute inset-y-0 right-0 flex w-11 items-center justify-center cursor-pointer rounded-r-md text-fg-subtle data-[hovered]:text-fg">
           <ChevronDown aria-hidden className="size-4" />
         </Button>
       </div>

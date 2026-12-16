@@ -125,7 +125,7 @@ function Blocks({ blocks, shift, sessionId }: { blocks: Block[]; shift: number; 
         return (
           <div key={i} role="region" aria-label="Tableau, défilement horizontal possible" {...scrollFocus} className="relative my-5 overflow-x-auto rounded-md border border-border">
             <table className="w-full min-w-max border-collapse text-left text-[0.95rem]">
-              <thead className="bg-surface-muted">
+              <thead className="border-b border-border bg-surface">
                 <tr>
                   {b.head.map((h, k) => (
                     <th key={k} scope="col" className="border-b border-border px-3 py-2 font-semibold" style={{ textAlign: b.align[k] ?? undefined }}>

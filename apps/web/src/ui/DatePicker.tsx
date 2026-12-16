@@ -73,7 +73,7 @@ function DatePickerInner<T extends DateValue>({ label, description, errorMessage
               {(date) => (
                 <CalendarCell
                   date={date}
-                  className="grid size-11 md:size-9 cursor-default place-items-center rounded-md text-base tabular-nums outline-none data-[hovered]:bg-surface-hover data-[selected]:bg-accent data-[selected]:text-accent-fg data-[outside-month]:hidden data-[unavailable]:text-fg-subtle data-[unavailable]:line-through data-[disabled]:text-fg-subtle data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-1 data-[focus-visible]:outline-accent"
+                  className="grid size-11 md:size-9 cursor-pointer place-items-center rounded-md text-[0.875rem] tabular-nums outline-none data-[hovered]:bg-surface-hover data-[selected]:bg-accent data-[selected]:text-accent-fg data-[outside-month]:hidden data-[unavailable]:text-fg-subtle data-[unavailable]:line-through data-[disabled]:text-fg-subtle data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-1 data-[focus-visible]:outline-accent"
                 />
               )}
               </CalendarGridBody>

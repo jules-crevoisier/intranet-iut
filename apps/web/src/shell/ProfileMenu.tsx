@@ -20,7 +20,7 @@ import { cn } from "@/ui/cn";
 import { useIdentity } from "./Identity";
 
 const itemClass = ({ isFocused }: { isFocused: boolean }) =>
-  cn("flex min-h-11 cursor-default items-center justify-between gap-3 rounded-md px-2.5 text-base outline-none md:min-h-9", isFocused && "bg-surface-hover");
+  cn("flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 text-[0.875rem] outline-none md:min-h-9", isFocused && "bg-surface-hover");
 
 const sectionTitle = "px-2.5 pb-1 pt-2 text-sm font-medium text-fg-subtle";
 

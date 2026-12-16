@@ -37,7 +37,7 @@ export function RoleSwitcher() {
               key={r}
               id={r}
               textValue={roleLabels[r]}
-              className={({ isFocused }) => cn("flex min-h-9 cursor-default items-center justify-between gap-3 rounded-md px-2.5 text-base outline-none", isFocused && "bg-surface-hover")}
+              className={({ isFocused }) => cn("flex min-h-9 cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 text-base outline-none", isFocused && "bg-surface-hover")}
             >
               {({ isSelected }) => (
                 <>

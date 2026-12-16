@@ -11,7 +11,7 @@ import { isActiveHref, useNavItems } from "./SidebarNav";
 const VISIBLE = 7;
 
 const itemClass =
-  "flex h-[2.375rem] items-center gap-1.5 rounded-md px-3 text-[0.9375rem] text-fg whitespace-nowrap outline-none transition-colors";
+  "flex h-[2.375rem] cursor-pointer items-center gap-1.5 rounded-md px-3 text-[0.9375rem] text-fg whitespace-nowrap outline-none transition-colors";
 
 function Items() {
   const pathname = usePathname();
@@ -25,13 +25,13 @@ function Items() {
       {shown.map((item, index) => {
         const active = isActiveHref(item.href, pathname);
         return (
-          <li key={item.id} className={cn(index === 1 && "ml-1 border-l border-border pl-2")}>
+          <li key={item.id} className={cn(index === 1 && "ml-1 border-l border-fg/10 pl-2")}>
             <Link
               href={item.href}
               aria-current={active ? "page" : undefined}
               className={cn(
                 itemClass,
-                active ? "bg-surface-hover" : "data-[hovered]:bg-surface-hover",
+                active ? "bg-surface font-medium" : "data-[hovered]:bg-surface/70 data-[pressed]:bg-surface",
               )}
             >
               {item.label}
@@ -40,12 +40,12 @@ function Items() {
         );
       })}
       {more.length > 0 ? (
-        <li className="ml-1 border-l border-border pl-2">
+        <li className="ml-1 border-l border-fg/10 pl-2">
           <MenuTrigger>
             <Button
               className={cn(
                 itemClass,
-                moreActive ? "bg-surface-hover" : "data-[hovered]:bg-surface-hover",
+                moreActive ? "bg-surface font-medium" : "data-[hovered]:bg-surface/70 data-[pressed]:bg-surface data-[pressed]:bg-surface",
               )}
             >
               Plus
@@ -61,7 +61,7 @@ function Items() {
                       href={item.href}
                       textValue={item.label}
                       className={({ isFocused }) =>
-                        cn("flex min-h-10 cursor-default items-center gap-2.5 rounded-md px-2.5 text-[0.9375rem] outline-none", isFocused && "bg-surface-hover")
+                        cn("flex min-h-10 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-[0.9375rem] outline-none", isFocused && "bg-surface-hover")
                       }
                     >
                       <Icon aria-hidden className="size-4 text-fg-muted" />

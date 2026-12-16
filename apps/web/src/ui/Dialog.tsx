@@ -48,7 +48,7 @@ export function Dialog({
     >
       <Modal
         className={cn(
-          "w-full max-h-[90dvh] overflow-auto rounded-t-lg bg-surface text-fg sm:rounded-lg data-[entering]:animate-[ui-pop-in_160ms_ease-out]",
+          "w-full max-h-[90dvh] overflow-auto rounded-t-xl bg-surface text-fg sm:rounded-xl data-[entering]:animate-[ui-pop-in_160ms_ease-out]",
           sizes[size],
         )}
       >

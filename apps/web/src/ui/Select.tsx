@@ -33,7 +33,7 @@ export function Select({ label, options, description, errorMessage, className, .
       className={(s) => cn(fieldRoot, typeof className === "function" ? className(s) : className)}
     >
       <FieldLabel isRequired={props.isRequired}>{label}</FieldLabel>
-      <Button className={cn(inputBox, "flex items-center justify-between gap-2 text-left cursor-default data-[pressed]:bg-surface-muted")}>
+      <Button className={cn(inputBox, "flex items-center justify-between gap-2 text-left cursor-pointer data-[pressed]:border-accent data-[pressed]:bg-surface")}>
         <SelectValue className="truncate data-[placeholder]:text-fg-subtle" />
         <ChevronDown aria-hidden className="size-4 shrink-0 text-fg-subtle" />
       </Button>

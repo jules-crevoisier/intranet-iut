@@ -47,14 +47,14 @@ export function ServiceView({ service, coefficients, canAdjust = false }: { serv
           <div className="overflow-x-auto rounded-lg border border-border bg-surface">
             <table className="w-full min-w-max border-collapse text-left">
               <caption className="sr-only">Matières, volumes et heures équivalent TD de {service.name}</caption>
-              <thead className="bg-surface-muted text-sm text-fg-muted">
+              <thead className="border-b border-border bg-surface text-[0.875rem] font-semibold text-fg">
                 <tr>
-                  <th scope="col" className="h-11 px-4 font-medium">Matière</th>
-                  <th scope="col" className="h-11 px-4 text-right font-medium">CM (h)</th>
-                  <th scope="col" className="h-11 px-4 text-right font-medium">TD (h)</th>
-                  <th scope="col" className="h-11 px-4 text-right font-medium">TP (h)</th>
-                  <th scope="col" className="h-11 px-4 text-right font-medium">PTUT (h)</th>
-                  <th scope="col" className="h-11 px-4 text-right font-medium">Total en HETD</th>
+                  <th scope="col" className="h-12 px-4 font-semibold">Matière</th>
+                  <th scope="col" className="h-12 px-4 text-right font-semibold">CM (h)</th>
+                  <th scope="col" className="h-12 px-4 text-right font-semibold">TD (h)</th>
+                  <th scope="col" className="h-12 px-4 text-right font-semibold">TP (h)</th>
+                  <th scope="col" className="h-12 px-4 text-right font-semibold">PTUT (h)</th>
+                  <th scope="col" className="h-12 px-4 text-right font-semibold">Total en HETD</th>
                 </tr>
               </thead>
               <tbody>

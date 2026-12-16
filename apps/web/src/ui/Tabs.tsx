@@ -41,10 +41,10 @@ export function Tab({ className, ...props }: TabProps) {
       {...props}
       className={(s) =>
         cn(
-          "flex min-h-11 cursor-default items-center gap-2 rounded-sm px-4 text-[0.875rem] font-medium whitespace-nowrap transition-colors md:min-h-[2.125rem]",
+          "flex min-h-11 cursor-pointer items-center gap-2 rounded-sm px-4 text-[0.875rem] font-medium whitespace-nowrap transition-colors md:min-h-[2.125rem]",
           s.isSelected
             ? "bg-tab-dark text-white"
-            : "text-fg data-[hovered]:bg-chip",
+            : "text-fg data-[hovered]:bg-chip/70 data-[pressed]:bg-chip",
           typeof className === "function" ? className(s) : className,
         )
       }

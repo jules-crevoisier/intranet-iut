@@ -14,7 +14,7 @@ export function Switch({ children, description, className, ...props }: SwitchPro
       {...props}
       className={(s) =>
         cn(
-          "group flex items-start gap-3 min-h-6 cursor-default data-[disabled]:opacity-60",
+          "group flex items-start gap-3 min-h-6 cursor-pointer data-[disabled]:opacity-60",
           typeof className === "function" ? className(s) : className,
         )
       }
@@ -36,7 +36,7 @@ export function Switch({ children, description, className, ...props }: SwitchPro
             />
           </span>
           <span className="flex flex-col">
-            <span className="text-base text-fg">{children}</span>
+            <span className="text-[0.875rem] text-fg">{children}</span>
             {description ? <span className="text-sm text-fg-subtle">{description}</span> : null}
           </span>
         </>

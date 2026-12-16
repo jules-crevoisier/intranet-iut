@@ -21,7 +21,7 @@ export function Topbar() {
   useCommandPaletteShortcut(toggle);
 
   return (
-    <header className="nx-topbar relative z-40 flex h-[var(--topbar-height)] items-center gap-2 border-b border-border bg-surface px-4 md:gap-5 md:px-6">
+    <header className="nx-topbar relative z-40 flex h-[var(--topbar-height)] items-center gap-2 px-4 md:gap-5 md:px-6">
       {/* usePathname : sous Suspense pour les routes dynamiques (Cache Components). */}
       <Suspense fallback={<span aria-hidden className="size-11 shrink-0 xl:hidden" />}>
         <MobileMenu />
@@ -30,7 +30,7 @@ export function Topbar() {
         href="/"
         variant="quiet"
         aria-label="Ma journée, accueil de l’intranet"
-        className="grid h-10 shrink-0 place-items-center rounded-md px-1.5 data-[hovered]:bg-surface-hover"
+        className="grid h-10 shrink-0 place-items-center rounded-md bg-surface px-2.5 data-[hovered]:bg-surface-hover"
       >
         <BrandMark className="size-7" />
       </Link>

@@ -34,7 +34,7 @@ export function RadioGroup({ label, options, description, errorMessage, classNam
           <AriaRadio
             key={o.value}
             value={o.value}
-            className="group flex items-start gap-3 min-h-6 cursor-default data-[disabled]:opacity-60"
+            className="group flex items-start gap-3 min-h-6 cursor-pointer data-[disabled]:opacity-60"
           >
             {({ isSelected }) => (
               <>
@@ -42,13 +42,13 @@ export function RadioGroup({ label, options, description, errorMessage, classNam
                   aria-hidden
                   className={cn(
                     "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border bg-surface group-data-[focus-visible]:outline-2 group-data-[focus-visible]:outline-offset-2 group-data-[focus-visible]:outline-accent",
-                    isSelected ? "border-accent" : "border-border-input",
+                    isSelected ? "border-accent" : "border-border-input group-data-[hovered]:border-fg",
                   )}
                 >
                   {isSelected ? <span className="size-2.5 rounded-full bg-accent" /> : null}
                 </span>
                 <span className="flex flex-col">
-                  <span className="text-base text-fg">{o.label}</span>
+                  <span className="text-[0.875rem] text-fg">{o.label}</span>
                   {o.description ? <span className="text-sm text-fg-subtle">{o.description}</span> : null}
                 </span>
               </>

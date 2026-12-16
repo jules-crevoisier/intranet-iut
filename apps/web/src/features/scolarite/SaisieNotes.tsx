@@ -159,12 +159,12 @@ export function SaisieNotes({ evaluationId, titre, bareme, publiee, lignes: init
           <caption className="sr-only">
             Notes de {titre}, sur {bareme}. Entrée passe à l’étudiant suivant.
           </caption>
-          <thead className="bg-surface-muted">
+          <thead className="border-b border-border bg-surface">
             <tr>
-              <th scope="col" className="h-11 px-4 text-sm font-medium text-fg-muted">Étudiant</th>
-              <th scope="col" className="h-11 px-4 text-sm font-medium text-fg-muted">Statut</th>
-              <th scope="col" className="h-11 px-4 text-sm font-medium text-fg-muted">Note sur {bareme}</th>
-              <th scope="col" className="h-11 px-4 text-sm font-medium text-fg-muted">Commentaire</th>
+              <th scope="col" className="h-12 px-4 text-[0.875rem] font-semibold text-fg">Étudiant</th>
+              <th scope="col" className="h-12 px-4 text-[0.875rem] font-semibold text-fg">Statut</th>
+              <th scope="col" className="h-12 px-4 text-[0.875rem] font-semibold text-fg">Note sur {bareme}</th>
+              <th scope="col" className="h-12 px-4 text-[0.875rem] font-semibold text-fg">Commentaire</th>
             </tr>
           </thead>
           <tbody>

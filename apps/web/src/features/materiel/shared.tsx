@@ -133,10 +133,10 @@ export function SimpleTable({ caption, headers, children }: { caption: string; h
     >
       <table className="w-full min-w-[44rem] border-collapse text-left text-base">
         <caption className="sr-only">{caption}</caption>
-        <thead className="bg-surface-muted">
+        <thead className="border-b border-border bg-surface">
           <tr>
             {headers.map((h) => (
-              <th key={h} scope="col" className="h-11 px-4 text-sm font-medium text-fg-muted">
+              <th key={h} scope="col" className="h-12 px-4 text-[0.875rem] font-semibold text-fg">
                 {h}
               </th>
             ))}

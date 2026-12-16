@@ -57,7 +57,7 @@
 
   --radius-sm: 4px;
   --radius-md: 6px;
-  --radius-lg: 8px;
+  --radius-lg: 16px;
   --radius-xl: 12px;
 
   --sidebar-width: 16rem;
@@ -255,6 +255,9 @@ h1, h2, h3, h4 {
   outline-offset: 2px;
 }
 
+/* Cible de focus déplacée par le code (titre d'étape, zone de contenu) : pas d'anneau, ce n'est pas une commande. */
+[tabindex="-1"]:focus-visible:not(a, button, input, select, textarea, [role]) { outline: none; }
+
 /* Dans les menus, listes déroulantes et onglets serrés : contour dessiné à l'intérieur pour ne pas déborder du conteneur. */
 :where([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"]):is(:focus-visible, [data-focus-visible]) {
   outline-offset: -2px;
@@ -324,7 +327,6 @@ h1, h2, h3, h4 {
 
 /* Fond de l'application : taches de couleur floutées en haut de page (lavande, menthe, crème). */
 .nx-backdrop {
-  display: none;
   position: absolute;
   inset: 0 0 auto 0;
   height: 46rem;
@@ -340,22 +342,10 @@ h1, h2, h3, h4 {
 :root[data-theme="dark"] .nx-backdrop { opacity: 0.12; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .nx-backdrop { opacity: 0.12; } }
 
-/* Navigation du module collée sous l'en-tête de page : elle rejoint le bandeau blanc. */
-.nx-pagehead:has(+ .nx-sectionnav) { border-bottom: 0; padding-bottom: 0.25rem; }
-.nx-pagehead + .nx-sectionnav {
-  margin-top: -1.5rem;
-  margin-inline: calc(50% - 50vw);
-  padding: 0.5rem calc(50vw - 50%) 0.75rem;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  background: var(--surface);
-}
-
-/* Pages intérieures (avec en-tête) : colonne de lecture plus étroite, comme les fiches ; l'accueil garde toute la largeur. */
 main:has(.nx-pagehead) { max-width: 80rem; }
 
-/* Accueil : fond flouté coloré sous une barre transparente, cartes plus arrondies (comme l'accueil de la référence). */
-.nx-shell:has(.nx-home) .nx-backdrop { display: block; }
-.nx-shell:has(.nx-home) .nx-topbar { background: transparent; border-color: transparent; }
-.nx-home { --radius-lg: 16px; }
+
+/* Légende de groupe de champs : posée en titre à l'intérieur du cadre, jamais à cheval sur sa bordure. */
+fieldset > legend { float: left; width: 100%; padding-inline: 0; grid-column: 1 / -1; }
+fieldset > legend + * { clear: both; }
+

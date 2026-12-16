@@ -55,12 +55,12 @@ export function MyConstraints({ views, circuit, windows }: { views: ConstraintVi
           <div className="overflow-x-auto rounded-lg border border-border bg-surface">
             <table className="w-full min-w-[56rem] border-collapse text-left">
               <caption className="sr-only">Mes contraintes, avec leur état et la dernière décision</caption>
-              <thead className="bg-surface-muted text-sm text-fg-muted">
+              <thead className="border-b border-border bg-surface text-[0.875rem] font-semibold text-fg">
                 <tr>
-                  <th scope="col" className="h-11 px-4 font-medium">Contrainte</th>
-                  <th scope="col" className="h-11 px-4 font-medium">Impact estimé</th>
-                  <th scope="col" className="h-11 px-4 font-medium">État</th>
-                  <th scope="col" className="h-11 px-4 font-medium">Dernière décision et motif</th>
+                  <th scope="col" className="h-12 px-4 font-semibold">Contrainte</th>
+                  <th scope="col" className="h-12 px-4 font-semibold">Impact estimé</th>
+                  <th scope="col" className="h-12 px-4 font-semibold">État</th>
+                  <th scope="col" className="h-12 px-4 font-semibold">Dernière décision et motif</th>
                 </tr>
               </thead>
               <tbody>

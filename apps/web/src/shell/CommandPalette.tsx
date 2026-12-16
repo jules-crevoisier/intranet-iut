@@ -42,7 +42,7 @@ export function useCommandPaletteShortcut(toggle: () => void) {
 }
 
 const itemClass = ({ isFocused }: { isFocused: boolean }) =>
-  `flex min-h-11 cursor-default items-center justify-between gap-3 rounded-md px-3 text-base outline-none md:min-h-10 ${isFocused ? "bg-surface-hover" : ""}`;
+  `flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-md px-3 text-base outline-none md:min-h-10 ${isFocused ? "bg-surface-hover" : ""}`;
 
 const sectionHeader = "px-3 pb-1 pt-3 text-sm font-medium text-fg-subtle";
 

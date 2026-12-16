@@ -28,10 +28,10 @@ export function IconButton({
       aria-label={label}
       className={(state) =>
         cn(
-          "inline-flex items-center justify-center rounded-md size-11 md:size-9 shrink-0 cursor-default transition-colors duration-100 data-[disabled]:opacity-50 [&_svg]:size-[1.125rem]",
+          "inline-flex items-center justify-center rounded-md size-11 md:size-9 shrink-0 cursor-pointer transition-colors duration-100 data-[disabled]:opacity-50 [&_svg]:size-[1.125rem]",
           variant === "ghost"
-            ? "text-fg-muted data-[hovered]:bg-surface-hover data-[hovered]:text-fg data-[pressed]:bg-surface-hover"
-            : "border border-border-input bg-surface text-fg data-[hovered]:bg-surface-muted",
+            ? "text-fg-muted data-[hovered]:bg-chip/70 data-[hovered]:text-fg data-[pressed]:bg-chip"
+            : "border border-[#a8a8a8] bg-surface text-fg data-[hovered]:border-[#707070] data-[hovered]:bg-surface-hover data-[pressed]:bg-chip",
           typeof className === "function" ? className(state) : className,
         )
       }

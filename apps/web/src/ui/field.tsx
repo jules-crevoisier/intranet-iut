@@ -8,7 +8,7 @@ import { cn } from "./cn";
 export const fieldRoot = "nx-field flex flex-col gap-1.5 w-full";
 
 export const inputBox =
-  "w-full min-h-11 md:min-h-[2.625rem] rounded-md border border-border-input bg-surface px-3.5 text-[0.875rem] text-fg placeholder:text-fg-subtle [&[type=date]]:min-w-[10.5rem] [&[type=date]]:pr-2 data-[disabled]:opacity-60 data-[invalid]:border-danger data-[invalid]:border-2 transition-colors";
+  "w-full min-h-11 md:min-h-[2.625rem] rounded-md border border-border-input bg-surface px-3.5 text-[0.875rem] text-fg placeholder:text-fg-subtle hover:border-[#707070] data-[hovered]:border-[#707070] focus:border-accent data-[focused]:border-accent data-[focus-within]:border-accent [&[type=date]]:min-w-[10.5rem] [&[type=date]]:pr-2 data-[disabled]:opacity-60 data-[invalid]:border-danger data-[invalid]:border-2 transition-colors";
 
 export function FieldLabel({ children, isRequired }: { children: ReactNode; isRequired?: boolean }) {
   return (
@@ -39,7 +39,7 @@ export const popoverBox =
 
 export function optionClasses(isFocused: boolean, isSelected: boolean) {
   return cn(
-    "flex items-center justify-between gap-3 rounded-sm px-2.5 min-h-11 md:min-h-9 text-[0.875rem] outline-none cursor-default",
+    "flex items-center justify-between gap-3 rounded-sm px-2.5 min-h-11 md:min-h-9 text-[0.875rem] outline-none cursor-pointer",
     isFocused ? "bg-surface-hover" : "",
     isSelected ? "font-medium" : "",
   );

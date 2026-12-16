@@ -41,12 +41,12 @@ export function StaticTable<T extends { id: string }>({ label, columns, rows, de
       {...defilementFocalisable}
       className="relative overflow-x-auto rounded-lg border border-border bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
-      <table className="w-full min-w-[34rem] border-collapse text-left text-base">
+      <table className="w-full min-w-[34rem] border-collapse text-left text-[0.875rem]">
         <caption className="sr-only">{label}</caption>
-        <thead className="bg-surface-muted">
+        <thead className="border-b border-border bg-surface">
           <tr>
             {columns.map((c) => (
-              <th key={c.id} scope="col" className={cn("h-11 px-4 text-sm font-medium text-fg-muted", c.align === "end" ? "text-right" : "text-left", c.width)}>
+              <th key={c.id} scope="col" className={cn("h-12 px-4 text-[0.875rem] font-semibold text-fg", c.align === "end" ? "text-right" : "text-left", c.width)}>
                 {c.header}
               </th>
             ))}

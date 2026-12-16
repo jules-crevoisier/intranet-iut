@@ -85,9 +85,9 @@ export function DataTable<T extends { id: string }>({
         onSelectionChange={onSelectionChange}
         sortDescriptor={sort}
         onSortChange={setSort}
-        className="w-full min-w-[34rem] border-collapse text-left text-base"
+        className="w-full min-w-[34rem] border-collapse text-left text-[0.875rem]"
       >
-        <TableHeader className="bg-surface-muted">
+        <TableHeader className="border-b border-border bg-surface">
           {selectable ? (
             <Column width={48} className="h-11 pl-4 pr-0 align-middle">
               <Checkbox slot="selection" aria-label="Tout sélectionner" />
@@ -100,7 +100,7 @@ export function DataTable<T extends { id: string }>({
               isRowHeader={c.isRowHeader}
               allowsSorting={Boolean(c.sortValue)}
               className={cn(
-                "h-11 px-4 text-sm font-medium text-fg-muted outline-none",
+                "h-12 px-4 text-[0.875rem] font-semibold text-fg outline-none",
                 c.align === "end" ? "text-right" : "text-left",
                 c.width,
               )}
@@ -109,7 +109,7 @@ export function DataTable<T extends { id: string }>({
                 <span
                   className={cn(
                     "inline-flex items-center gap-1.5",
-                    allowsSorting && "cursor-default hover:text-fg",
+                    allowsSorting && "cursor-pointer hover:text-fg",
                   )}
                 >
                   {c.header}
@@ -131,7 +131,7 @@ export function DataTable<T extends { id: string }>({
           {(row) => (
             <Row
               id={row.id}
-              className="border-t border-border outline-none -outline-offset-2 data-[hovered]:bg-surface-muted data-[selected]:bg-accent-soft"
+              className="border-t border-border outline-none -outline-offset-2 data-[hovered]:bg-surface-muted data-[pressed]:bg-surface-hover data-[selected]:bg-accent-soft"
             >
               {selectable ? (
                 <Cell className="w-12 pl-4 pr-0 align-middle">

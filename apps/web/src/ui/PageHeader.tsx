@@ -12,14 +12,14 @@ export interface PageHeaderProps {
 }
 
 /**
- * En-tête de page : bandeau blanc pleine largeur collé à la barre du haut,
- * titre à gauche, actions à droite. La navigation du module se place juste dessous.
+ * En-tête de page posé sur le fond, comme le « Bonjour » de l'accueil :
+ * fil d'Ariane, titre à gauche, actions à droite. La navigation du module se place juste dessous.
  */
 export function PageHeader({ title, description, breadcrumbs, actions, className }: PageHeaderProps) {
   return (
     <div
       className={cn(
-        "nx-pagehead -mx-[calc(50vw-50%)] -mt-8 mb-0 border-b border-border bg-surface px-[calc(50vw-50%)] pb-6 pt-6",
+        "nx-pagehead pt-2",
         className,
       )}
     >

@@ -25,7 +25,7 @@ Les valeurs vivent dans `apps/web/src/app/globals.css` (jetons) et `apps/web/src
 | Jaune vif | `#fedb73` / `#2f2f09` | État publié (bouton d'état) |
 | Avatars | `#ffd2cf` saumon, `#cff7df` menthe | Initiales en texte `#222` |
 
-Fond flouté : uniquement sur l'accueil, taches lavande `#d3d7ee` en haut à gauche, menthe `#d2e7e2` à gauche, crème `#fcf7ee` à droite, floutées à 24 px. La barre du haut y devient transparente.
+Fond flouté : sur toutes les pages, comme l'accueil de la référence, taches lavande `#d3d7ee` en haut à gauche, menthe `#d2e7e2` à gauche, crème `#fcf7ee` à droite, floutées à 24 px. La barre du haut est transparente et posée dessus.
 
 ## Typographie
 
@@ -37,15 +37,16 @@ Fond flouté : uniquement sur l'accueil, taches lavande `#d3d7ee` en haut à gau
 
 ## Rayons et espacements
 
-- Rayons : 4 px (onglets pleins), 6 px (boutons, champs, menu), 8 px (cartes, fenêtres), 16 px (cartes de l'accueil seulement), plein (pastilles, avatars).
+- Rayons : 4 px (onglets pleins), 6 px (boutons, champs, menus), 12 px (fenêtres), 16 px (cartes, tableaux, barre de navigation du module), plein (pastilles, avatars).
 - Cartes : marge intérieure 24 px, écart 24 px, bordure 1 px `--border`, aucune ombre.
-- Barre du haut : 60 px, fond blanc, filet bas 1 px.
+- Barre du haut : 60 px, transparente sur le fond flouté, logo dans un carré blanc.
 - Contenu : largeur 1280 px pour les pages intérieures, 1440 px pour l'accueil, marges latérales 24 px.
 
 ## Composants
 
 - **Barre du haut** : marque, menu en texte (éléments de 38 px, rayon 6, actif sur fond `#f5f4f0`, filets verticaux entre groupes), puis icônes seules de 20 px (recherche, agenda, notifications, aide) et avatar rond de 28 px.
-- **Bandeau d'en-tête de page** : blanc, pleine largeur ; fil d'Ariane, titre 30 px, sous-titre 14 px, actions à droite ; onglets du module en colonnes séparées par des filets, l'actif sur fond beige.
+- **En-tête de page** : posé sur le fond, sans bandeau, comme le « Bonjour » de l'accueil ; fil d'Ariane, titre 30 px, sous-titre 14 px, actions à droite.
+- **Navigation du module** : carte blanche arrondie sous le titre, entrées en texte, l'entrée courante en onglet plein gris foncé.
 - **Boutons** (42 px, rayon 6, 14 px graisse 600) : principal sarcelle plein ; secondaire blanc bordé `#a8a8a8` ; discret en texte seul (« Annuler »).
 - **Champs** (42 px, rayon 6, texte 14 px) ; aide en dessous 13 px grise.
 - **Onglets** : pleins (sélection fond `#393a3f`, texte blanc, rayon 4, 34 px) ; onglets soulignés pour les sous-vues ; onglets en colonnes dans le bandeau.
@@ -59,3 +60,19 @@ Fond flouté : uniquement sur l'accueil, taches lavande `#d3d7ee` en haut à gau
 - Contrastes relevés pour le RGAA 4 : bord des champs et textes gris.
 - Pas de compteur sur l'icône des notifications tant que le module n'existe pas.
 - Pas de petits surtitres en capitales ailleurs que là où la référence en met.
+
+## États d'interaction
+
+| Composant | Survol | Appui | Sélection / courant | Focus clavier | Désactivé |
+|---|---|---|---|---|---|
+| Bouton principal | `#00544a` | `#00463e` | — | anneau 2 px sarcelle, décalé de 2 px | opacité 50 %, curseur interdit |
+| Bouton secondaire | fond `#f5f4f0`, bord `#707070` | fond `#edece8` | — | idem | idem |
+| Bouton discret, icône | fond `#edece8` à 70 % | fond `#edece8` | — | idem | idem |
+| Champ | bord `#707070` | — | bord sarcelle quand actif | anneau sarcelle | opacité 60 % |
+| Case, bouton radio | bord `#222` | — | fond ou point sarcelle | anneau sur la case | opacité 60 % |
+| Menu principal | fond blanc à 70 % | fond blanc | fond blanc, graisse 500, `aria-current` | anneau | — |
+| Onglets, navigation du module | fond `#edece8` à 70 % | fond `#edece8` | fond `#393a3f`, texte blanc | anneau | — |
+| Ligne de tableau | fond `#fcf8f5` | fond `#f5f4f0` | fond vert pâle | anneau intérieur | — |
+| Option de liste | fond `#f5f4f0` | — | coche sarcelle, graisse 500 | anneau intérieur | — |
+
+Tout ce qui se clique a le curseur main. L'état n'est jamais porté par la couleur seule : graisse, coche, `aria-current` ou icône l'accompagnent.
