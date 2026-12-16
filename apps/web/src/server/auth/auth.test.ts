@@ -13,7 +13,10 @@ describe("jeton", () => {
   it("accepte un jeton valide, refuse une signature altérée, un autre secret et l'expiration", () => {
     const j = signerJeton({ u: "a", o: "b", exp }, "secret-de-test-123456");
     expect(lireJeton<{ u: string; exp: number }>(j, "secret-de-test-123456")?.u).toBe("a");
-    expect(lireJeton(j.slice(0, -2) + "xx", "secret-de-test-123456")).toBeNull();
+    // On altère un caractère du milieu de la signature : les derniers caractères base64 portent des bits inutilisés et peuvent ne rien changer.
+    const milieu = j.length - 20;
+    const altere = j.slice(0, milieu) + (j[milieu] === "A" ? "B" : "A") + j.slice(milieu + 1);
+    expect(lireJeton(altere, "secret-de-test-123456")).toBeNull();
     expect(lireJeton(j, "autre-secret-1234567")).toBeNull();
     expect(lireJeton(signerJeton({ u: "a", exp: exp - 120 }, "s".repeat(20)), "s".repeat(20))).toBeNull();
     expect(lireJeton(undefined, "x".repeat(20))).toBeNull();
