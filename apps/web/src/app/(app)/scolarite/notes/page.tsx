@@ -7,7 +7,7 @@ import { Card, EmptyState, Link, LinkButton, PageHeader, StatusBadge, type DataC
 import { calculerPourEtudiant, chargerSemestre, lireRegles } from "@/features/scolarite/data";
 import { CreerEvaluationForm } from "@/features/scolarite/CreerEvaluationForm";
 import { ModifierEvaluation } from "@/features/scolarite/ModifierEvaluation";
-import { moyenneCompetence, moyenneMatiere } from "@/features/scolarite/calcul";
+import { moyenneMatiere } from "@/features/scolarite/calcul";
 import { LIBELLE_EVALUATION, formaterDate, formaterNombre } from "@/features/scolarite/libelles";
 import * as droits from "@/features/scolarite/permissions";
 import { listeEvaluations, matieresGerables, type LigneEvaluation } from "@/features/scolarite/queries";
@@ -85,6 +85,27 @@ async function Contenu({ searchParams }: { searchParams: SP }) {
   );
 }
 
+type NoteEtudiant = { note: { statut: string; valeur?: number }; commentaire: string | null } | undefined;
+
+const STATUTS_NOTE: Record<string, string> = { ABSENT: "Absent", ABSENT_JUSTIFIE: "Absence justifiée", DISPENSE: "Dispensé", DEFAILLANT: "Défaillant" };
+
+function NoteValeur({ n, bareme, grand = false }: { n: NoteEtudiant; bareme: number; grand?: boolean }) {
+  if (!n) return <StatusBadge tone="neutral">Pas de note</StatusBadge>;
+  if (n.note.statut === "NOTE" && typeof n.note.valeur === "number")
+    return (
+      <span className="whitespace-nowrap tabular-nums">
+        <strong className={grand ? "text-2xl font-semibold" : "text-lg font-semibold"}>{formaterNombre(n.note.valeur)}</strong>
+        <span className="text-fg-muted"> / {bareme}</span>
+      </span>
+    );
+  return <StatusBadge tone="warning">{STATUTS_NOTE[n.note.statut] ?? n.note.statut}</StatusBadge>;
+}
+
+/**
+ * Mes notes (étudiant) : la page s'ouvre sur les dernières notes publiées, puis une carte par matière
+ * (intitulé, date, coefficient, note / barème sur une ligne) avec la moyenne de la matière à part.
+ * Les moyennes d'UE et de compétence viennent ensuite ; l'explication du calcul reste repliée à côté.
+ */
 async function MesNotes() {
   const ctx = await getContext();
   const periodes = await inTenant(ctx, async (tx) => {
@@ -108,106 +129,163 @@ async function MesNotes() {
     }
     return { sortie, regles };
   });
+  const regles = periodes.regles;
   const fi = fil("Mes notes", "/scolarite/notes");
+  const aucune = periodes.sortie.every((p) => p.d.evaluations.length === 0);
+
+  // Dernières notes, tous semestres confondus : ce que l'étudiant vient chercher en ouvrant la page.
+  const recentes = periodes.sortie
+    .flatMap(({ d }) => d.evaluations.map((e) => ({ e, nom: d.nomsMatieres[e.courseId] ?? "Matière", n: d.notes.get(ctx.userId)?.get(e.id) as NoteEtudiant })))
+    .filter((x) => x.n)
+    .sort((a, b) => (b.e.date?.getTime() ?? 0) - (a.e.date?.getTime() ?? 0))
+    .slice(0, 4);
+
+  const explication = (
+    <details className="group text-sm">
+      <summary className="cursor-pointer font-medium text-accent underline-offset-2 hover:underline">Comment cette moyenne est-elle calculée ?</summary>
+      <p className="mt-2 max-w-prose text-fg-muted">
+        Moyenne pondérée par les coefficients. Elle reste « provisoire » tant que toutes les notes de la matière ne sont pas publiées : elle peut donc encore évoluer. Une UE est validée à partir de {formaterNombre(regles.seuilUE, 1)} sur 20
+        {regles.compensation.active ? `, ou compensée si la moyenne du semestre atteint ${formaterNombre(regles.seuilSemestre, 1)} et l’UE ${formaterNombre(regles.compensation.planchUE, 1)}` : ""}
+        {regles.bonificationPlafond > 0 ? `. Bonification : jusqu’à ${formaterNombre(regles.bonificationPlafond, 1)} ${pluriel(regles.bonificationPlafond, "point")} par UE` : ""}. Règles de l’établissement, version {regles.version}.
+      </p>
+    </details>
+  );
+
   return (
     <PageShell>
-      <PageHeader title="Mes notes" description="Notes publiées par évaluation, moyennes par UE et par compétence. Les moyennes sont calculées avec les règles de votre établissement." breadcrumbs={fi} />
+      <PageHeader title="Mes notes" breadcrumbs={fi} />
       <SousNav role={ctx.dbRole} courant="/scolarite/notes" />
-      <details className="max-w-3xl rounded-md border border-border bg-surface px-4 py-3">
-        <summary className="cursor-pointer font-medium">Comment sont calculées mes moyennes ?</summary>
-        <p className="mt-2 text-fg-muted">
-          Une moyenne est dite « provisoire » tant que des notes d’une matière ne sont pas publiées. Règles appliquées (MCC, version {periodes.regles.version}) : une UE est validée à partir de {formaterNombre(periodes.regles.seuilUE, 1)} sur 20
-          {periodes.regles.compensation.active ? `, et compensée entre UE du semestre à partir de ${formaterNombre(periodes.regles.compensation.planchUE, 1)} si la moyenne du semestre atteint ${formaterNombre(periodes.regles.seuilSemestre, 1)}` : ""}
-          {periodes.regles.bonificationPlafond > 0 ? `. Bonification : jusqu’à ${formaterNombre(periodes.regles.bonificationPlafond, 1)} ${pluriel(periodes.regles.bonificationPlafond, "point")} par UE` : ""}.
-        </p>
-      </details>
-      {periodes.sortie.every((p) => p.d.evaluations.length === 0) ? (
+      {aucune ? (
         <EmptyState icon={ClipboardList} title="Aucune note publiée" description="Les notes de chaque matière seront publiées par l’enseignant. Vous serez prévenu à chaque publication." />
+      ) : null}
+      {recentes.length ? (
+        <section aria-labelledby="dernieres-notes" className="flex flex-col gap-3">
+          <h2 id="dernieres-notes" className="text-lg font-semibold">
+            Dernières notes
+          </h2>
+          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {recentes.map(({ e, nom, n }) => (
+              <li key={e.id} className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4">
+                <span className="text-sm text-fg-muted">{nom}</span>
+                <span className="font-medium leading-snug">{e.titre}</span>
+                <span className="mt-auto flex items-end justify-between gap-2">
+                  <span className="text-sm text-fg-muted">{e.date ? formaterDate(e.date) : "Sans date"}</span>
+                  <NoteValeur n={n} bareme={e.bareme} grand />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
       {periodes.sortie.map(({ code, d, r }) => {
         if (d.evaluations.length === 0) return null;
+        // Une matière peut compter dans plusieurs UE : elle n'apparaît qu'une fois, ses coefficients sont listés.
+        const matieres = new Map<string, { ues: { code: string; coef: number }[] }>();
+        for (const u of d.ues) for (const m of u.matieres) matieres.set(m.matiereId, { ues: [...(matieres.get(m.matiereId)?.ues ?? []), { code: u.code, coef: m.coefficient }] });
         const comps = new Map<string, { moyenne: number | null; ects: number }[]>();
         for (const u of r.ues) if (u.competenceId) comps.set(u.competenceId, [...(comps.get(u.competenceId) ?? []), { moyenne: u.moyenne, ects: u.ects }]);
+        const tri = (a: string, b: string) => (d.nomsMatieres[a] ?? "").localeCompare(d.nomsMatieres[b] ?? "", "fr", { numeric: true });
+        const avecNotes = new Set(d.evaluations.map((e) => e.courseId));
+        const ordre = [...matieres.keys()].filter((id) => avecNotes.has(id)).sort(tri);
+        const sansNote = [...matieres.keys()].filter((id) => !avecNotes.has(id)).sort(tri);
         return (
           <section key={`${code}-${d.programId}`} aria-labelledby={`s-${code}`} className="flex flex-col gap-4">
-            <h2 id={`s-${code}`} className="text-xl font-semibold">
-              Semestre {code}
+            <h2 id={`s-${code}`} className="text-lg font-semibold">
+              Semestre {code} : notes par matière
             </h2>
-            {[...comps.entries()].length ? (
-              <Card title="Moyennes par compétence" headingLevel={3}>
-                <ul className="grid gap-x-8 gap-y-2 md:grid-cols-2">
-                  {[...comps.entries()].map(([id, ues]) => {
-                    const c = d.competences.get(id);
-                    const m = moyenneCompetence(ues);
-                    return (
-                      <li key={id}>
-                        <span className="font-medium">{c ? `${c.code} ${c.nom}` : "Compétence"}</span> : {m.moyenne === null ? "pas encore de moyenne" : `${formaterNombre(m.moyenne)} sur 20`}
-                        {m.moyenne !== null && !m.complete ? " (provisoire)" : ""}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </Card>
+            <div className="grid gap-4 xl:grid-cols-2">
+              {ordre.map((id) => {
+                const evs = d.evaluations.filter((e) => e.courseId === id);
+                const nom = d.nomsMatieres[id] ?? "Matière";
+                const moy = moyenneMatiere(id, evs.map((e) => ({ id: e.id, matiereId: e.courseId, poids: e.poids, bareme: e.bareme, note: d.notes.get(ctx.userId)?.get(e.id)?.note ?? null })), regles.absenceEvaluation);
+                return (
+                  <section key={id} aria-labelledby={`m-${code}-${id}`} className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <h3 id={`m-${code}-${id}`} className="min-w-0 text-[1.0625rem] font-medium leading-snug">
+                        {nom}
+                      </h3>
+                      <p className="flex items-center gap-2 rounded-md bg-surface-muted px-3 py-1.5">
+                        <span className="text-sm text-fg-muted">Moyenne</span>
+                        <strong className="tabular-nums">{moy.moyenne === null ? "–" : `${formaterNombre(moy.moyenne)} / 20`}</strong>
+                        {moy.moyenne !== null && moy.provisoire ? <StatusBadge tone="warning">Provisoire</StatusBadge> : null}
+                      </p>
+                    </div>
+                    {evs.length === 0 ? (
+                      <p className="text-fg-muted">Aucune note publiée pour l’instant.</p>
+                    ) : (
+                      <table className="w-full text-left">
+                        <caption className="sr-only">Notes de {nom}</caption>
+                        <thead className="text-sm text-fg-muted">
+                          <tr>
+                            <th scope="col" className="pb-1 font-normal">Évaluation</th>
+                            <th scope="col" className="pb-1 font-normal max-sm:hidden">Date</th>
+                            <th scope="col" className="pb-1 text-right font-normal">Coef.</th>
+                            <th scope="col" className="pb-1 text-right font-normal">Note</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {evs.map((e) => {
+                            const n = d.notes.get(ctx.userId)?.get(e.id) as NoteEtudiant;
+                            return (
+                              <tr key={e.id} className="border-t border-border align-baseline">
+                                <th scope="row" className="py-2 pr-3 font-normal">
+                                  {e.titre}
+                                  {n?.commentaire ? <span className="block text-sm text-fg-muted">{n.commentaire}</span> : null}
+                                </th>
+                                <td className="py-2 pr-3 text-fg-muted max-sm:hidden">{e.date ? formaterDate(e.date) : "–"}</td>
+                                <td className="py-2 pr-3 text-right tabular-nums text-fg-muted">{formaterNombre(e.poids, 1)}</td>
+                                <td className="py-2 text-right">
+                                  <NoteValeur n={n} bareme={e.bareme} />
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    )}
+                    {moy.moyenne !== null && moy.provisoire ? explication : null}
+                  </section>
+                );
+              })}
+            </div>
+            {sansNote.length ? (
+              <p className="rounded-lg border border-border bg-surface px-5 py-4 text-fg-muted">
+                <span className="font-medium text-fg">Pas encore de note publiée : </span>
+                {sansNote.map((id) => d.nomsMatieres[id] ?? "Matière").join(", ")}.
+              </p>
             ) : null}
-            {r.ues.map((ue) => {
-              const def = d.ues.find((u) => u.id === ue.ueId)!;
-              return (
-                <Card key={ue.ueId} title={`${ue.nom}`} headingLevel={3} actions={<BadgeUE statut={ue.statut} />}>
-                  <p>
-                    <span className="sr-only">{ue.code}, </span>
-                    Moyenne : <strong className="tabular-nums">{formaterNombre(ue.moyenne)} sur 20</strong>
-                    {ue.provisoire ? " (provisoire)" : ""}
-                    {ue.bonification > 0 ? `, bonification de ${formaterNombre(ue.bonification)} ${pluriel(ue.bonification, "point")} ${pluriel(ue.bonification, "incluse", "incluses")}` : ""}
-                  </p>
-                  {def.matieres.map((m) => {
-                    const evs = d.evaluations.filter((e) => e.courseId === m.matiereId);
-                    const nom = d.nomsMatieres[m.matiereId] ?? "Matière";
-                    const moy = moyenneMatiere(m.matiereId, evs.map((e) => ({ id: e.id, matiereId: e.courseId, poids: e.poids, bareme: e.bareme, note: d.notes.get(ctx.userId)?.get(e.id)?.note ?? null })), periodes.regles.absenceEvaluation);
+            <Card title={`Semestre ${code} : UE et compétences`} headingLevel={3}>
+              <table className="w-full text-left">
+                <caption className="sr-only">Moyennes des UE du semestre {code}</caption>
+                <thead className="text-sm text-fg-muted">
+                  <tr>
+                    <th scope="col" className="pb-1 font-normal">UE</th>
+                    <th scope="col" className="pb-1 font-normal max-md:hidden">Compétence</th>
+                    <th scope="col" className="pb-1 text-right font-normal">Moyenne</th>
+                    <th scope="col" className="pb-1 text-right font-normal">Statut</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.ues.map((ue) => {
+                    const c = ue.competenceId ? d.competences.get(ue.competenceId) : undefined;
                     return (
-                      <section key={m.matiereId} aria-label={nom} className="flex flex-col gap-2">
-                        <h4 className="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-medium">
-                          <span>{nom}</span>
-                          <span className="tabular-nums">
-                            {moy.moyenne === null ? "Moyenne indisponible" : `Moyenne ${formaterNombre(moy.moyenne)} sur 20`}
-                          </span>
-                          {moy.provisoire ? <StatusBadge tone="warning">Provisoire</StatusBadge> : null}
-                          <span className="text-sm font-normal text-fg-muted">coefficient {formaterNombre(m.coefficient, 1)} dans l’UE</span>
-                        </h4>
-                        {evs.length === 0 ? (
-                          <p className="text-fg-muted">Les notes de cette matière seront publiées par l’enseignant.</p>
-                        ) : (
-                          <ul className="flex flex-col divide-y divide-border rounded-md border border-border bg-surface-muted">
-                            {evs.map((e) => {
-                              const n = d.notes.get(ctx.userId)?.get(e.id);
-                              return (
-                                <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-3 py-2">
-                                  <span className="min-w-0">
-                                    <span className="font-medium">{e.titre}</span>
-                                    <span className="block text-sm text-fg-muted">
-                                      {e.date ? `${formaterDate(e.date)}, ` : ""}coefficient {formaterNombre(e.poids, 1)}
-                                      {n?.commentaire ? `. ${n.commentaire}` : ""}
-                                    </span>
-                                  </span>
-                                  <span className="tabular-nums">
-                                    {!n ? (
-                                      <StatusBadge tone="neutral">Pas de note</StatusBadge>
-                                    ) : n.note.statut === "NOTE" ? (
-                                      <strong>{formaterNombre(n.note.valeur)} / {e.bareme}</strong>
-                                    ) : (
-                                      <StatusBadge tone="warning">{{ ABSENT: "Absent", ABSENT_JUSTIFIE: "Absence justifiée", DISPENSE: "Dispensé", DEFAILLANT: "Défaillant" }[n.note.statut]}</StatusBadge>
-                                    )}
-                                  </span>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        )}
-                      </section>
+                      <tr key={ue.ueId} className="border-t border-border align-baseline">
+                        <th scope="row" className="py-2 pr-3 font-normal">{ue.nom}</th>
+                        <td className="py-2 pr-3 text-fg-muted max-md:hidden">{c ? `${c.code} ${c.nom}` : "–"}</td>
+                        <td className="py-2 pr-3 text-right tabular-nums">
+                          <strong>{ue.moyenne === null ? "–" : `${formaterNombre(ue.moyenne)} / 20`}</strong>
+                          {ue.moyenne !== null && ue.provisoire ? <span className="ml-2"><StatusBadge tone="warning">Provisoire</StatusBadge></span> : null}
+                          {ue.bonification > 0 ? <span className="block text-sm text-fg-muted">dont {formaterNombre(ue.bonification)} de bonification</span> : null}
+                        </td>
+                        <td className="py-2 text-right"><BadgeUE statut={ue.statut} /></td>
+                      </tr>
                     );
                   })}
-                </Card>
-              );
-            })}
+                </tbody>
+              </table>
+              {explication}
+              <Link href="/scolarite/semestre">Voir le bilan du semestre</Link>
+            </Card>
           </section>
         );
       })}
