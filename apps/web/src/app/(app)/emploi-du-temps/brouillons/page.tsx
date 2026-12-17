@@ -5,7 +5,7 @@ import { assertModuleEnabled } from "@/modules/guard";
 import { getContext } from "@/server/context";
 import { Card, EmptyState, PageHeader, Skeleton, SkeletonGroup } from "@/ui";
 import { DraftsTable } from "@/features/emploi-du-temps/DraftsTable";
-import { EdtNav } from "@/features/emploi-du-temps/EdtNav";
+import { EdtActions } from "@/features/emploi-du-temps/EdtActions";
 import { GenerationForm } from "@/features/emploi-du-temps/GenerationForm";
 import { canGenerate, canReadDrafts, loadDrafts, loadGenerationScopes } from "@/features/emploi-du-temps/queries";
 import { solver } from "@/features/emploi-du-temps/solver-client";
@@ -19,9 +19,8 @@ async function Content() {
   }
   const generate = canGenerate(ctx);
   const [drafts, scopes, health] = await Promise.all([loadDrafts(ctx), generate ? loadGenerationScopes(ctx) : Promise.resolve([]), generate ? solver.health() : Promise.resolve(null)]);
-  return (
-    <div className="flex flex-col gap-8">
-      {generate && health ? (
+  const generation =
+    generate && health ? (
       <section aria-labelledby="gen-titre" className="flex flex-col gap-3">
         <h2 id="gen-titre" className="text-xl font-semibold">Lancer une génération</h2>
         <Card>
@@ -33,11 +32,14 @@ async function Content() {
           )}
         </Card>
       </section>
-      ) : null}
+      ) : null;
+  return (
+    <div className="flex flex-col gap-8">
+      {drafts.length === 0 ? generation : null}
       <section aria-labelledby="br-titre" className="flex flex-col gap-3">
         <h2 id="br-titre" className="text-xl font-semibold">Brouillons</h2>
         {drafts.length === 0 ? (
-          <EmptyState icon={FileStack} headingLevel={3} title="Aucun brouillon" description="Lancez une première génération ci-dessus : son résultat apparaîtra ici avec son rapport de vérification." />
+          <EmptyState icon={FileStack} headingLevel={3} title="Aucun brouillon" description="Lancez une première génération : son résultat apparaîtra ici avec son rapport de vérification." />
         ) : (
           <>
             {drafts.length === 1 ? <p className="text-fg-muted">Un seul brouillon existe : il n’y a rien à comparer pour l’instant.</p> : null}
@@ -45,6 +47,7 @@ async function Content() {
           </>
         )}
       </section>
+      {drafts.length > 0 ? generation : null}
     </div>
   );
 }
@@ -52,13 +55,12 @@ async function Content() {
 export default function Page() {
   assertModuleEnabled("emploi-du-temps");
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Brouillons et génération"
-        description="Générez un emploi du temps, vérifiez-le, comparez les brouillons puis publiez le meilleur. Un brouillon ne touche jamais le planning en service."
-        breadcrumbs={[{ label: "Ma journée", href: "/" }, { label: "Emploi du temps", href: "/emploi-du-temps" }, { label: "Brouillons", href: "/emploi-du-temps/brouillons" }]}
+        description="Un brouillon ne touche jamais le planning en service."
+        actions={<EdtActions current="brouillons" />}
       />
-      <EdtNav current="brouillons" />
       <Suspense fallback={<SkeletonGroup label="Chargement des brouillons"><Skeleton className="h-64 w-full" /></SkeletonGroup>}>
         <Content />
       </Suspense>

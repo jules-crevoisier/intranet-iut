@@ -6,7 +6,7 @@ import { getContext } from "@/server/context";
 import { Button, Card, EmptyState, PageHeader, Select, Skeleton, SkeletonGroup } from "@/ui";
 import { compareDrafts } from "@/features/emploi-du-temps/compare";
 import { formatInstant } from "@/features/emploi-du-temps/dates";
-import { EdtNav } from "@/features/emploi-du-temps/EdtNav";
+import { EdtActions } from "@/features/emploi-du-temps/EdtActions";
 import { formatIndicator, indicatorLabels } from "@/features/emploi-du-temps/labels";
 import { canReadDrafts, loadDraftSessionRows, loadDrafts, type DraftSummary } from "@/features/emploi-du-temps/queries";
 import type { RawSearchParams } from "@/features/emploi-du-temps/WeekPage";
@@ -133,13 +133,12 @@ async function Content({ searchParams }: { searchParams: Promise<RawSearchParams
 export default function Page({ searchParams }: { searchParams: Promise<RawSearchParams> }) {
   assertModuleEnabled("emploi-du-temps");
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Comparer deux brouillons"
         description="Indicateurs côte à côte et liste des séances qui diffèrent."
-        breadcrumbs={[{ label: "Ma journée", href: "/" }, { label: "Emploi du temps", href: "/emploi-du-temps" }, { label: "Brouillons", href: "/emploi-du-temps/brouillons" }, { label: "Comparer", href: "/emploi-du-temps/brouillons/comparer" }]}
+        actions={<EdtActions current="brouillons" />}
       />
-      <EdtNav current="brouillons" />
       <Suspense fallback={<SkeletonGroup label="Chargement de la comparaison"><Skeleton className="h-64 w-full" /></SkeletonGroup>}>
         <Content searchParams={searchParams} />
       </Suspense>

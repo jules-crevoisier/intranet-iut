@@ -89,9 +89,9 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
   const courseChoices = manager && !draftId ? await loadCourseChoices(ctx) : [];
 
   const weekTitle = (
-    <h2 className="flex flex-wrap items-baseline gap-x-2 text-lg font-semibold" aria-live="polite">
-      <span>{periodeSemaine(monday, addDays(monday, 6))}</span>
-      <span className="text-sm font-normal text-fg-muted">
+    <h2 className="flex flex-col" aria-live="polite">
+      <span className="text-2xl font-bold">{periodeSemaine(monday, addDays(monday, 6))}</span>
+      <span className="text-sm text-fg-muted">
         semaine {civil.week}
         {data.trainingWeek ? ` · S${data.trainingWeek.period.replace(/^S/, "")}, semaine ${data.trainingWeek.number}` : ""}
       </span>

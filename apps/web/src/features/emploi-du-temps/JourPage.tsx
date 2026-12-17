@@ -127,7 +127,7 @@ async function Contenu({ searchParams }: { searchParams: Promise<Params> }) {
       </div>
       <div className="flex flex-col gap-2">
         <h3 className="text-lg font-semibold">Mes notes du jour</h3>
-        <NotesJour jour={jour} libelle={formatDayLong(jour)} notes={notes.map((n) => ({ id: n.id, texte: n.text }))} />
+        <NotesJour jour={jour} libelle={formatDayLong(jour)} notes={notes.map((n) => ({ id: n.id, texte: n.text }))} avecLibelle />
       </div>
     </section>
   );

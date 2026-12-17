@@ -4,9 +4,9 @@ import { Lock } from "lucide-react";
 import { Suspense } from "react";
 import { assertModuleEnabled } from "@/modules/guard";
 import { getContext } from "@/server/context";
-import { Card, EmptyState, LinkButton, PageHeader, Skeleton, SkeletonGroup, StatusBadge } from "@/ui";
+import { Card, EmptyState, PageHeader, Skeleton, SkeletonGroup, StatusBadge } from "@/ui";
 import { DraftActions } from "@/features/emploi-du-temps/DraftActions";
-import { EdtNav } from "@/features/emploi-du-temps/EdtNav";
+import { EdtActions } from "@/features/emploi-du-temps/EdtActions";
 import { GenerationProgress } from "@/features/emploi-du-temps/GenerationProgress";
 import { draftStatusLabels, draftStatusTones } from "@/features/emploi-du-temps/labels";
 import { canReadDrafts, firstWeekOfDraft, isChief, isManager, loadDraft, loadDrafts } from "@/features/emploi-du-temps/queries";
@@ -115,14 +115,12 @@ async function Content({ id, searchParams }: { id: string; searchParams: Promise
 export default function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<RawSearchParams> }) {
   assertModuleEnabled("emploi-du-temps");
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Brouillon d’emploi du temps"
         description="Rapport de vérification, publication et édition des séances."
-        breadcrumbs={[{ label: "Ma journée", href: "/" }, { label: "Emploi du temps", href: "/emploi-du-temps" }, { label: "Brouillons", href: "/emploi-du-temps/brouillons" }]}
-        actions={<LinkButton variant="secondary" href="/emploi-du-temps/brouillons">Tous les brouillons</LinkButton>}
+        actions={<EdtActions current="brouillons" />}
       />
-      <EdtNav current="brouillons" />
       <Suspense fallback={<SkeletonGroup label="Chargement du brouillon"><Skeleton className="h-64 w-full" /></SkeletonGroup>}>
         <Resolved params={params} searchParams={searchParams} />
       </Suspense>

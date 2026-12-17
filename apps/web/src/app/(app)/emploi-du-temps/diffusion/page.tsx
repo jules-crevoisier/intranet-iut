@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { assertModuleEnabled } from "@/modules/guard";
 import { getContext, inTenant } from "@/server/context";
 import { Card, EmptyState, PageHeader, Skeleton, SkeletonGroup } from "@/ui";
-import { EdtNav } from "@/features/emploi-du-temps/EdtNav";
+import { EdtActions } from "@/features/emploi-du-temps/EdtActions";
 import { IcsLinks, type IcsRow } from "@/features/emploi-du-temps/IcsLinks";
 import { tokenFor } from "@/features/emploi-du-temps/ics-links";
 import { roomLabel } from "@/features/emploi-du-temps/labels";
@@ -47,16 +47,19 @@ async function Links() {
   const groups = simple ? [] : rows.filter((r) => r.kind === "groupe");
   const rooms = rows.filter((r) => r.kind === "salle");
   const depts = rows.filter((r) => r.kind === "departement");
+  const aide = (
+    <Card title="Comment s’abonner">
+      <ol className="flex list-decimal flex-col gap-1.5 pl-5">
+        <li>Copiez le lien du calendrier voulu.</li>
+        <li>Dans votre application de calendrier, choisissez « Ajouter un calendrier par adresse » (ou « S’abonner »).</li>
+        <li>Collez le lien. Les changements publiés apparaissent en moins de 15 minutes.</li>
+      </ol>
+      <p className="text-fg-muted">Ces liens sont personnels. Si l’un d’eux a été partagé par erreur, créez-en un nouveau : l’ancien est immédiatement refusé.</p>
+    </Card>
+  );
   return (
-    <div className="flex flex-col gap-6">
-      <Card title="Comment s’abonner">
-        <ol className="flex list-decimal flex-col gap-1.5 pl-5">
-          <li>Copiez le lien du calendrier voulu.</li>
-          <li>Dans votre application de calendrier, choisissez « Ajouter un calendrier par adresse » (ou « S’abonner »).</li>
-          <li>Collez le lien. Les changements publiés apparaissent en moins de 15 minutes.</li>
-        </ol>
-        <p className="text-fg-muted">Ces liens sont personnels. Si l’un d’eux a été partagé par erreur, créez-en un nouveau : l’ancien est immédiatement refusé.</p>
-      </Card>
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="flex min-w-0 flex-col gap-6">
       {mine.length ? (
         <section aria-labelledby="ics-mine" className="flex flex-col gap-3">
           <h2 id="ics-mine" className="text-xl font-semibold">Mon emploi du temps</h2>
@@ -81,6 +84,8 @@ async function Links() {
           <IcsLinks rows={depts} />
         </section>
       ) : null}
+      </div>
+      <aside className="lg:sticky lg:top-4">{aide}</aside>
     </div>
   );
 }
@@ -88,12 +93,11 @@ async function Links() {
 export default function Page() {
   assertModuleEnabled("emploi-du-temps");
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="S’abonner à mon emploi du temps"
-        breadcrumbs={[{ label: "Ma journée", href: "/" }, { label: "Emploi du temps", href: "/emploi-du-temps" }, { label: "Abonnement", href: "/emploi-du-temps/diffusion" }]}
+        actions={<EdtActions current="diffusion" />}
       />
-      <EdtNav current="diffusion" />
       <Suspense fallback={<SkeletonGroup label="Chargement des liens"><Skeleton className="h-40 w-full" /></SkeletonGroup>}>
         <Links />
       </Suspense>
