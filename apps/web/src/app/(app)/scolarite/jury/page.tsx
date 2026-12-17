@@ -12,7 +12,7 @@ import { formaterDateHeure, formaterNombre } from "@/features/scolarite/libelles
 import * as droits from "@/features/scolarite/permissions";
 import { tableauSemestre, type LigneSemestre } from "@/features/scolarite/queries";
 import { Tableau } from "@/features/scolarite/Tableau";
-import { AccesRefuse, BadgeSemestre, BadgeUE, ChargementPage, Glossaire, PageShell, SousNav, fil } from "@/features/scolarite/ui-parts";
+import { AccesRefuse, BadgeSemestre, BadgeUE, ChargementPage, Glossaire, PageShell, SousNav } from "@/features/scolarite/ui-parts";
 
 export const metadata: Metadata = { title: "Jury – Scolarité" };
 
@@ -29,11 +29,10 @@ export default function Page({ searchParams }: { searchParams: SP }) {
 
 async function Contenu({ searchParams }: { searchParams: SP }) {
   const ctx = await getContext();
-  const fi = fil("Jury", "/scolarite/jury");
   if (!droits.peutVoirValidation(ctx.dbRole))
     return (
       <PageShell>
-        <PageHeader title="Préparation et séance de jury" breadcrumbs={fi} />
+        <PageHeader title="Préparation et séance de jury" />
         <AccesRefuse />
       </PageShell>
     );
@@ -61,7 +60,7 @@ async function Contenu({ searchParams }: { searchParams: SP }) {
   if (!option || !t)
     return (
       <PageShell>
-        <PageHeader title="Préparation et séance de jury" breadcrumbs={fi} />
+        <PageHeader title="Préparation et séance de jury" />
         <SousNav role={ctx.dbRole} courant="/scolarite/jury" />
         <EmptyState icon={Gavel} title="Aucun semestre à présenter" description="Les UE et les inscriptions d’un semestre sont nécessaires pour préparer un jury." />
       </PageShell>
@@ -124,7 +123,7 @@ async function Contenu({ searchParams }: { searchParams: SP }) {
   const nbCas = t.lignes.filter((l) => l.propose !== "ADM").length;
   return (
     <PageShell>
-      <PageHeader title="Préparation et séance de jury" description="Moyennes, propositions de décision et saisie des décisions. Les décisions restent modifiables jusqu’au verrouillage du procès-verbal." breadcrumbs={fi} />
+      <PageHeader title="Préparation et séance de jury" description="Moyennes, propositions de décision et saisie des décisions. Les décisions restent modifiables jusqu’au verrouillage du procès-verbal." />
       <SousNav role={ctx.dbRole} courant="/scolarite/jury" />
       <SemestreSelect options={options.map((o) => ({ id: o.id, label: o.label }))} courant={option.id} chemin="/scolarite/jury" />
       <Card title="Procès-verbal">

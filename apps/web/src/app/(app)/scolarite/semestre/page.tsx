@@ -11,7 +11,7 @@ import { formaterNombre } from "@/features/scolarite/libelles";
 import * as droits from "@/features/scolarite/permissions";
 import { tableauSemestre, type LigneSemestre } from "@/features/scolarite/queries";
 import { Tableau } from "@/features/scolarite/Tableau";
-import { AccesRefuse, BadgeSemestre, BadgeUE, ChargementPage, Glossaire, PageShell, SousNav, fil } from "@/features/scolarite/ui-parts";
+import { AccesRefuse, BadgeSemestre, BadgeUE, ChargementPage, Glossaire, PageShell, SousNav } from "@/features/scolarite/ui-parts";
 
 export const metadata: Metadata = { title: "Semestre – Scolarité" };
 
@@ -29,11 +29,10 @@ export default function Page({ searchParams }: { searchParams: SP }) {
 async function Contenu({ searchParams }: { searchParams: SP }) {
   const ctx = await getContext();
   if (droits.estEtudiant(ctx.dbRole)) return <MonSemestre />;
-  const fi = fil("Validation de semestre", "/scolarite/semestre");
   if (!droits.peutVoirValidation(ctx.dbRole))
     return (
       <PageShell>
-        <PageHeader title="Validation de semestre" breadcrumbs={fi} />
+        <PageHeader title="Validation de semestre" />
         <AccesRefuse />
       </PageShell>
     );
@@ -48,7 +47,7 @@ async function Contenu({ searchParams }: { searchParams: SP }) {
   if (!option || !t)
     return (
       <PageShell>
-        <PageHeader title="Validation de semestre" breadcrumbs={fi} />
+        <PageHeader title="Validation de semestre" />
         <SousNav role={ctx.dbRole} courant="/scolarite/semestre" />
         <EmptyState icon={GraduationCap} title="Aucun semestre à valider" description="Les UE et les inscriptions d’un semestre sont nécessaires pour calculer les validations." />
       </PageShell>
@@ -99,7 +98,7 @@ async function Contenu({ searchParams }: { searchParams: SP }) {
   const lectureSeule = regles.modes.validation === "connecte";
   return (
     <PageShell>
-      <PageHeader title="Validation de semestre et de compétence" description="Moyennes par UE calculées avec les règles en vigueur, validation proposée avant le jury." breadcrumbs={fi} actions={<LinkButton href={`/scolarite/jury?s=${encodeURIComponent(option.id)}`} variant="secondary">Préparer le jury</LinkButton>} />
+      <PageHeader title="Validation de semestre et de compétence" description="Moyennes par UE calculées avec les règles en vigueur, validation proposée avant le jury." actions={<LinkButton href={`/scolarite/jury?s=${encodeURIComponent(option.id)}`} variant="secondary">Préparer le jury</LinkButton>} />
       <SousNav role={ctx.dbRole} courant="/scolarite/semestre" />
       <SemestreSelect options={options.map((o) => ({ id: o.id, label: o.label }))} courant={option.id} chemin="/scolarite/semestre" />
       {lectureSeule ? <p role="note" className="rounded-md bg-warning-soft px-3 py-2 text-warning-fg">La validation est gérée dans l’outil connecté : cet écran est en lecture seule.</p> : null}
@@ -142,10 +141,9 @@ async function MonSemestre() {
     }
     return sortie;
   });
-  const fi = fil("Mon semestre", "/scolarite/semestre");
   return (
     <PageShell>
-      <PageHeader title="Mon semestre" description="État de validation de vos UE et de vos compétences. Seules les notes publiées sont prises en compte." breadcrumbs={fi} />
+      <PageHeader title="Mon semestre" description="État de validation de vos UE et de vos compétences. Seules les notes publiées sont prises en compte." />
       <SousNav role={ctx.dbRole} courant="/scolarite/semestre" />
       {data.length === 0 ? <EmptyState icon={GraduationCap} title="Aucun semestre à afficher" description="Votre inscription et les UE de votre semestre apparaîtront ici." /> : null}
       {data.map(({ code, d, r, decision }) => {

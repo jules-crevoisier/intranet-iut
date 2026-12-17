@@ -131,7 +131,7 @@ export async function NeedSessionView({ sessionId }: { sessionId: string }) {
       breadcrumbs={[
         { label: "Ma journée", href: "/" },
         { label: "Matériel", href: "/materiel" },
-        { label: "Besoins de cours", href: "/materiel/besoins" },
+        { label: "Matériel pour mes séances", href: "/materiel/besoins" },
         { label: title, href: `/materiel/besoins/${session.id}` },
       ]}
     >

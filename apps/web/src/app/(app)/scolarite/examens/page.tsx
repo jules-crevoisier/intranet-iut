@@ -9,7 +9,7 @@ import { calendrierExamens, type EpreuveAffichee } from "@/features/scolarite/qu
 import { Tableau } from "@/features/scolarite/Tableau";
 import { mesConvocations, mesSurveillances } from "@/features/scolarite/examen-queries";
 import { formaterDateHeure } from "@/features/scolarite/libelles";
-import { ChargementPage, Glossaire, PageShell, SousNav, fil } from "@/features/scolarite/ui-parts";
+import { ChargementPage, Glossaire, PageShell, SousNav } from "@/features/scolarite/ui-parts";
 
 export const metadata: Metadata = { title: "Calendrier des examens – Scolarité" };
 
@@ -24,7 +24,6 @@ export default function Page() {
 
 async function Contenu() {
   const ctx = await getContext();
-  const fi = fil("Calendrier des examens", "/scolarite/examens");
   const voirNoms = droits.estGestion(ctx.dbRole);
   const { lignes, conflits, convocations, surveillances } = await inTenant(ctx, async (tx) => ({
     ...(await calendrierExamens(tx, ctx, voirNoms)),
@@ -73,7 +72,7 @@ async function Contenu() {
   ];
   return (
     <PageShell>
-      <PageHeader title="Calendrier des évaluations et examens" description="Épreuves datées des 30 derniers jours et à venir, avec les aménagements pris en compte. Les motifs d’aménagement ne sont jamais affichés." breadcrumbs={fi} />
+      <PageHeader title="Calendrier des évaluations et examens" description="Épreuves datées des 30 derniers jours et à venir, avec les aménagements pris en compte. Les motifs d’aménagement ne sont jamais affichés." />
       <SousNav role={ctx.dbRole} courant="/scolarite/examens" />
       {convocations.length ? (
         <Card title="Mes convocations" headingLevel={2}>

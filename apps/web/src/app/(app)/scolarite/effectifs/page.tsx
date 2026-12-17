@@ -4,7 +4,7 @@ import { assertModuleEnabled } from "@/modules/guard";
 import { getContext, inTenant } from "@/server/context";
 import { Card, EmptyState, PageHeader, StatusBadge } from "@/ui";
 import * as droits from "@/features/scolarite/permissions";
-import { AccesRefuse, ChargementPage, PageShell, SousNav, fil } from "@/features/scolarite/ui-parts";
+import { AccesRefuse, ChargementPage, PageShell, SousNav } from "@/features/scolarite/ui-parts";
 
 export const metadata: Metadata = { title: "Effectifs – Scolarité" };
 
@@ -22,11 +22,10 @@ const STATUT: Record<string, string> = { INSCRIT: "Inscrit", DEMISSIONNAIRE: "D�
 /** Liste des étudiants et composition des groupes de l'année en cours, dans le périmètre de l'utilisateur (son département, ou tout l'IUT). */
 async function Contenu() {
   const ctx = await getContext();
-  const fi = fil("Effectifs", "/scolarite/effectifs");
   if (!droits.peutVoirEffectifs(ctx.dbRole))
     return (
       <PageShell>
-        <PageHeader title="Effectifs" breadcrumbs={fi} />
+        <PageHeader title="Effectifs" />
         <AccesRefuse />
       </PageShell>
     );
@@ -47,7 +46,7 @@ async function Contenu() {
   });
   return (
     <PageShell>
-      <PageHeader title="Effectifs" description={departement ? `Étudiants et groupes du département ${departement}.` : "Étudiants et groupes de l’IUT."} breadcrumbs={fi} />
+      <PageHeader title="Effectifs" description={departement ? `Étudiants et groupes du département ${departement}.` : "Étudiants et groupes de l’IUT."} />
       <SousNav role={ctx.dbRole} courant="/scolarite/effectifs" />
       {groupes.length === 0 ? (
         <EmptyState title="Aucun groupe" description="Les groupes de l’année en cours apparaîtront ici." headingLevel={2} />

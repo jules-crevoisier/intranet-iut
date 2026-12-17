@@ -43,7 +43,7 @@ export function useNavItems(): Item[] {
   const enabled = useEnabledModules();
   return [
     { id: "accueil", label: "Ma journée", href: "/", icon: LayoutDashboard },
-    ...getNavigationModules(role, enabled).map((m) => ({ id: m.id, label: m.label, href: m.route, icon: m.icon })),
+    ...getNavigationModules(role, enabled).map((m) => ({ id: m.id, label: m.label, href: m.entree ?? m.route, icon: m.icon })),
   ];
 }
 

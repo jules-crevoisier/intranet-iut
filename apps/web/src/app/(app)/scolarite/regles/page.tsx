@@ -7,7 +7,7 @@ import { lireRegles, lireRevisionsRegles } from "@/features/scolarite/data";
 import * as droits from "@/features/scolarite/permissions";
 import { ReglesForm } from "@/features/scolarite/ReglesForm";
 import { Tableau } from "@/features/scolarite/Tableau";
-import { AccesRefuse, ChargementPage, Glossaire, PageShell, SousNav, fil } from "@/features/scolarite/ui-parts";
+import { AccesRefuse, ChargementPage, Glossaire, PageShell, SousNav } from "@/features/scolarite/ui-parts";
 
 export const metadata: Metadata = { title: "Règles et paramètres – Scolarité" };
 
@@ -22,18 +22,17 @@ export default function Page() {
 
 async function Contenu() {
   const ctx = await getContext();
-  const fi = fil("Règles et paramètres", "/scolarite/regles");
   if (!droits.estGestion(ctx.dbRole))
     return (
       <PageShell>
-        <PageHeader title="Règles et paramètres" breadcrumbs={fi} />
+        <PageHeader title="Règles et paramètres" />
         <AccesRefuse />
       </PageShell>
     );
   const { regles, revisions } = await inTenant(ctx, async (tx) => ({ regles: await lireRegles(tx, ctx.organizationId), revisions: await lireRevisionsRegles(tx, ctx.organizationId) }));
   return (
     <PageShell>
-      <PageHeader title="Règles de calcul et paramètres" description="Seuils, compensation, bonification, codes de décision de jury, délais et durées de conservation." breadcrumbs={fi} />
+      <PageHeader title="Règles de calcul et paramètres" description="Seuils, compensation, bonification, codes de décision de jury, délais et durées de conservation." />
       <SousNav role={ctx.dbRole} courant="/scolarite/regles" />
       <ReglesForm key={regles.version} regles={regles} peutModifier={droits.peutParametrer(ctx.dbRole)} />
       <section aria-labelledby="historique" className="flex flex-col gap-3">

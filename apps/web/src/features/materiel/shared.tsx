@@ -109,12 +109,12 @@ export function PageFrame({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title={title}
         description={description}
         actions={actions}
-        breadcrumbs={breadcrumbs ?? [{ label: "Ma journée", href: "/" }, { label: "Matériel", href: "/materiel" }]}
+        breadcrumbs={breadcrumbs}
       />
       <ModuleNav />
       {children}
