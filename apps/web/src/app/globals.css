@@ -1,0 +1,378 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------ */
+/* Jetons de design. Thème clair par défaut, sombre via                */
+/* prefers-color-scheme, forçable avec data-theme="light" | "dark".    */
+/* ------------------------------------------------------------------ */
+:root {
+  color-scheme: light dark;
+
+  --canvas: #f5f4f0;
+  --band: #142033;
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-muted: #fcf8f5;
+  --surface-hover: #f5f4f0;
+  --border: #ececea;
+  --border-input: #949494;
+  --fg: #222222;
+  --fg-muted: #5c5b59;
+  --fg-subtle: #707070;
+
+  --accent: #00665a;
+  --accent-hover: #00544a;
+  --accent-fg: #ffffff;
+  --accent-soft: #d2f2dd;
+  --accent-soft-fg: #054b33;
+
+  --chip: #edece8;
+  --tab-dark: #393a3f;
+  --tint-violet: #efebfe;
+  --tint-violet-fg: #3d23a8;
+  --tint-sky: #e6f1fc;
+  --tint-sky-fg: #0b4f8a;
+  --tint-mint: #e4f5ec;
+  --tint-mint-fg: #0f5c3a;
+  --tint-sand: #fbf0dc;
+  --tint-sand-fg: #774200;
+  --tint-rose: #fdeaee;
+  --tint-rose-fg: #9b1a3a;
+  --tint-coral: #ffeae2;
+  --tint-coral-fg: #962f10;
+  --tint-teal: #def4f2;
+  --tint-teal-fg: #0c5a57;
+
+  --success-soft: #d2f2dd;
+  --success-fg: #054b33;
+  --warning-soft: #fff4d6;
+  --warning-fg: #6b4700;
+  --danger: #b42318;
+  --danger-hover: #92190f;
+  --danger-soft: #fdeaea;
+  --danger-fg: #a1170d;
+
+  --overlay: rgb(44 43 48 / 0.82);
+  --shadow-pop: none;
+  --shadow-raise: none;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 16px;
+  --radius-xl: 12px;
+
+  --sidebar-width: 16rem;
+  --sidebar-width-collapsed: 4.5rem;
+  --topbar-height: 3.75rem;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --canvas: #0e0f12;
+    --band: #101a2c;
+    --bg: #15171b;
+    --surface: #181a1f;
+    --surface-muted: #1e2026;
+    --surface-hover: #262931;
+    --chip: #2c2f37;
+    --tab-dark: #4a4d55;
+    --border: #2c2f37;
+    --border-input: #8a8d96;
+    --fg: #f1f1ef;
+    --fg-muted: #bdbdb8;
+    --fg-subtle: #a9a9a3;
+
+    --accent: #5ccab4;
+    --accent-hover: #7dd8c6;
+    --accent-fg: #05261f;
+    --accent-soft: #143a33;
+    --accent-soft-fg: #a6e8da;
+
+    --tint-violet: #262046;
+    --tint-violet-fg: #d0c6ff;
+    --tint-sky: #142a3f;
+    --tint-sky-fg: #a8d3fb;
+    --tint-mint: #133024;
+    --tint-mint-fg: #8fe0b6;
+    --tint-sand: #33260f;
+    --tint-sand-fg: #f2c57c;
+    --tint-rose: #3a1822;
+    --tint-rose-fg: #ffb0c1;
+  --tint-coral: #3a1d14;
+  --tint-coral-fg: #ffb59c;
+  --tint-teal: #102f2e;
+  --tint-teal-fg: #8de0d9;
+    --tint-coral: #3a1d14;
+    --tint-coral-fg: #ffb59c;
+    --tint-teal: #102f2e;
+    --tint-teal-fg: #8de0d9;
+
+    --success-soft: #133024;
+    --success-fg: #8fe0b6;
+    --warning-soft: #33260f;
+    --warning-fg: #f2c57c;
+    --danger: #ff8f85;
+    --danger-hover: #ffaba3;
+    --danger-soft: #3d1816;
+    --danger-fg: #ff9d94;
+
+    --overlay: rgb(0 0 0 / 0.6);
+    --shadow-pop: none;
+    --shadow-raise: none;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #0e0f12;
+  --band: #101a2c;
+  --bg: #15171b;
+  --surface: #181a1f;
+  --surface-muted: #1e2026;
+  --surface-hover: #262931;
+  --chip: #2c2f37;
+  --tab-dark: #4a4d55;
+  --border: #2c2f37;
+  --border-input: #8a8d96;
+  --fg: #f1f1ef;
+  --fg-muted: #bdbdb8;
+  --fg-subtle: #a9a9a3;
+
+  --accent: #5ccab4;
+  --accent-hover: #7dd8c6;
+  --accent-fg: #05261f;
+  --accent-soft: #143a33;
+  --accent-soft-fg: #a6e8da;
+
+  --tint-violet: #262046;
+  --tint-violet-fg: #d0c6ff;
+  --tint-sky: #142a3f;
+  --tint-sky-fg: #a8d3fb;
+  --tint-mint: #133024;
+  --tint-mint-fg: #8fe0b6;
+  --tint-sand: #33260f;
+  --tint-sand-fg: #f2c57c;
+  --tint-rose: #3a1822;
+  --tint-rose-fg: #ffb0c1;
+
+  --success-soft: #133024;
+  --success-fg: #8fe0b6;
+  --warning-soft: #33260f;
+  --warning-fg: #f2c57c;
+  --danger: #ff8f85;
+  --danger-hover: #ffaba3;
+  --danger-soft: #3d1816;
+  --danger-fg: #ff9d94;
+
+  --overlay: rgb(0 0 0 / 0.6);
+  --shadow-pop: none;
+  --shadow-raise: none;
+}
+
+/* Mappage vers Tailwind : bg-surface, text-fg-muted, border-border, etc. */
+@theme inline {
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-canvas: var(--canvas);
+  --color-band: var(--band);
+  --color-bg: var(--bg);
+  --color-tint-violet: var(--tint-violet);
+  --color-tint-violet-fg: var(--tint-violet-fg);
+  --color-tint-sky: var(--tint-sky);
+  --color-tint-sky-fg: var(--tint-sky-fg);
+  --color-tint-mint: var(--tint-mint);
+  --color-tint-mint-fg: var(--tint-mint-fg);
+  --color-tint-sand: var(--tint-sand);
+  --color-tint-sand-fg: var(--tint-sand-fg);
+  --color-tint-rose: var(--tint-rose);
+  --color-tint-rose-fg: var(--tint-rose-fg);
+  --color-tint-coral: var(--tint-coral);
+  --color-tint-coral-fg: var(--tint-coral-fg);
+  --color-tint-teal: var(--tint-teal);
+  --color-tint-teal-fg: var(--tint-teal-fg);
+  --color-chip: var(--chip);
+  --color-tab-dark: var(--tab-dark);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-hover: var(--surface-hover);
+  --color-border: var(--border);
+  --color-border-input: var(--border-input);
+  --color-overlay: var(--overlay);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-fg: var(--accent-soft-fg);
+  --color-success-soft: var(--success-soft);
+  --color-success-fg: var(--success-fg);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-fg: var(--warning-fg);
+  --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-fg: var(--danger-fg);
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+  --shadow-pop: none;
+  --shadow-raise: none;
+}
+
+html {
+  font-family: var(--font-sans);
+  font-size: 100%;
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: calc(var(--topbar-height) + 1rem);
+}
+
+body {
+  overflow-x: clip;
+  background: var(--canvas);
+  color: var(--fg);
+  font-size: 1rem;
+  line-height: 1.5;
+  
+  -webkit-font-smoothing: antialiased;
+  min-height: 100dvh;
+}
+
+h1, h2, h3, h4 {
+  color: var(--fg);
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+
+/* Focus visible uniforme, 2 px, contraste >= 3:1 sur tous les fonds. */
+:where(a, button, input, textarea, select, summary, [tabindex], [role="button"], [role="option"], [role="row"], [role="gridcell"], [role="columnheader"], [role="tab"]):focus-visible,
+[data-focus-visible] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Cible de focus déplacée par le code (titre d'étape, zone de contenu) : pas d'anneau, ce n'est pas une commande. */
+[tabindex="-1"]:focus-visible:not(a, button, input, select, textarea, [role]) { outline: none; }
+
+/* Dans les menus, listes déroulantes et onglets serrés : contour dessiné à l'intérieur pour ne pas déborder du conteneur. */
+:where([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"]):is(:focus-visible, [data-focus-visible]) {
+  outline-offset: -2px;
+}
+
+/* Champs côte à côte : libellé, champ, aide et erreur partagent les mêmes lignes, donc les champs restent alignés même quand un libellé passe sur deux lignes. */
+.grid > .nx-field {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 4;
+  row-gap: 0;
+  align-content: start;
+}
+.grid > .nx-field > * { align-self: start; }
+.grid > .nx-field > label,
+.grid > .nx-field > :first-child { align-self: end; }
+.grid > .nx-field > * + * { margin-top: 0.375rem; }
+/* L'écart vertical de la grille s'appliquerait aussi entre libellé et champ : il passe en marge sous chaque champ. */
+.grid:has(> .nx-field) { row-gap: 0; }
+.grid > .nx-field { margin-bottom: 0.75rem; }
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--accent-soft-fg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes ui-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes ui-pop-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.99); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ui-slide-in {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ui-pulse {
+  50% { opacity: 0.5; }
+}
+
+/* Bandeau de l'établissement : les composants posés dessus reprennent les jetons en version claire sur fond sombre.
+   Les fenêtres surgissantes sont rendues hors du bandeau et gardent les jetons normaux. */
+.on-band {
+  --fg: #ffffff;
+  --fg-muted: rgb(255 255 255 / 0.82);
+  --fg-subtle: rgb(255 255 255 / 0.78);
+  --surface: rgb(255 255 255 / 0.08);
+  --surface-muted: rgb(255 255 255 / 0.14);
+  --surface-hover: rgb(255 255 255 / 0.14);
+  --border: rgb(255 255 255 / 0.18);
+  --border-input: rgb(255 255 255 / 0.34);
+  --accent: #a9c2ff;
+  --accent-fg: #101a2c;
+  background: var(--band);
+  color: var(--fg);
+}
+
+/* Fond de l'application : taches de couleur floutées en haut de page (lavande, menthe, crème). */
+.nx-backdrop {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 46rem;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(38% 42% at 6% 4%, #d3d7ee 0%, rgb(211 215 238 / 0) 100%),
+    radial-gradient(30% 48% at 0% 38%, #d2e7e2 0%, rgb(210 231 226 / 0) 100%),
+    radial-gradient(34% 40% at 30% 0%, #ecebf6 0%, rgb(236 235 246 / 0) 100%),
+    radial-gradient(40% 36% at 96% 2%, #fcf7ee 0%, rgb(252 247 238 / 0) 100%);
+  filter: blur(24px);
+}
+:root[data-theme="dark"] .nx-backdrop { opacity: 0.12; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .nx-backdrop { opacity: 0.12; } }
+
+main:has(.nx-pagehead) { max-width: 80rem; }
+
+
+/* Légende de groupe de champs : posée en titre à l'intérieur du cadre, jamais à cheval sur sa bordure. */
+fieldset > legend { float: left; width: 100%; padding-inline: 0; grid-column: 1 / -1; }
+fieldset > legend + * { clear: both; }
+
+
+/* Coloration des blocs de code : contraste >= 4,5:1 sur --surface-muted, clair et sombre. */
+:root { --tk-kw: #7c2d9e; --tk-str: #0b6b3a; --tk-com: #5b6472; --tk-num: #a24a00; --tk-tag: #1d4ed8; --tk-attr: #8a3b00; --tk-fn: #0b5a8a; }
+:root[data-theme="dark"] { --tk-kw: #d2a8ff; --tk-str: #8fe0a8; --tk-com: #9aa3b2; --tk-num: #ffb86b; --tk-tag: #8ab4ff; --tk-attr: #ffb86b; --tk-fn: #7ed0f5; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --tk-kw: #d2a8ff; --tk-str: #8fe0a8; --tk-com: #9aa3b2; --tk-num: #ffb86b; --tk-tag: #8ab4ff; --tk-attr: #ffb86b; --tk-fn: #7ed0f5; }
+}
+.tk-kw { color: var(--tk-kw); font-weight: 600; }
+.tk-str { color: var(--tk-str); }
+.tk-com { color: var(--tk-com); font-style: italic; }
+.tk-num { color: var(--tk-num); }
+.tk-tag { color: var(--tk-tag); }
+.tk-attr { color: var(--tk-attr); }
+.tk-fn { color: var(--tk-fn); }
+
+/* Repli : pas de triangle ouvert/fermé (interdit du style) ; le libellé se lit comme un lien. */
+summary {
+  list-style: none;
+  cursor: pointer;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+summary::-webkit-details-marker {
+  display: none;
+}

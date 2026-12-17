@@ -1,0 +1,66 @@
+# Construit les images de l'intranet sur GitHub et les publie sur ghcr.io.
+# Le serveur (Dokploy) ne construit rien : il télécharge ces images et redémarre les services.
+name: Images
+
+on:
+  push:
+    branches: [main, vague-1-fondations]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  workflow_dispatch:
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - nom: nexus-web
+            contexte: .
+            dockerfile: Dockerfile.web
+          - nom: nexus-solver
+            contexte: services/solver
+            dockerfile: services/solver/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: depot
+        run: echo "proprietaire=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.contexte }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: |
+            ghcr.io/${{ steps.depot.outputs.proprietaire }}/${{ matrix.nom }}:latest
+            ghcr.io/${{ steps.depot.outputs.proprietaire }}/${{ matrix.nom }}:${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.nom }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.nom }}
+
+  # Déclenche le déploiement une fois les deux images publiées (facultatif : secret DOKPLOY_DEPLOY_URL,
+  # l'adresse du webhook de déploiement du service Dokploy).
+  deployer:
+    needs: images
+    if: github.ref == 'refs/heads/vague-1-fondations' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          URL: ${{ secrets.DOKPLOY_DEPLOY_URL }}
+        run: |
+          if [ -z "$URL" ]; then echo "Pas de webhook configuré : déployez depuis Dokploy."; exit 0; fi
+          curl -fsS -X POST "$URL"

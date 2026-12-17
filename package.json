@@ -1,0 +1,14 @@
+{
+  "name": "nexus",
+  "private": true,
+  "packageManager": "pnpm@10.11.0",
+  "scripts": {
+    "dev": "pnpm --filter @nexus/web dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "db:up": "pnpm --filter @nexus/db db:up",
+    "db:seed": "pnpm --filter @nexus/db db:seed"
+  }
+}

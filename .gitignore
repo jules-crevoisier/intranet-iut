@@ -12,3 +12,5 @@ __pycache__/
 coverage/
 *.log
 .DS_Store
+.next-*
+dev.pid

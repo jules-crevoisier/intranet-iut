@@ -1,0 +1,24 @@
+# Postgres 17 local pour le développement de l'intranet. Port hôte 5433 (évite le 5432 d'autres projets).
+# Démarrer : docker compose up -d --wait
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: intranet
+      POSTGRES_PASSWORD: intranet
+      POSTGRES_DB: intranet
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - intranet_pgdata:/var/lib/postgresql/data
+      # Crée le rôle applicatif (soumis à la RLS) au premier démarrage.
+      - ./docker/init-roles.sql:/docker-entrypoint-initdb.d/01-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U intranet -d intranet"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  intranet_pgdata:

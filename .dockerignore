@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+.next
+.next-*
+**/.next
+**/.next-*
+.git
+*.log
+.env
+.env.*
+apps/web/captures
+apps/web/test-results
+services/solver/.venv
+**/__pycache__
