@@ -9,6 +9,7 @@ import { findSessionDay, getFilterOptions, getOwnGroupIds, isChief, isManager, l
 import { AjouterSeance } from "./SeanceManuelle";
 import type { DetailLinks, EditorConfig } from "./SessionDetail";
 import { WeekFilters } from "./WeekFilters";
+import { VueSwitch } from "./VueSwitch";
 import { WeekView } from "./WeekView";
 
 export type RawSearchParams = Record<string, string | string[] | undefined>;
@@ -88,13 +89,13 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
   const courseChoices = manager && !draftId ? await loadCourseChoices(ctx) : [];
 
   const weekTitle = (
-    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5" aria-live="polite">
-      <h2 className="text-2xl font-bold">Semaine {civil.week}</h2>
-      <p className="text-fg-muted">
-        Du {formatDayLong(monday)} au {formatDayLong(addDays(monday, 6), true)}
-        {data.trainingWeek ? ` · semaine ${data.trainingWeek.number} du semestre ${data.trainingWeek.period}` : ""}
-      </p>
-    </div>
+    <h2 className="flex flex-wrap items-baseline gap-x-2 text-lg font-semibold" aria-live="polite">
+      <span>{periodeSemaine(monday, addDays(monday, 6))}</span>
+      <span className="text-sm font-normal text-fg-muted">
+        semaine {civil.week}
+        {data.trainingWeek ? ` · S${data.trainingWeek.period.replace(/^S/, "")}, semaine ${data.trainingWeek.number}` : ""}
+      </span>
+    </h2>
   );
 
   if (data.noGroup) {
@@ -137,6 +138,7 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
 
       <WeekView
         heading={weekTitle}
+        vueSwitch={<VueSwitch current="semaine" ymd={monday} />}
         emptyState={
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-surface px-5 py-4">
             <Clock aria-hidden className="size-5 shrink-0 text-fg-muted" />
@@ -161,7 +163,7 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
           <>
             {ctx.role === "enseignant" && (personal || all) ? (
               <LinkButton variant="secondary" href={personal ? allLink : `${basePath}?${new URLSearchParams({ semaine: monday, vue: view }).toString()}`}>
-                {personal ? "Voir toutes les séances" : "Revenir à mes séances"}
+                {personal ? "Toutes les séances" : "Mes séances"}
               </LinkButton>
             ) : null}
       {manager && !draftId ? (
@@ -201,4 +203,14 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
       />
     </div>
   );
+}
+
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+/** « 14 – 20 décembre 2026 », « 28 décembre 2026 – 3 janvier 2027 » : la période en une ligne courte. */
+function periodeSemaine(debut: string, fin: string): string {
+  const [ya, ma, da] = debut.split("-").map(Number);
+  const [yb, mb, db] = fin.split("-").map(Number);
+  if (ya === yb && ma === mb) return `${da} – ${db} ${MOIS[mb - 1]} ${yb}`;
+  if (ya === yb) return `${da} ${MOIS[ma - 1]} – ${db} ${MOIS[mb - 1]} ${yb}`;
+  return `${da} ${MOIS[ma - 1]} ${ya} – ${db} ${MOIS[mb - 1]} ${yb}`;
 }

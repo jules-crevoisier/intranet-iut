@@ -29,6 +29,8 @@ export interface WeekViewProps {
   heading?: ReactNode;
   /** Outils supplémentaires (filtres, ajout de séance) placés dans la barre d'outils. */
   extra?: ReactNode;
+  /** Bascule Jour / Semaine / Mois, placée dans la barre. */
+  vueSwitch?: ReactNode;
   /** Message discret affiché à la place de la grille quand la semaine est vide. */
   emptyState?: ReactNode;
 }
@@ -40,7 +42,7 @@ function href(base: string, params: Record<string, string>, extra: Record<string
 }
 
 /** Vue semaine : grille et liste par jour d'égale fonction ; la liste est seule affichée sur mobile. */
-export function WeekView({ basePath, params, monday, view, sessions, days, links, editor, validator, initialOpenId, heading, extra, emptyState }: WeekViewProps) {
+export function WeekView({ basePath, params, monday, view, sessions, days, links, editor, validator, initialOpenId, heading, extra, vueSwitch, emptyState }: WeekViewProps) {
   const router = useRouter();
   const [openId, setOpenId] = useState<string | null>(initialOpenId ?? null);
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -119,7 +121,7 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
   // La grille occupe la hauteur restante de l'écran : toute la journée est visible sans défiler. Les positions sont en pourcentage.
   const total = maxEnd - minStart;
   const pct = (minute: number) => `${((minute - minStart) / total) * 100}%`;
-  const height = "clamp(560px, calc(100dvh - 330px), 880px)";
+  const height = "clamp(520px, calc(100dvh - 250px), 880px)";
 
   const maxLanes = Math.max(1, ...shownDays.flatMap((d) => layoutLanes(byDay.get(d.ymd) ?? []).map((x) => x.lanes)));
   const gridMinWidth = `${Math.max(44, 3.5 + shownDays.length * maxLanes * 7.5)}rem`;
@@ -136,28 +138,44 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      {heading}
-      <div className="flex flex-wrap items-center gap-2 md:ml-auto" role="toolbar" aria-label="Navigation dans les semaines">
-        <LinkButton variant="secondary" href={weekHref(addDays(monday, -7))} aria-label="Semaine précédente">
-          <ChevronLeft aria-hidden /> <span className="hidden 2xl:inline">Semaine précédente</span>
-        </LinkButton>
+      {/* Une seule barre, comme dans un agenda : se déplacer à gauche, la période au centre, la vue et les filtres à droite. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2" role="toolbar" aria-label="Navigation dans les semaines">
         <Button variant="secondary" onPress={() => router.push(weekHref(weekStart(parisParts(new Date()).ymd)))}>
-          <CalendarDays aria-hidden /> {todayLabel}
+          {todayLabel}
         </Button>
-        <LinkButton variant="secondary" href={weekHref(addDays(monday, 7))} aria-label="Semaine suivante">
-          <span className="hidden 2xl:inline">Semaine suivante</span> <ChevronRight aria-hidden />
-        </LinkButton>
-        {extra}
-        <div className="hidden items-center gap-2 md:flex" role="group" aria-label="Mode d’affichage">
-          <LinkButton variant={view === "grille" ? "primary" : "secondary"} href={weekHref(monday, "grille")} aria-current={view === "grille" ? "true" : undefined}>
-            <CalendarDays aria-hidden /> Grille
+        <span className="flex items-center">
+          <LinkButton variant="ghost" href={weekHref(addDays(monday, -7))} aria-label="Semaine précédente">
+            <ChevronLeft aria-hidden />
           </LinkButton>
-          <LinkButton variant={view === "liste" ? "primary" : "secondary"} href={weekHref(monday, "liste")} aria-current={view === "liste" ? "true" : undefined}>
-            <List aria-hidden /> Liste par jour
+          <LinkButton variant="ghost" href={weekHref(addDays(monday, 7))} aria-label="Semaine suivante">
+            <ChevronRight aria-hidden />
           </LinkButton>
+        </span>
+        {heading}
+        <div className="flex flex-wrap items-center gap-2 md:ml-auto">
+          {vueSwitch}
+          {extra}
+          <div className="hidden items-center gap-0.5 rounded-[12px] bg-chip p-1 md:flex" role="group" aria-label="Mode d’affichage">
+            <LinkButton
+              variant="ghost"
+              href={weekHref(monday, "grille")}
+              aria-current={view === "grille" ? "true" : undefined}
+              aria-label="Grille"
+              className={`min-h-9 rounded-[8px] ${view === "grille" ? "bg-surface text-fg" : "text-fg-muted"}`}
+            >
+              <CalendarDays aria-hidden />
+            </LinkButton>
+            <LinkButton
+              variant="ghost"
+              href={weekHref(monday, "liste")}
+              aria-current={view === "liste" ? "true" : undefined}
+              aria-label="Liste par jour"
+              className={`min-h-9 rounded-[8px] ${view === "liste" ? "bg-surface text-fg" : "text-fg-muted"}`}
+            >
+              <List aria-hidden />
+            </LinkButton>
+          </div>
         </div>
-      </div>
       </div>
       {vide ? emptyState : null}
       {/* Grille (écran large) */}
