@@ -12,7 +12,8 @@ import { QrCode } from "./QrCode";
 import { CancelLoanButton, ExtendLoanButton, HandOutButton, RefuseLoanButton, ReportIncidentButton, ReturnButton, ValidateLoanButton } from "./LoanActions";
 import { needLink } from "./needs";
 import { describeProject } from "./project";
-import { ruleSummary, windowsSummary } from "./rules";
+import { ruleFacts, ruleSummary, windowsSummary } from "./rules";
+import { FamilyVisual } from "./FamilyVisual";
 import { CONDITION_LABELS, conditionTone, loanCode, loanState } from "./states";
 import { LoanStateBadge, PageFrame, Period, PlaceText, Restricted, fullName } from "./shared";
 import { formatDateTime, formatDayFromKey } from "./tz";
@@ -41,13 +42,7 @@ export async function CatalogueView({ searchParams, action }: { searchParams: SP
   return (
     <PageFrame
       title="Matériel"
-      description={
-        student
-          ? "Choisissez du matériel, vérifiez sa disponibilité et réservez en trois étapes."
-          : canDeclareNeed(ctx)
-            ? "Réservez directement du matériel pour l’une de vos séances, ou déclarez un besoin de cours : dans ce cas ce sont vos étudiants qui l’empruntent."
-            : "Catalogue du matériel prêtable."
-      }
+      description={student ? undefined : canDeclareNeed(ctx) ? "Réservez du matériel pour une séance, ou demandez à vos étudiants de l’emprunter." : undefined}
       actions={student ? <LinkButton href="/materiel/emprunter" variant="primary"><CalendarPlus aria-hidden /> Emprunter</LinkButton> : undefined}
     >
       {mesReservations.length > 0 ? (
@@ -79,41 +74,6 @@ export async function CatalogueView({ searchParams, action }: { searchParams: SP
         </section>
       ) : null}
 
-      {needs.length > 0 ? (
-        <section aria-labelledby="besoins-titre" className="flex flex-col gap-3">
-          <h2 id="besoins-titre" className="text-lg font-semibold">
-            Matériel à emprunter pour vos cours
-          </h2>
-          <ul className="flex flex-col gap-2">
-            {needs.map((n) => (
-              <li key={n.id} className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-col gap-1">
-                  <p className="font-medium">
-                    {n.categoryName}, {n.quantity} par étudiant
-                  </p>
-                  <p className="text-sm text-fg-muted">
-                    Pour « {n.sessionTitle} »{n.sessionStart ? `, séance le ${formatDateTime(n.sessionStart, TZ)}` : ""}. À emprunter avant le {formatDateTime(new Date(n.deadline), TZ)}.
-                    {n.instruction ? ` Consigne : ${n.instruction}` : ""}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <Link href={`/cours/seance/${n.sessionId}`} className="rounded-sm underline-offset-[3px] hover:underline">
-                    Voir la séance
-                  </Link>
-                  {n.alreadyBorrowed ? (
-                    <StatusBadge tone="success">Déjà emprunté</StatusBadge>
-                  ) : (
-                    <LinkButton href={needLink(n.id)} variant="primary">
-                      Emprunter
-                    </LinkButton>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
       <CatalogueFilters categories={categories} q={q} categoryId={categorie} day={jour} minDay={todayKey} action={action} />
 
       <section aria-labelledby="familles-titre" className="flex flex-col gap-3">
@@ -133,21 +93,28 @@ export async function CatalogueView({ searchParams, action }: { searchParams: SP
           <ul className="flex flex-col gap-3">
             {entries.map((e) => (
               <li key={e.id} className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 md:flex-row md:items-start md:justify-between md:p-5">
+                <div className="flex min-w-0 items-start gap-4">
+                <FamilyVisual name={e.name} photoUrl={e.photoUrl} />
                 <div className="flex min-w-0 flex-col gap-2">
                   <h3 className="text-base font-semibold">
                     <Link href={`/materiel/familles/${e.id}`} className="rounded-sm underline-offset-[3px] hover:underline">
                       {e.name}
                     </Link>
                   </h3>
-                  {e.description ? <p className="text-fg-muted">{e.description}</p> : null}
-                  {e.sampleItems.length > 0 ? <p className="text-sm text-fg-muted">Par exemple : {e.sampleItems.join(", ")}.</p> : null}
+                  {e.sampleItems.length > 0 ? <p className="text-fg-muted">{[...new Set(e.sampleItems.map((x) => x.replace(/\s*n°\d+$/, "")))].join(", ")}</p> : null}
                   {e.rule ? (
-                    <p className="text-sm text-fg-muted">
-                      {ruleSummary(e.rule)}. Retrait {windowsSummary(e.rule.windows)}.
-                    </p>
+                    <ul aria-label="Règles de prêt" className="flex flex-wrap gap-1.5">
+                      {ruleFacts(e.rule).map((f) => (
+                        <li key={f} className="rounded-md bg-chip px-2 py-0.5 text-sm text-fg">
+                          {f}
+                        </li>
+                      ))}
+                      {e.companions.length ? <li className="rounded-md bg-warning-soft px-2 py-0.5 text-sm text-warning-fg">S’emprunte avec : {e.companions.join(", ").toLowerCase()}</li> : null}
+                    </ul>
                   ) : (
                     <p className="text-sm text-fg-muted">Prêt non ouvert : aucune règle de prêt n’est définie.</p>
                   )}
+                </div>
                 </div>
                 <div className="flex shrink-0 flex-col gap-3 md:items-end">
                   {e.availableOnDay !== null ? (
@@ -178,6 +145,42 @@ export async function CatalogueView({ searchParams, action }: { searchParams: SP
           </ul>
         )}
       </section>
+      {needs.length > 0 ? (
+        <section aria-labelledby="besoins-titre" className="flex flex-col gap-3">
+          <h2 id="besoins-titre" className="text-lg font-semibold">
+            Demandé par vos enseignants pour une séance
+          </h2>
+          <p className="text-fg-muted">Chaque étudiant emprunte ce matériel à son nom avant la séance.</p>
+          <ul className="flex flex-col gap-2">
+            {needs.map((n) => (
+              <li key={n.id} className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-1">
+                  <p className="font-medium">
+                    {n.categoryName}, {n.quantity} par étudiant
+                  </p>
+                  <p className="text-sm text-fg-muted">
+                    Pour « {n.sessionTitle} »{n.sessionStart ? `, séance le ${formatDateTime(n.sessionStart, TZ)}` : ""}. À emprunter avant le {formatDateTime(new Date(n.deadline), TZ)}.
+                    {n.instruction ? ` Consigne : ${n.instruction}` : ""}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link href={`/cours/seance/${n.sessionId}`} className="rounded-sm underline-offset-[3px] hover:underline">
+                    Voir la séance
+                  </Link>
+                  {n.alreadyBorrowed ? (
+                    <StatusBadge tone="success">Déjà emprunté</StatusBadge>
+                  ) : (
+                    <LinkButton href={needLink(n.id)} variant="primary">
+                      Emprunter
+                    </LinkButton>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
     </PageFrame>
   );
 }
@@ -301,7 +304,7 @@ export async function BorrowView({ searchParams }: { searchParams: SP }) {
   }
   const data = await getWizardData(ctx, { needId: first(sp.besoin) || undefined, categoryId: first(sp.categorie) || undefined });
   return (
-    <PageFrame title="Emprunter du matériel" description="Trois étapes : le créneau et le matériel, le projet, la confirmation.">
+    <PageFrame title="Emprunter du matériel">
       <LoanWizard data={data} />
     </PageFrame>
   );

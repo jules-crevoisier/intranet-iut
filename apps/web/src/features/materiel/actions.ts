@@ -6,7 +6,7 @@ import { canDeclareNeed, isFormationLead, isManager, isStudent, NOT_ALLOWED, ses
 import { loadBlockedItemIds, loadBusy, loadCatalog, loadClosures, TZ } from "./data";
 import { feasibility, needLink } from "./needs";
 import { validateProject, type ProjectKind } from "./project";
-import { isFree, itemType, suggestSlots, validateRequest, type CategoryRule } from "./rules";
+import { companionViolations, isFree, itemType, suggestSlots, validateRequest, type CategoryRule } from "./rules";
 import { isOperable, itemName } from "./states";
 import { addDaysKey, dateKeyToUtc, formatDateTime, zonedParts } from "./tz";
 import { asDate, asIdList, asString, audit, fail, managerIds, notifyUsers, type ActionResult } from "./write-support";
@@ -78,7 +78,10 @@ export async function createLoanAction(input: unknown): Promise<ActionResult<{ l
     const place = places[0]!;
 
     const closures = await loadClosures(tx, ctx, addDaysKey(zonedParts(now, TZ).dateKey, -1), addDaysKey(zonedParts(end, TZ).dateKey, 1));
-    const violations = validateRequest({ start, end, now, rules, counts, typeCounts, closures, tz: TZ });
+    const violations = [
+      ...companionViolations([...new Set(picked.map((i) => i.categoryId))], catalog),
+      ...validateRequest({ start, end, now, rules, counts, typeCounts, closures, tz: TZ }),
+    ];
     if (violations.length > 0) return fail(violations[0]!.message, "rules", { messages: violations.map((v) => v.message) });
 
     // Verrou sur les exemplaires : le premier enregistré l'emporte.
@@ -644,6 +647,9 @@ export async function saveFamilyAction(input: unknown): Promise<ActionResult> {
   const pickupLocation = asString(raw.pickupLocation, 120) || null;
   const photoUrl = asString(raw.photoUrl, 500) || null;
   if (photoUrl && !/^https:\/\/[^\s]+$/.test(photoUrl)) return fail("L’adresse de la photo doit commencer par https://.", "invalid");
+  const companionCategoryIds = Array.isArray(raw.companionCategoryIds)
+    ? [...new Set((raw.companionCategoryIds as unknown[]).filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 64))].filter((x) => x !== id).slice(0, 20)
+    : [];
   const lent = raw.lent === true;
   const num = (v: unknown) => (typeof v === "number" ? v : Number(v));
   const maxDurationHours = num(raw.maxDurationHours);
@@ -673,13 +679,16 @@ export async function saveFamilyAction(input: unknown): Promise<ActionResult> {
   const result = await inTenant(ctx, async (tx): Promise<ActionResult> => {
     const dup = await tx.equipmentCategory.findFirst({ where: { organizationId: ctx.organizationId, name, ...(id ? { NOT: { id } } : {}) }, select: { id: true } });
     if (dup) return fail("Une famille porte déjà ce nom.", "invalid");
+    const connues = companionCategoryIds.length
+      ? (await tx.equipmentCategory.findMany({ where: { organizationId: ctx.organizationId, id: { in: companionCategoryIds } }, select: { id: true } })).map((c) => c.id)
+      : [];
     let categoryId = id;
     if (id) {
-      const done = await tx.equipmentCategory.updateMany({ where: { id, organizationId: ctx.organizationId }, data: { name, description, pickupLocation, photoUrl } });
+      const done = await tx.equipmentCategory.updateMany({ where: { id, organizationId: ctx.organizationId }, data: { name, description, pickupLocation, photoUrl, companionCategoryIds: connues } });
       if (done.count === 0) return fail("Famille introuvable.", "notfound");
       await audit(tx, ctx, "family.update", "EquipmentCategory", id, { name });
     } else {
-      const created = await tx.equipmentCategory.create({ data: { organizationId: ctx.organizationId, name, description, pickupLocation, photoUrl }, select: { id: true } });
+      const created = await tx.equipmentCategory.create({ data: { organizationId: ctx.organizationId, name, description, pickupLocation, photoUrl, companionCategoryIds: connues }, select: { id: true } });
       categoryId = created.id;
       await audit(tx, ctx, "family.create", "EquipmentCategory", created.id, { name });
     }

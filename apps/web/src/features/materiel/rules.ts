@@ -461,3 +461,35 @@ export function windowsSummary(windows: Window[]): string {
     })
     .join(" ; ");
 }
+
+/**
+ * Accessoires liés à un appareil : un article d'une famille « compagne » (une batterie, une carte SD) ne part
+ * qu'avec au moins un article d'une des familles qu'elle accompagne (une caméra, un micro).
+ */
+export function companionViolations(
+  selectedCategoryIds: string[],
+  categories: { id: string; name: string; companionCategoryIds: string[] }[],
+): { code: string; message: string }[] {
+  const chosen = new Set(selectedCategoryIds);
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const out: { code: string; message: string }[] = [];
+  for (const id of chosen) {
+    const c = byId.get(id);
+    if (!c || c.companionCategoryIds.length === 0) continue;
+    if (c.companionCategoryIds.some((x) => chosen.has(x))) continue;
+    const noms = c.companionCategoryIds.map((x) => byId.get(x)?.name).filter(Boolean) as string[];
+    out.push({ code: "companion", message: `« ${c.name} » s’emprunte avec un appareil${noms.length ? ` (${noms.join(", ").toLowerCase()})` : ""} : ajoutez-le à la demande.` });
+  }
+  return out;
+}
+
+/** Règles d'une famille en repères courts, affichés à côté du matériel (« 1 jour au plus », « 24 h à l'avance »). */
+export function ruleFacts(rule: Pick<CategoryRule, "maxDurationHours" | "minNoticeHours" | "maxItemsPerLoan" | "requiresValidation"> & Partial<Pick<CategoryRule, "maxItemsPerType">>): string[] {
+  return [
+    `${formatDuration(rule.maxDurationHours)} au plus`,
+    rule.minNoticeHours > 0 ? `demande ${formatNotice(rule.minNoticeHours)} à l’avance` : "sans délai",
+    `${rule.maxItemsPerLoan} par emprunt`,
+    ...(rule.maxItemsPerType ? [`${rule.maxItemsPerType} du même type`] : []),
+    rule.requiresValidation ? "validé par le gestionnaire" : "confirmé tout de suite",
+  ];
+}
