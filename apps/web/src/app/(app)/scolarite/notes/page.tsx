@@ -12,7 +12,7 @@ import { LIBELLE_EVALUATION, formaterDate, formaterNombre } from "@/features/sco
 import * as droits from "@/features/scolarite/permissions";
 import { listeEvaluations, matieresGerables, type LigneEvaluation } from "@/features/scolarite/queries";
 import { Tableau } from "@/features/scolarite/Tableau";
-import { AccesRefuse, BadgeEvaluation, BadgeUE, ChargementPage, Glossaire, PageShell, SousNav, fil } from "@/features/scolarite/ui-parts";
+import { AccesRefuse, BadgeEvaluation, BadgeUE, ChargementPage, Glossaire, PageShell, SousNav } from "@/features/scolarite/ui-parts";
 import { pluriel } from "@/lib/pluriel";
 
 export const metadata: Metadata = { title: "Notes – Scolarité" };
@@ -33,11 +33,10 @@ async function Contenu({ searchParams }: { searchParams: SP }) {
   const { matiere } = await searchParams;
   const ctx = await getContext();
   if (droits.estEtudiant(ctx.dbRole)) return <MesNotes />;
-  const fi = fil("Évaluations et notes", "/scolarite/notes");
   if (!droits.peutConsulterNotes(ctx.dbRole))
     return (
       <PageShell>
-        <PageHeader title="Évaluations et notes" breadcrumbs={fi} />
+        <PageHeader title="Évaluations et notes" />
         <AccesRefuse />
       </PageShell>
     );
@@ -62,7 +61,6 @@ async function Contenu({ searchParams }: { searchParams: SP }) {
       <PageHeader
         title="Évaluations et notes"
         description={mine ? "Les évaluations de vos matières : saisie, import, publication." : "Les évaluations du département : saisie, correction tracée, publication."}
-        breadcrumbs={fi}
         actions={<CreerEvaluationForm matieres={matieres} />}
       />
       <SousNav role={ctx.dbRole} courant="/scolarite/notes" />
@@ -130,7 +128,6 @@ async function MesNotes() {
     return { sortie, regles };
   });
   const regles = periodes.regles;
-  const fi = fil("Mes notes", "/scolarite/notes");
   const aucune = periodes.sortie.every((p) => p.d.evaluations.length === 0);
 
   // Dernières notes, tous semestres confondus : ce que l'étudiant vient chercher en ouvrant la page.
@@ -153,7 +150,7 @@ async function MesNotes() {
 
   return (
     <PageShell>
-      <PageHeader title="Mes notes" breadcrumbs={fi} />
+      <PageHeader title="Mes notes" />
       <SousNav role={ctx.dbRole} courant="/scolarite/notes" />
       {aucune ? (
         <EmptyState icon={ClipboardList} title="Aucune note publiée" description="Les notes de chaque matière seront publiées par l’enseignant. Vous serez prévenu à chaque publication." />

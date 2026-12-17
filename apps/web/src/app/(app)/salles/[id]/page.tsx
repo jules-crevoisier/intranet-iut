@@ -60,17 +60,12 @@ async function Fiche({ params, searchParams }: { params: Params; searchParams: S
   const bloqueMaintenant = blocages.find((b) => b.debut <= maintenant && b.fin > maintenant);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title={`Salle ${salle.code} – ${salle.nom}`}
         description={`${libellesType[salle.type] ?? salle.type}, ${salle.capacite} places${salle.site ? `, site ${salle.site.nom}` : ""}${salle.batiment ? `, bâtiment ${salle.batiment}` : ""}.`}
-        breadcrumbs={[
-          { label: "Ma journée", href: "/" },
-          { label: "Salles", href: "/salles" },
-          { label: salle.code, href: `/salles/${salle.id}` },
-        ]}
+        actions={<SallesNav courant="/salles" />}
       />
-      <SallesNav courant="/salles" />
 
       {!salle.active ? (
         <div role="status" className="rounded-md bg-warning-soft px-4 py-3 text-warning-fg">

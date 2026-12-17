@@ -20,13 +20,11 @@ type Params = Promise<Record<string, string | string[] | undefined>>;
 export default function Page({ searchParams }: { searchParams: Params }) {
   assertModuleEnabled("salles");
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Salles"
-        description="Parc de salles partagé entre départements : capacités, équipements et accessibilité."
-        breadcrumbs={[{ label: "Ma journée", href: "/" }, { label: "Salles", href: "/salles" }]}
+        actions={<SallesNav courant="/salles" />}
       />
-      <SallesNav courant="/salles" />
       <Suspense fallback={<Chargement label="Chargement des salles" />}>
         <Parc searchParams={searchParams} />
       </Suspense>

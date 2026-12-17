@@ -7,7 +7,7 @@ import { EmptyState, LinkButton, PageHeader, StatusBadge, type DataColumn } from
 import * as droits from "@/features/scolarite/permissions";
 import { seancesAppel, type SeanceAppel } from "@/features/scolarite/queries";
 import { Tableau } from "@/features/scolarite/Tableau";
-import { AccesRefuse, ChargementPage, Glossaire, PageShell, SousNav, fil } from "@/features/scolarite/ui-parts";
+import { AccesRefuse, ChargementPage, Glossaire, PageShell, SousNav } from "@/features/scolarite/ui-parts";
 
 export const metadata: Metadata = { title: "Appel – Scolarité" };
 
@@ -22,11 +22,10 @@ export default function Page() {
 
 async function Contenu() {
   const ctx = await getContext();
-  const fi = fil("Appel", "/scolarite/appel");
   if (!droits.peutFaireAppel(ctx.dbRole))
     return (
       <PageShell>
-        <PageHeader title="Appel" breadcrumbs={fi} />
+        <PageHeader title="Appel" />
         <AccesRefuse />
       </PageShell>
     );
@@ -53,7 +52,6 @@ async function Contenu() {
       <PageHeader
         title="Faire l’appel"
         description={secretariat ? "Séances du département : le secrétariat peut corriger un appel à tout moment." : "Vos séances récentes. Un appel clos reste modifiable pendant 48 h."}
-        breadcrumbs={fi}
       />
       <SousNav role={ctx.dbRole} courant="/scolarite/appel" />
       <Tableau

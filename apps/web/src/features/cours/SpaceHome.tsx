@@ -4,6 +4,8 @@ import { seesDrafts, versionLabels } from "./access";
 import { Card, EmptyState, Link, LinkButton, PageHeader, StatusBadge } from "@/ui";
 import { Denied, Missing } from "./Denied";
 import { getSpace } from "./queries";
+import { SeancesCoursCard } from "./SeancesCoursCard";
+import { chargerSeancesCours } from "./seances-cours";
 import { Sommaire } from "./Sommaire";
 import { TocOrganizer } from "./TocOrganizer";
 import { buildTree, flattenTree } from "./tree";
@@ -18,6 +20,8 @@ export async function SpaceHome({ params }: { params: Promise<{ spaceId: string 
   const isTeam = seesDrafts(d.relation);
   const first = flattenTree(buildTree(d.pages.filter((p) => p.live || isTeam)))[0];
   const hasLead = d.staff.some((s) => s.lead);
+  // L'équipe voit l'avancement du cours ; un enseignant voit ses propres séances.
+  const seances = isTeam ? await chargerSeancesCours(ctx, d.course.id, ctx.dbRole === "ENSEIGNANT") : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -94,6 +98,7 @@ export async function SpaceHome({ params }: { params: Promise<{ spaceId: string 
         </Card>
 
         <div className="flex flex-col gap-6">
+          {seances ? <SeancesCoursCard data={seances} /> : null}
           <Card title="Équipe pédagogique">
             {d.staff.length === 0 ? (
               <p className="text-fg-muted">Aucun intervenant n’est rattaché à cette matière.</p>

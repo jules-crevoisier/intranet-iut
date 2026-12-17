@@ -6,7 +6,7 @@ import { Card, EmptyState, PageHeader, StatusBadge, type DataColumn } from "@/ui
 import * as droits from "@/features/scolarite/permissions";
 import { DeclarationStage, LIBELLES_STAGE, SuiviStage } from "@/features/scolarite/StagesForms";
 import { Tableau } from "@/features/scolarite/Tableau";
-import { ChargementPage, PageShell, SousNav, fil } from "@/features/scolarite/ui-parts";
+import { ChargementPage, PageShell, SousNav } from "@/features/scolarite/ui-parts";
 
 export const metadata: Metadata = { title: "Stages – Scolarité" };
 
@@ -83,7 +83,6 @@ async function Contenu() {
       <PageHeader
         title="Stages"
         description={etudiant ? "Déclarez votre stage et suivez l’avancement de votre dossier." : gere ? "Dossiers de stage : état de la convention et tuteur pédagogique." : "Les stages dont vous êtes tuteur pédagogique."}
-        breadcrumbs={fil("Stages", "/scolarite/stages")}
       />
       <SousNav role={role} courant="/scolarite/stages" />
       {etudiant ? (

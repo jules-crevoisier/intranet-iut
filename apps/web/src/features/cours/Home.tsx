@@ -1,9 +1,9 @@
-import { BookOpen, ChevronRight, FileText, Search } from "lucide-react";
+import { BookOpen, ChevronRight, FileText, Search, Upload } from "lucide-react";
 import { cn } from "@/ui/cn";
 import type { ReactNode } from "react";
 import { getContext } from "@/server/context";
 import { getModule } from "@/modules/registry";
-import { Card, Checkbox, EmptyState, Link, StatusBadge, TextField, Button } from "@/ui";
+import { Card, Checkbox, EmptyState, Link, LinkButton, PageHeader, StatusBadge, TextField, Button } from "@/ui";
 import { CreateSpaceButton } from "./CreateSpaceButton";
 import { CreerCours } from "./CreerCours";
 import { formatDate } from "./format";
@@ -88,18 +88,27 @@ function HitItem({ h }: { h: SearchHit }) {
   );
 }
 
-function RecentList({ items, empty }: { items: RecentPage[]; empty: string }) {
+function RecentList({ items, empty, brouillons = false }: { items: RecentPage[]; empty: string; brouillons?: boolean }) {
   if (items.length === 0) return <p className="text-fg-muted">{empty}</p>;
   return (
     <ul className="flex flex-col divide-y divide-border">
       {items.map((p) => (
-        <li key={p.id} className="flex flex-col py-2.5">
-          <PageLink spaceId={p.spaceId} id={p.id}>
-            {p.title}
-          </PageLink>
+        <li key={p.id} className="flex flex-col gap-0.5 py-2.5">
+          <span className="flex flex-wrap items-center gap-2">
+            <PageLink spaceId={p.spaceId} id={p.id}>
+              {p.title}
+            </PageLink>
+            {brouillons ? (
+              p.scheduledFor ? (
+                <StatusBadge tone="info">Programmée le {formatDate(p.scheduledFor)}</StatusBadge>
+              ) : (
+                <StatusBadge tone="neutral">Brouillon</StatusBadge>
+              )
+            ) : null}
+          </span>
           <span className="text-sm text-fg-muted">
+            {brouillons ? "Page du cours " : ""}
             {p.courseLabel}, modifiée le {formatDate(p.updatedAt)}
-            {p.scheduledFor ? `, publication programmée le ${formatDate(p.scheduledFor)}` : ""}
           </span>
         </li>
       ))}
@@ -117,28 +126,38 @@ export async function Home({ searchParams }: { searchParams: Promise<{ q?: strin
   }
   const data = await getHome(ctx, q, archives);
 
+  const actions =
+    data.isTeacher || ctx.dbRole === "ADMIN" ? (
+      <div className="flex flex-wrap items-center gap-2">
+        {ctx.dbRole === "ADMIN" ? (
+          <LinkButton variant="ghost" href="/cours/import">
+            <Upload aria-hidden /> Importer depuis BookStack
+          </LinkButton>
+        ) : null}
+        {data.isTeacher ? <CreerCours matieres={data.withoutSpace.map((c) => ({ courseId: c.courseId, label: `${c.code} ${c.title}` }))} /> : null}
+      </div>
+    ) : undefined;
+
   return (
-    <div className="flex flex-col gap-6">
-      {data.isTeacher ? (
-        <div className="flex justify-end">
-          <CreerCours matieres={data.withoutSpace.map((c) => ({ courseId: c.courseId, label: `${c.code} ${c.title}` }))} />
-        </div>
-      ) : null}
-      {ctx.dbRole === "ADMIN" ? (
-        <p>
-          <Link href="/cours/import">Importer des cours depuis BookStack</Link>
-        </p>
-      ) : null}
-      <section aria-label="Rechercher dans les cours" className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4">
-        <form action="/cours" method="get" role="search" aria-label="Rechercher dans les cours" className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <TextField name="q" label="Rechercher dans tous les cours" defaultValue={data.query} type="search" className="sm:flex-1 sm:max-w-xl" />
-          <Checkbox name="archives" value="1" defaultSelected={data.includeArchives}>
-            Inclure les archives des années passées
-          </Checkbox>
-          <Button type="submit" className="sm:shrink-0">
-            <Search aria-hidden />
-            Rechercher
-          </Button>
+    <div className="flex flex-col gap-4">
+      <PageHeader title="Cours" actions={actions} />
+      <section aria-label="Rechercher dans les cours" className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
+        <form action="/cours" method="get" role="search" aria-label="Rechercher dans les cours" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="sm:max-w-xl sm:flex-1">
+              <TextField name="q" label="Rechercher dans tous les cours" defaultValue={data.query} type="search" />
+            </div>
+            <Button type="submit" className="sm:shrink-0">
+              <Search aria-hidden />
+              Rechercher
+            </Button>
+          </div>
+          {/* Les archives ne servent qu'une fois une recherche lancée : l'option n'apparaît qu'à ce moment. */}
+          {data.query ? (
+            <Checkbox name="archives" value="1" defaultSelected={data.includeArchives}>
+              Chercher aussi dans les archives des années passées
+            </Checkbox>
+          ) : null}
         </form>
         {data.hits ? (
           <div aria-live="polite" className="flex flex-col gap-2">
@@ -147,7 +166,7 @@ export async function Home({ searchParams }: { searchParams: Promise<{ q?: strin
             </h3>
             {data.hits.length === 0 ? (
               <p className="text-fg-muted">
-                Essayez un mot plus court ou un synonyme{!data.includeArchives ? ", ou cochez « Inclure les archives des années passées »" : ""}. Seule la version active des cours est cherchée par défaut.
+                Essayez un mot plus court ou un synonyme{!data.includeArchives ? ", ou cochez « Chercher aussi dans les archives des années passées »" : ""}. Seule la version active des cours est cherchée par défaut.
               </p>
             ) : (
               <ul className="flex flex-col divide-y divide-border">
@@ -162,7 +181,7 @@ export async function Home({ searchParams }: { searchParams: Promise<{ q?: strin
         ) : null}
       </section>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Card title={data.periodCode ? `Mes cours du semestre ${data.periodCode}` : "Mes cours du semestre"}>
           {data.courses.length === 0 && data.withoutSpace.length === 0 ? (
             <EmptyState
@@ -200,15 +219,15 @@ export async function Home({ searchParams }: { searchParams: Promise<{ q?: strin
 
         <div className="flex flex-col gap-6">
           {data.isTeacher ? (
-            <Card title="Brouillons en cours">
-              <RecentList items={data.drafts} empty="Aucun brouillon ni publication programmée : toutes vos pages sont publiées." />
+            <Card title="Mes pages pas encore publiées">
+              <RecentList brouillons items={data.drafts} empty="Toutes vos pages sont publiées." />
             </Card>
           ) : null}
-          <Card title="Récemment modifiés">
+          <Card title="Dernières pages publiées">
             {data.recent.length === 0 ? (
               <EmptyState icon={FileText} headingLevel={3} title="Rien de publié pour le moment" description="Le contenu sera publié par l’équipe pédagogique." className="py-6" />
             ) : (
-              <RecentList items={data.recent} empty="" />
+              <RecentList items={data.recent.slice(0, 5)} empty="" />
             )}
           </Card>
         </div>

@@ -5,6 +5,7 @@ import { AccesRefuse } from "@/features/administration/commun/AccesRefuse";
 import { Chargement } from "@/features/administration/commun/Chargement";
 import { Tableau } from "@/features/administration/commun/Tableau";
 import { Filtres } from "@/features/salles/Filtres";
+import { ReserverDirect } from "@/features/salles/ReserverDirect";
 import { SallesNav } from "@/features/salles/SallesNav";
 import { sallesLibres } from "@/features/salles/conflits";
 import { chargerCreneauSeance, chargerOccupations, chargerSalles, chargerSites, minutesTrajet } from "@/features/salles/data";
@@ -13,26 +14,20 @@ import { dateParis, formaterJour, minutesParis, parisVersUtc } from "@/features/
 import { assertModuleEnabled } from "@/modules/guard";
 import { getModule } from "@/modules/registry";
 import { getContext } from "@/server/context";
-import { EmptyState, Link, LinkButton, PageHeader, StatusBadge, TextField } from "@/ui";
+import { EmptyState, Link, PageHeader, StatusBadge, TextField } from "@/ui";
 
-export const metadata: Metadata = { title: "Salles libres" };
+export const metadata: Metadata = { title: "Trouver une salle" };
 
 type Params = Promise<Record<string, string | string[] | undefined>>;
 
 export default function Page({ searchParams }: { searchParams: Params }) {
   assertModuleEnabled("salles");
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
-        title="Salles libres"
-        description="Trouvez une salle disponible sur un créneau, puis réservez-la."
-        breadcrumbs={[
-          { label: "Ma journée", href: "/" },
-          { label: "Salles", href: "/salles" },
-          { label: "Salles libres", href: "/salles/libres" },
-        ]}
+        title="Trouver une salle"
+        actions={<SallesNav courant="/salles/libres" />}
       />
-      <SallesNav courant="/salles/libres" />
       <Suspense fallback={<Chargement label="Chargement de la recherche" />}>
         <Recherche searchParams={searchParams} />
       </Suspense>
@@ -41,6 +36,8 @@ export default function Page({ searchParams }: { searchParams: Params }) {
 }
 
 const un = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+/** « 13:00 » devient « 13 h », « 13:30 » devient « 13 h 30 ». */
+const hLisible = (hm: string) => hm.replace(/^0?(\d+):00$/, "$1 h").replace(/^0?(\d+):(\d{2})$/, "$1 h $2");
 
 async function Recherche({ searchParams }: { searchParams: Params }) {
   const [ctx, p] = await Promise.all([getContext(), searchParams]);
@@ -50,10 +47,16 @@ async function Recherche({ searchParams }: { searchParams: Params }) {
   const seanceId = un(p.seance);
   const seance = seanceId ? await chargerCreneauSeance(ctx, seanceId) : null;
   const hhmm = (d: Date) => `${String(Math.floor(minutesParis(d) / 60)).padStart(2, "0")}:${String(minutesParis(d) % 60).padStart(2, "0")}`;
-  const date = un(p.date) ?? (seance ? dateParis(seance.debut) : aujourdhui);
-  const debut = un(p.debut) ?? (seance ? hhmm(seance.debut) : "14:00");
-  const fin = un(p.fin) ?? (seance ? hhmm(seance.fin) : "16:00");
-  const cherche = un(p.date) !== undefined || seance !== null;
+  // Sans créneau demandé : la prochaine demi-heure, pour deux heures (8 h le lendemain après 18 h). Les résultats s'affichent tout de suite.
+  const maintenant = minutesParis(new Date());
+  const prochaine = Math.max(8 * 60, Math.ceil(maintenant / 30) * 30);
+  const demain = prochaine > 18 * 60;
+  const defautDate = demain ? new Date(Date.parse(`${aujourdhui}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10) : aujourdhui;
+  const defautDebut = demain ? 8 * 60 : prochaine;
+  const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  const date = un(p.date) ?? (seance ? dateParis(seance.debut) : defautDate);
+  const debut = un(p.debut) ?? (seance ? hhmm(seance.debut) : hm(defautDebut));
+  const fin = un(p.fin) ?? (seance ? hhmm(seance.fin) : hm(Math.min(defautDebut + 120, 20 * 60)));
   const cap = Number(un(p.capacite)) || 0;
   const type = un(p.type);
   const eq = un(p.equipement);
@@ -67,7 +70,7 @@ async function Recherche({ searchParams }: { searchParams: Params }) {
 
   let resultats: typeof toutes = [];
   let ailleurs: typeof toutes = [];
-  if (cherche && horairesValides) {
+  if (horairesValides) {
     // Les blocages (travaux, maintenance, événements) font partie des occupations : une salle bloquée n'est jamais proposée.
     const occupations = await chargerOccupations(ctx, d, f);
     const filtrees = toutes.filter(
@@ -111,9 +114,17 @@ async function Recherche({ searchParams }: { searchParams: Params }) {
       id: "act",
       titre: "Action",
       cellule: (s: (typeof toutes)[number]) => (
-        <LinkButton href={`/salles/${s.id}?date=${date}&debut=${debut}&fin=${fin}${cap ? `&effectif=${cap}` : ""}#reserver`} aria-label={`Réserver la salle ${s.code}`}>
-          Réserver
-        </LinkButton>
+        <ReserverDirect
+          salleId={s.id}
+          code={s.code}
+          nom={s.nom}
+          capacite={s.capacite}
+          date={date}
+          debut={debut}
+          fin={fin}
+          effectif={cap ? String(cap) : undefined}
+          creneau={d ? `Le ${formaterJour(d)} de ${hLisible(debut)} à ${hLisible(fin)}` : ""}
+        />
       ),
     },
   ];
@@ -127,24 +138,20 @@ async function Recherche({ searchParams }: { searchParams: Params }) {
         sites={sites.map((x) => ({ id: x.id, label: x.nom }))}
         equipements={toutes.flatMap((s) => s.equipements)}
         avant={
-          <div className="flex flex-col gap-4">
-            {seance ? <p className="text-fg-muted">Créneau repris de la séance {seance.libelle}.</p> : null}
-            <div className="grid gap-4 sm:grid-cols-3">
-            <TextField label="Date" name="date" type="date" isRequired defaultValue={date} />
-            <TextField label="Début" name="debut" type="time" isRequired defaultValue={debut} />
-            <TextField label="Fin" name="fin" type="time" isRequired defaultValue={fin} />
-            </div>
-          </div>
+          <>
+            {seance ? <p className="w-full text-fg-muted">Créneau repris de la séance {seance.libelle}.</p> : null}
+            <div className="w-52"><TextField label="Date" name="date" type="date" isRequired defaultValue={date} /></div>
+            <div className="w-28"><TextField label="Début" name="debut" type="time" isRequired defaultValue={debut} /></div>
+            <div className="w-28"><TextField label="Fin" name="fin" type="time" isRequired defaultValue={fin} /></div>
+          </>
         }
       />
-      {!cherche ? (
-        <p className="text-fg-muted">Renseignez la date et le créneau, puis lancez la recherche.</p>
-      ) : !horairesValides ? (
+      {!horairesValides ? (
         <p role="alert" className="text-danger-fg">Erreur : la date ou les heures sont invalides, ou la fin précède le début.</p>
       ) : (
         <>
           <p role="status" className="text-fg-muted">
-            {resultats.length} salle{resultats.length > 1 ? "s" : ""} libre{resultats.length > 1 ? "s" : ""} le {formaterJour(d)} de {debut.replace(":", " h ")} à {fin.replace(":", " h ")}.
+            {resultats.length} salle{resultats.length > 1 ? "s" : ""} libre{resultats.length > 1 ? "s" : ""} le {formaterJour(d)} de {hLisible(debut)} à {hLisible(fin)}.
           </p>
           <Tableau
             legende="Salles libres sur le créneau"

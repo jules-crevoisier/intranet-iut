@@ -10,11 +10,15 @@ export const metadata: Metadata = { title: "Cours" };
 export default function Page({ searchParams }: { searchParams: Promise<{ q?: string | string[]; archives?: string | string[] }> }) {
   assertModuleEnabled("cours");
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader title="Cours" />
-      <Suspense fallback={<CoursSkeleton />}>
-        <Home searchParams={searchParams} />
-      </Suspense>
-    </div>
+    <Suspense
+      fallback={
+        <div className="flex flex-col gap-4">
+          <PageHeader title="Cours" />
+          <CoursSkeleton />
+        </div>
+      }
+    >
+      <Home searchParams={searchParams} />
+    </Suspense>
   );
 }

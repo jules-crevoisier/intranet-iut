@@ -57,6 +57,8 @@ export interface ModuleDefinition {
   inNav?: boolean;
   /** Route de la page d'accueil du module. */
   route: string;
+  /** Page ouverte depuis le menu, si ce n’est pas la racine du module (ex. trouver une salle libre). */
+  entree?: string;
   icon: LucideIcon;
   /** Phrase d'introduction affichée dans l'en-tête de la page du module. */
   description: string;
@@ -149,6 +151,7 @@ export const modules: readonly ModuleDefinition[] = [
     id: "salles",
     label: "Salles",
     route: "/salles",
+    entree: "/salles/libres",
     icon: DoorOpen,
     description: "Occupation, capacités et équipements des salles du département.",
     roles: ["enseignant", "responsable-edt", "responsable-formation", "chef-departement", "gestionnaire", "secretariat", "administrateur"],

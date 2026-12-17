@@ -21,17 +21,11 @@ export const metadata: Metadata = { title: "Réservations de salles" };
 export default function Page() {
   assertModuleEnabled("salles");
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Réservations de salles"
-        description="Vos réservations, et la file de validation pour les gestionnaires."
-        breadcrumbs={[
-          { label: "Ma journée", href: "/" },
-          { label: "Salles", href: "/salles" },
-          { label: "Réservations", href: "/salles/reservations" },
-        ]}
+        actions={<SallesNav courant="/salles/reservations" />}
       />
-      <SallesNav courant="/salles/reservations" />
       <Suspense fallback={<Chargement label="Chargement des réservations" />}>
         <Reservations />
       </Suspense>

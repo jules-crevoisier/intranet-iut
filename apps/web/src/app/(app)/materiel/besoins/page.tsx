@@ -4,7 +4,7 @@ import { assertModuleEnabled } from "@/modules/guard";
 import { PageSkeleton } from "@/features/materiel/shared";
 import { NeedsListView } from "@/features/materiel/views-teacher";
 
-export const metadata: Metadata = { title: "Besoins de cours" };
+export const metadata: Metadata = { title: "Matériel pour mes séances" };
 
 export default function Page() {
   assertModuleEnabled("materiel");

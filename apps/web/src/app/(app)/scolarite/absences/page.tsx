@@ -9,7 +9,7 @@ import { formaterNombre } from "@/features/scolarite/libelles";
 import * as droits from "@/features/scolarite/permissions";
 import { absencesEtudiant, absencesGroupe, mesJustificatifs, type LigneAbsence, type LigneGroupe } from "@/features/scolarite/queries";
 import { Tableau } from "@/features/scolarite/Tableau";
-import { AccesRefuse, BadgeAbsence, ChargementPage, Chiffre, Glossaire, PageShell, SousNav, fil } from "@/features/scolarite/ui-parts";
+import { AccesRefuse, BadgeAbsence, ChargementPage, Chiffre, Glossaire, PageShell, SousNav } from "@/features/scolarite/ui-parts";
 import { SuiviDossiers } from "@/features/scolarite/SuiviDossiers";
 
 export const metadata: Metadata = { title: "Absences – Scolarité" };
@@ -30,7 +30,7 @@ async function Contenu() {
   if (!droits.peutVoirAbsencesGroupe(role))
     return (
       <PageShell>
-        <PageHeader title="Absences" breadcrumbs={fil("Absences", "/scolarite/absences")} />
+        <PageHeader title="Absences" />
         <AccesRefuse />
       </PageShell>
     );
@@ -56,7 +56,6 @@ async function Contenu() {
       <PageHeader
         title="Absences"
         description={role === "ENSEIGNANT" || role === "VACATAIRE" ? "Compteurs des étudiants de vos séances. Les motifs et pièces ne sont jamais visibles ici." : "Compteurs d’heures par étudiant. Les motifs et pièces ne sont visibles que du secrétariat."}
-        breadcrumbs={fil("Absences", "/scolarite/absences")}
       />
       <SousNav role={role} courant="/scolarite/absences" />
       <Card>
@@ -112,7 +111,6 @@ async function MesAbsences() {
       <PageHeader
         title="Mes absences"
         description="Vos absences et retards, leur justification et la date limite de dépôt."
-        breadcrumbs={fil("Mes absences", "/scolarite/absences")}
         actions={<LinkButton href="/scolarite/absences/deposer" variant="primary">Déposer un justificatif</LinkButton>}
       />
       <SousNav role={ctx.dbRole} courant="/scolarite/absences" />

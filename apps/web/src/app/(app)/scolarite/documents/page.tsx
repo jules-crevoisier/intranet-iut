@@ -10,7 +10,7 @@ import { libelleDocument } from "@/features/scolarite/documents";
 import { formaterDateHeure } from "@/features/scolarite/libelles";
 import * as droits from "@/features/scolarite/permissions";
 import { Tableau } from "@/features/scolarite/Tableau";
-import { AccesRefuse, ChargementPage, PageShell, SousNav, fil } from "@/features/scolarite/ui-parts";
+import { AccesRefuse, ChargementPage, PageShell, SousNav } from "@/features/scolarite/ui-parts";
 
 export const metadata: Metadata = { title: "Documents officiels – Scolarité" };
 
@@ -34,13 +34,12 @@ interface Ligne {
 
 async function Contenu() {
   const ctx = await getContext();
-  const fi = fil("Documents officiels", "/scolarite/documents");
   const etudiant = droits.estEtudiant(ctx.dbRole);
   const secretariat = droits.estSecretariat(ctx.dbRole);
   if (!etudiant && !secretariat)
     return (
       <PageShell>
-        <PageHeader title="Documents officiels" breadcrumbs={fi} />
+        <PageHeader title="Documents officiels" />
         <AccesRefuse detail="Les documents officiels sont délivrés aux étudiants et par le secrétariat pédagogique." />
       </PageShell>
     );
@@ -95,7 +94,6 @@ async function Contenu() {
       <PageHeader
         title="Documents officiels"
         description={etudiant ? "Établissez vos attestations et relevés de notes. Chaque document est numéroté et archivé." : "Établissez un document pour un étudiant, retrouvez les documents émis et révoquez-les si besoin."}
-        breadcrumbs={fi}
       />
       <SousNav role={ctx.dbRole} courant="/scolarite/documents" />
       <Card title="Établir un document">

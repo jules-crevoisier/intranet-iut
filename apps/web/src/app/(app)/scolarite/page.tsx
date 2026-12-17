@@ -7,7 +7,7 @@ import { absencesEtudiant, absencesGroupe, fileJustificatifs, listeEvaluations, 
 import { lireRegles } from "@/features/scolarite/data";
 import { formaterNombre } from "@/features/scolarite/libelles";
 import * as droits from "@/features/scolarite/permissions";
-import { ChargementPage, Glossaire, PageShell, SousNav, entreesNav, fil } from "@/features/scolarite/ui-parts";
+import { ChargementPage, Glossaire, PageShell, SousNav, entreesNav } from "@/features/scolarite/ui-parts";
 
 export const metadata: Metadata = { title: "Scolarité" };
 
@@ -76,7 +76,7 @@ async function Accueil() {
 
   return (
     <PageShell>
-      <PageHeader title="Scolarité" breadcrumbs={fil("Accueil", "/scolarite").slice(0, 2)} />
+      <PageHeader title="Scolarité" />
       <SousNav role={role} courant="/scolarite" />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="À faire maintenant">

@@ -13,8 +13,8 @@ export default function Page({ searchParams }: { searchParams: Promise<Record<st
   assertModuleEnabled("actualites");
   const m = getModule("actualites");
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader title={m.label} breadcrumbs={[{ label: "Ma journée", href: "/" }, { label: m.label, href: m.route }]} />
+    <div className="flex flex-col gap-4">
+      <PageHeader title={m.label} />
       <Suspense fallback={<Chargement label="Chargement des actualités" />}>
         <ListeActualites searchParams={searchParams} icone={Newspaper} />
       </Suspense>

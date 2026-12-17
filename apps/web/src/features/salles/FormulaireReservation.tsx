@@ -12,7 +12,7 @@ interface Props {
   objet?: string;
 }
 
-/** Formulaire court de réservation ponctuelle ; fonctionne au clavier seul (champs de date et d'heure natifs). */
+/** Formulaire court de réservation ponctuelle ; fonctionne au clavier seul (saisie jour / mois / année et heure sur 24 h). */
 export function FormulaireReservation({ salleId, capacite, date, debut, fin, effectif, objet }: Props) {
   return (
     <FormAction action={creerReservation} submitLabel="Envoyer la réservation" confirmLabel="Confirmer pour les dates libres">

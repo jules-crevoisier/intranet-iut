@@ -133,7 +133,7 @@ function Palette({ isOpen, onOpenChange }: CommandPaletteProps) {
                   <Entry icon={<LayoutDashboard aria-hidden className="size-4 text-fg-subtle" />}>Ma journée</Entry>
                 </ListBoxItem>
                 {pages.map((m) => (
-                  <ListBoxItem key={m.id} id={`page:${m.route}`} textValue={m.label} className={itemClass}>
+                  <ListBoxItem key={m.id} id={`page:${m.entree ?? m.route}`} textValue={m.label} className={itemClass}>
                     <Entry icon={<m.icon aria-hidden className="size-4 text-fg-subtle" />}>{m.label}</Entry>
                   </ListBoxItem>
                 ))}

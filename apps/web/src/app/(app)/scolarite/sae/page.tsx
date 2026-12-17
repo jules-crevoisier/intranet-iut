@@ -5,7 +5,7 @@ import { getContext, inTenant } from "@/server/context";
 import { EmptyState, Link, PageHeader, type DataColumn } from "@/ui";
 import * as droits from "@/features/scolarite/permissions";
 import { Tableau } from "@/features/scolarite/Tableau";
-import { ChargementPage, PageShell, SousNav, fil } from "@/features/scolarite/ui-parts";
+import { ChargementPage, PageShell, SousNav } from "@/features/scolarite/ui-parts";
 
 export const metadata: Metadata = { title: "SAÉ et projets – Scolarité" };
 
@@ -65,7 +65,6 @@ async function Contenu() {
       <PageHeader
         title="SAÉ et projets"
         description={etudiant ? "Votre équipe, votre rendu et votre résultat pour chaque SAÉ." : "Constituez les équipes, définissez la grille, notez par critère et calculez les notes individuelles."}
-        breadcrumbs={fil("SAÉ et projets", "/scolarite/sae")}
       />
       <SousNav role={role} courant="/scolarite/sae" />
       <Tableau label="SAÉ et projets" columns={colonnes} rows={lignes} emptyState={<EmptyState title="Aucune SAÉ" description={etudiant ? "Vous n’êtes dans aucune équipe pour l’instant." : "Créez une évaluation de type SAÉ ou projet dans « Évaluations et notes »."} headingLevel={3} />} />

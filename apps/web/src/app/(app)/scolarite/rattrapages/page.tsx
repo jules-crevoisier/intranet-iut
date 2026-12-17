@@ -7,7 +7,7 @@ import * as droits from "@/features/scolarite/permissions";
 import { evaluationsRattrapables, listeRattrapages, type LigneRattrapage } from "@/features/scolarite/queries";
 import { DemandeRattrapage, PlanificationRattrapage, ReponseRattrapage } from "@/features/scolarite/RattrapageForms";
 import { Tableau } from "@/features/scolarite/Tableau";
-import { ChargementPage, Glossaire, PageShell, SousNav, fil } from "@/features/scolarite/ui-parts";
+import { ChargementPage, Glossaire, PageShell, SousNav } from "@/features/scolarite/ui-parts";
 
 export const metadata: Metadata = { title: "Rattrapages – Scolarité" };
 
@@ -29,7 +29,6 @@ function BadgeRat({ l }: { l: LigneRattrapage }) {
 async function Contenu() {
   const ctx = await getContext();
   const role = ctx.dbRole;
-  const fi = fil("Rattrapages", "/scolarite/rattrapages");
   const etudiant = droits.estEtudiant(role);
   const { demandes, possibles } = await inTenant(ctx, async (tx) => {
     if (etudiant) return { demandes: await listeRattrapages(tx, ctx, { etudiantId: ctx.userId }), possibles: await evaluationsRattrapables(tx, ctx) };
@@ -77,7 +76,6 @@ async function Contenu() {
       <PageHeader
         title="Rattrapages"
         description={etudiant ? "Demandez un rattrapage pour une évaluation manquée. L’enseignant répond, puis la date et la salle sont planifiées avec le secrétariat." : "Demandes de rattrapage de vos matières : acceptez ou refusez avec un motif."}
-        breadcrumbs={fi}
       />
       <SousNav role={role} courant="/scolarite/rattrapages" />
       {etudiant ? (
