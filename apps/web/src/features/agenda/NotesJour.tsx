@@ -11,7 +11,7 @@ export interface NoteVue {
 }
 
 /** Notes personnelles d'un jour : liste dans la case, bouton d'ajout, édition et suppression dans une boîte de dialogue. */
-export function NotesJour({ jour, libelle, notes }: { jour: string; libelle: string; notes: NoteVue[] }) {
+export function NotesJour({ jour, libelle, notes, avecLibelle = false }: { jour: string; libelle: string; notes: NoteVue[]; avecLibelle?: boolean }) {
   const [edition, setEdition] = useState<{ id: string; texte: string } | null>(null);
   const [aSupprimer, setASupprimer] = useState<string | null>(null);
   const [etat, action, enCours] = useActionState(
@@ -40,14 +40,24 @@ export function NotesJour({ jour, libelle, notes }: { jour: string; libelle: str
           <span className="line-clamp-2">{n.texte}</span>
         </button>
       ))}
-      <button
-        type="button"
-        onClick={() => setEdition({ id: "", texte: "" })}
-        aria-label={`Ajouter une note le ${libelle}`}
-        className="mt-auto inline-flex size-8 items-center justify-center self-end rounded-md text-fg-muted hover:bg-surface-hover hover:text-fg"
-      >
-        <Plus aria-hidden className="size-4" />
-      </button>
+      {avecLibelle ? (
+        <button
+          type="button"
+          onClick={() => setEdition({ id: "", texte: "" })}
+          className="inline-flex min-h-11 items-center gap-2 self-start rounded-md px-2 font-medium text-accent outline-none hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent sm:min-h-9"
+        >
+          <Plus aria-hidden className="size-4" /> Ajouter une note
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setEdition({ id: "", texte: "" })}
+          aria-label={`Ajouter une note le ${libelle}`}
+          className="mt-auto inline-flex size-8 items-center justify-center self-end rounded-md text-fg-muted hover:bg-surface-hover hover:text-fg"
+        >
+          <Plus aria-hidden className="size-4" />
+        </button>
+      )}
       <Dialog title={edition?.id ? `Ma note du ${libelle}` : `Nouvelle note le ${libelle}`} description="Visible de vous seul : rendu à préparer, rappel, rendez-vous." isOpen={!!edition} onOpenChange={(o) => !o && setEdition(null)} size="sm">
         {({ close }) =>
           edition ? (

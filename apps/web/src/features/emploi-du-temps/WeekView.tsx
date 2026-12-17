@@ -138,21 +138,21 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Une seule barre, comme dans un agenda : se déplacer à gauche, la période au centre, la vue et les filtres à droite. */}
+      {/* Une seule barre, comme dans la vue Mois et la vue Jour : la période à gauche, la navigation, la vue et les filtres à droite. */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2" role="toolbar" aria-label="Navigation dans les semaines">
-        <Button variant="secondary" onPress={() => router.push(weekHref(weekStart(parisParts(new Date()).ymd)))}>
-          {todayLabel}
-        </Button>
-        <span className="flex items-center">
-          <LinkButton variant="ghost" href={weekHref(addDays(monday, -7))} aria-label="Semaine précédente">
-            <ChevronLeft aria-hidden />
-          </LinkButton>
-          <LinkButton variant="ghost" href={weekHref(addDays(monday, 7))} aria-label="Semaine suivante">
-            <ChevronRight aria-hidden />
-          </LinkButton>
-        </span>
         {heading}
         <div className="flex flex-wrap items-center gap-2 md:ml-auto">
+          <span className="flex items-center">
+            <LinkButton variant="ghost" href={weekHref(addDays(monday, -7))} aria-label="Semaine précédente">
+              <ChevronLeft aria-hidden />
+            </LinkButton>
+            <Button variant="ghost" onPress={() => router.push(weekHref(weekStart(parisParts(new Date()).ymd)))}>
+              {todayLabel}
+            </Button>
+            <LinkButton variant="ghost" href={weekHref(addDays(monday, 7))} aria-label="Semaine suivante">
+              <ChevronRight aria-hidden />
+            </LinkButton>
+          </span>
           {vueSwitch}
           {extra}
           <div className="hidden items-center gap-0.5 rounded-[12px] bg-chip p-1 md:flex" role="group" aria-label="Mode d’affichage">
@@ -277,7 +277,7 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
             return (
               <li key={d.ymd}>
                 <section aria-labelledby={id} className="flex flex-col gap-2">
-                  <h3 id={id} className="text-lg font-semibold">
+                  <h3 id={id} className="text-lg font-semibold first-letter:uppercase">
                     {formatDayLong(d.ymd)}
                   </h3>
                   {d.notices.map((n) => (
