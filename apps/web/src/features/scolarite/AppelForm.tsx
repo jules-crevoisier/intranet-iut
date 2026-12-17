@@ -104,7 +104,7 @@ export function AppelForm({ sessionId, etudiants, dureeMin, verrouille, deja }: 
           {etudiants.length} étudiants : {nbAbsents} absent{nbAbsents > 1 ? "s" : ""}, {nbRetards} retard{nbRetards > 1 ? "s" : ""}.
         </p>
       </div>
-      <p className="text-sm text-fg-subtle">Au clavier : Tab passe d’un étudiant au suivant, les touches P, A et R choisissent Présent, Absent ou Retard, les flèches changent aussi le statut.</p>
+      <p className="sr-only">Au clavier : Tab passe d’un étudiant au suivant, les touches P, A et R choisissent Présent, Absent ou Retard, les flèches changent aussi le statut.</p>
 
       <ol className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
         {etudiants.map((e, i) => {

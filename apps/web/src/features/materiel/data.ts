@@ -529,7 +529,23 @@ export async function getTeacherSessions(ctx: ServerContext) {
     });
     const needs = await loadNeeds(tx, ctx, { session: sessionScope(ctx) });
     const orphans = needs.filter((n) => n.sessionCancelled && n.declaredById === ctx.userId);
-    return { sessions, needs, orphans };
+    const familles = (await loadCatalog(tx, ctx))
+      .filter((c) => c.rule)
+      .map((c) => ({ id: c.id, name: c.name, total: c.items.filter((i) => i.operable).length }));
+    // Matériel déjà réservé par l'enseignant pour chacune de ses séances (prêts « pour la séance »).
+    const reservations = await tx.loan.findMany({
+      where: { organizationId: ctx.organizationId, borrowerId: ctx.userId, sessionId: { in: sessions.map((x) => x.id) }, status: { notIn: ["REFUSE", "ANNULE"] } },
+      select: { id: true, sessionId: true, items: { select: { item: { select: { category: { select: { name: true } } } } } } },
+    });
+    const reserveParSeance = new Map<string, { loanId: string; resume: string }[]>();
+    for (const r of reservations) {
+      if (!r.sessionId) continue;
+      const parFamille = new Map<string, number>();
+      for (const it of r.items) parFamille.set(it.item.category.name, (parFamille.get(it.item.category.name) ?? 0) + 1);
+      const resume = [...parFamille].map(([n, q]) => `${q} × ${n}`).join(", ");
+      reserveParSeance.set(r.sessionId, [...(reserveParSeance.get(r.sessionId) ?? []), { loanId: r.id, resume }]);
+    }
+    return { sessions, needs, orphans, familles, reserveParSeance };
   });
 }
 

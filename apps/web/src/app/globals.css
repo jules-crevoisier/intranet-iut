@@ -363,3 +363,15 @@ fieldset > legend + * { clear: both; }
 .tk-tag { color: var(--tk-tag); }
 .tk-attr { color: var(--tk-attr); }
 .tk-fn { color: var(--tk-fn); }
+
+/* Repli : pas de triangle ouvert/fermé (interdit du style) ; le libellé se lit comme un lien. */
+summary {
+  list-style: none;
+  cursor: pointer;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+summary::-webkit-details-marker {
+  display: none;
+}

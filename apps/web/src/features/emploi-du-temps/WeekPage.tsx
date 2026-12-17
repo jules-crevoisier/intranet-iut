@@ -3,7 +3,6 @@ import { Suspense } from "react";
 import { getContext, type ServerContext } from "@/server/context";
 import { getModule, type ModuleId } from "@/modules/registry";
 import { loadDeadlinesBetween } from "@/server/rendus";
-import { BandeauAppel } from "@/features/scolarite/BandeauAppel";
 import { Card, EmptyState, LinkButton, Skeleton, SkeletonGroup, StatusIcon } from "@/ui";
 import { addDays, formatDayLong, formatTime, isoWeek, isValidYmd, parisParts, weekStart } from "./dates";
 import { findSessionDay, getFilterOptions, getOwnGroupIds, isChief, isManager, loadCourseChoices, loadWeek } from "./queries";
@@ -124,18 +123,6 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
 
   return (
     <div className="flex flex-col gap-4">
-      {!draftId ? <BandeauAppel /> : null}
-      {ctx.role === "enseignant" ? (
-        <p className="flex flex-wrap items-center gap-3 text-fg-muted">
-          {personal ? "Vous voyez vos propres séances." : all ? "Vous voyez toutes les séances." : "Filtres appliqués."}
-          {personal || all ? (
-            <LinkButton variant="ghost" href={personal ? allLink : `${basePath}?${new URLSearchParams({ semaine: monday, vue: view }).toString()}`}>
-              {personal ? "Voir toutes les séances" : "Revenir à mes séances"}
-            </LinkButton>
-          ) : null}
-        </p>
-      ) : null}
-
       {data.enterpriseNotice ? (
         <Card title="Semaine en entreprise" headingLevel={3}>
           <p className="flex items-start gap-2">
@@ -172,6 +159,11 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
         }
         extra={
           <>
+            {ctx.role === "enseignant" && (personal || all) ? (
+              <LinkButton variant="secondary" href={personal ? allLink : `${basePath}?${new URLSearchParams({ semaine: monday, vue: view }).toString()}`}>
+                {personal ? "Voir toutes les séances" : "Revenir à mes séances"}
+              </LinkButton>
+            ) : null}
       {manager && !draftId ? (
               <AjouterSeance
                 choix={{

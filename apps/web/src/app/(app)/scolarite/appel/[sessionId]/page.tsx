@@ -49,7 +49,7 @@ async function Contenu({ params }: { params: Promise<{ sessionId: string }> }) {
   else if (!appelModifiable(seance.closLe, new Date(), secretariat)) verrouille = "L’appel est clos depuis plus de 48 h : seul le secrétariat peut le corriger.";
   return (
     <PageShell>
-      <PageHeader title={`Appel : ${seance.titre}`} description={`${seance.quand}${seance.salle ? `, salle ${seance.salle}` : ""}. Groupes : ${seance.groupes.join(", ") || "aucun"}.`} breadcrumbs={fi} />
+      <PageHeader title={`Appel : ${seance.titre}`} description={`${seance.quand}${seance.salle ? `, ${/^salle\b/i.test(seance.salle) ? seance.salle : `salle ${seance.salle}`}` : ""}. Groupes : ${seance.groupes.join(", ") || "aucun"}.`} breadcrumbs={fi} />
       <SousNav role={ctx.dbRole} courant="/scolarite/appel" />
       <ul className="flex flex-wrap gap-x-5 gap-y-1">
         <li>
@@ -60,7 +60,7 @@ async function Contenu({ params }: { params: Promise<{ sessionId: string }> }) {
         </li>
         {seance.salleId ? (
           <li>
-            <Link href={`/salles/${seance.salleId}`}>Voir la salle {seance.salle}</Link>
+            <Link href={`/salles/${seance.salleId}`}>Voir la salle {(seance.salle ?? "").replace(/^salle\s+/i, "")}</Link>
           </li>
         ) : null}
       </ul>

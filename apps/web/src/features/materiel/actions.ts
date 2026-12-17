@@ -884,3 +884,82 @@ export async function sendReturnRemindersAction(): Promise<ActionResult<{ sent: 
   if (result.ok) refresh();
   return result;
 }
+
+/**
+ * Réservation en une fois, par l'enseignant, d'une liste de matériel pour l'une de ses séances
+ * (« je connais ma liste » : plusieurs familles et quantités, tout ou rien, un seul prêt).
+ */
+export async function reserveSessionKitAction(input: unknown): Promise<ActionResult<{ loanId: string; count: number }>> {
+  const ctx = await getContext();
+  if (!canDeclareNeed(ctx)) return fail("Seuls les enseignants et les responsables de formation réservent du matériel pour une séance.", "forbidden");
+  const raw = (input ?? {}) as Record<string, unknown>;
+  const sessionId = asString(raw.sessionId, 64);
+  const lignesBrutes = Array.isArray(raw.lines) ? raw.lines.slice(0, 30) : [];
+  const lignes = lignesBrutes
+    .map((l) => {
+      const o = (l ?? {}) as Record<string, unknown>;
+      return { categoryId: asString(o.categoryId, 64), quantity: Math.floor(Number(o.quantity)) };
+    })
+    .filter((l) => l.categoryId && Number.isFinite(l.quantity) && l.quantity > 0);
+  if (!sessionId) return fail("Choisissez une séance.", "invalid");
+  if (lignes.length === 0) return fail("Indiquez au moins un matériel à réserver.", "invalid");
+  if (lignes.some((l) => l.quantity > 30)) return fail("30 exemplaires au plus par famille.", "invalid");
+  if (new Set(lignes.map((l) => l.categoryId)).size !== lignes.length) return fail("Une famille apparaît deux fois.", "invalid");
+  const result = await inTenant(ctx, async (tx): Promise<ActionResult<{ loanId: string; count: number }>> => {
+    const now = new Date();
+    const session = await tx.session.findFirst({
+      where: { id: sessionId, organizationId: ctx.organizationId, status: "PUBLIEE", startsAt: { gte: now }, ...sessionScope(ctx) },
+      select: { id: true, startsAt: true, endsAt: true, course: { select: { title: true } } },
+    });
+    if (!session) return fail("Cette séance n’existe plus ou n’est plus à venir.", "notfound");
+    const catalog = await loadCatalog(tx, ctx);
+    const choisis: { id: string }[] = [];
+    let lieu: { roomId: string | null; location: string | null } | null = null;
+    const noms: string[] = [];
+    for (const l of lignes) {
+      const cat = catalog.find((c) => c.id === l.categoryId);
+      if (!cat || !cat.rule) return fail("Une des familles n’est pas ouverte au prêt.", "invalid");
+      const candidates = cat.items.filter((i) => i.operable);
+      await tx.$queryRaw`SELECT id FROM "EquipmentItem" WHERE id = ANY(${candidates.map((i) => i.id)}::text[]) ORDER BY id FOR UPDATE`;
+      const busy = await loadBusy(tx, ctx.organizationId, now, session.startsAt, session.endsAt, candidates.map((i) => i.id));
+      const free = candidates.filter((i) => isFree(busy.get(i.id) ?? [], { start: session.startsAt, end: session.endsAt }));
+      if (free.length < l.quantity) {
+        return fail(
+          free.length === 0
+            ? `Aucun exemplaire de « ${cat.name} » n’est libre pendant cette séance.`
+            : `Seulement ${compter(free.length, "exemplaire libre", "exemplaires libres")} de « ${cat.name} » pendant cette séance.`,
+          "conflict",
+        );
+      }
+      choisis.push(...free.slice(0, l.quantity));
+      lieu ??= { roomId: cat.place.roomId, location: cat.place.location };
+      noms.push(`${l.quantity} × ${cat.name}`);
+    }
+    const loan = await tx.loan.create({
+      data: {
+        organizationId: ctx.organizationId,
+        borrowerId: ctx.userId,
+        status: "VALIDE",
+        plannedStart: session.startsAt,
+        plannedEnd: session.endsAt,
+        projectKind: "COURS",
+        projectReason: `Séance « ${session.course.title} »`,
+        pickupRoomId: lieu?.roomId ?? null,
+        pickupLocation: lieu?.location ?? null,
+        sessionId: session.id,
+        decisionNote: "Réservé par l’enseignant pour sa séance.",
+        items: { create: choisis.map((i) => ({ organizationId: ctx.organizationId, itemId: i.id })) },
+      },
+      select: { id: true },
+    });
+    await audit(tx, ctx, "loan.reserve-session", "Loan", loan.id, { sessionId: session.id, items: choisis.map((i) => i.id) });
+    await notifyUsers(tx, ctx.organizationId, await managerIds(tx, ctx.organizationId), {
+      title: "Matériel réservé pour une séance",
+      body: `${noms.join(", ")} pour « ${session.course.title} », le ${formatDateTime(session.startsAt, TZ)}.`,
+      link: `/materiel/emprunts/${loan.id}`,
+    });
+    return { ok: true, loanId: loan.id, count: choisis.length };
+  });
+  if (result.ok) refresh();
+  return result;
+}

@@ -15,6 +15,9 @@ export const fil = (label: string, href: string) => [...FIL, { label, href }];
 interface Entree {
   href: string;
   label: string;
+  /** Rubrique secondaire : pas d'onglet (sauf quand on y est), lien depuis l'accueil de la scolarité. */
+  secondaire?: boolean;
+  aide?: string;
 }
 
 /** Entrées de navigation du module selon le rôle. */
@@ -25,11 +28,11 @@ export function entreesNav(role: RoleDb): Entree[] {
       { href: "/scolarite/absences", label: "Mes absences" },
       { href: "/scolarite/notes", label: "Mes notes" },
       { href: "/scolarite/semestre", label: "Mon semestre" },
-      { href: "/scolarite/rattrapages", label: "Rattrapages" },
-      { href: "/scolarite/examens", label: "Examens" },
-      { href: "/scolarite/sae", label: "SAÉ" },
-      { href: "/scolarite/stages", label: "Stages" },
-      { href: "/scolarite/documents", label: "Documents" },
+      { href: "/scolarite/rattrapages", label: "Rattrapages", secondaire: true, aide: "Demander à rattraper une épreuve manquée" },
+      { href: "/scolarite/examens", label: "Examens", secondaire: true, aide: "Dates et salles de vos épreuves" },
+      { href: "/scolarite/sae", label: "SAÉ", secondaire: true, aide: "Vos situations d’apprentissage et leurs rendus" },
+      { href: "/scolarite/stages", label: "Stages", secondaire: true, aide: "Déclarer et suivre votre stage" },
+      { href: "/scolarite/documents", label: "Documents", secondaire: true, aide: "Attestation de scolarité, relevé de notes" },
     );
     return e;
   }
@@ -48,7 +51,8 @@ export function entreesNav(role: RoleDb): Entree[] {
 
 /** Navigation secondaire du module : défile à l'horizontale sur mobile. */
 export function SousNav({ role, courant }: { role: RoleDb; courant: string }) {
-  return <SectionNav label="Sections de la scolarité" items={entreesNav(role).map((e) => ({ href: e.href, label: e.label, current: e.href === courant }))} />;
+  const items = entreesNav(role).filter((e) => !e.secondaire || e.href === courant);
+  return <SectionNav label="Sections de la scolarité" items={items.map((e) => ({ href: e.href, label: e.label, current: e.href === courant }))} />;
 }
 
 /** Glossaire accessible depuis chaque écran (liste de définitions repliable). */
