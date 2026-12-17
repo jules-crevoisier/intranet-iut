@@ -11,7 +11,7 @@ export default function Page({ searchParams }: { searchParams: Promise<{ q?: str
   assertModuleEnabled("cours");
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Cours" description="Vos supports de cours du semestre, la recherche dans tous les contenus et les pages modifiées récemment." />
+      <PageHeader title="Cours" />
       <Suspense fallback={<CoursSkeleton />}>
         <Home searchParams={searchParams} />
       </Suspense>

@@ -76,7 +76,7 @@ async function Accueil() {
 
   return (
     <PageShell>
-      <PageHeader title="Scolarité" description="Absences, justificatifs, notes, semestres et jurys." breadcrumbs={fil("Accueil", "/scolarite").slice(0, 2)} />
+      <PageHeader title="Scolarité" breadcrumbs={fil("Accueil", "/scolarite").slice(0, 2)} />
       <SousNav role={role} courant="/scolarite" />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="À faire maintenant">

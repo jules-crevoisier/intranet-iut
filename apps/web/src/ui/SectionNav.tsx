@@ -28,7 +28,7 @@ export function SectionNav({ label, items, className }: { label: string; items: 
                 variant="quiet"
                 aria-current={item.current ? "page" : undefined}
                 className={cn(
-                  "flex min-h-11 items-center gap-2 rounded-md px-4 text-[0.875rem] font-medium whitespace-nowrap no-underline! transition-colors md:min-h-10",
+                  "flex min-h-11 items-center gap-2 rounded-[10px] px-4 text-[0.875rem] font-medium whitespace-nowrap no-underline! transition-colors md:min-h-10",
                   item.current
                     ? "bg-tab-dark text-white!"
                     : "text-fg data-[hovered]:bg-surface-hover data-[pressed]:bg-chip",
