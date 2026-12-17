@@ -29,6 +29,8 @@ export interface WeekViewProps {
   heading?: ReactNode;
   /** Outils supplémentaires (filtres, ajout de séance) placés dans la barre d'outils. */
   extra?: ReactNode;
+  /** Message discret affiché à la place de la grille quand la semaine est vide. */
+  emptyState?: ReactNode;
 }
 
 
@@ -38,7 +40,7 @@ function href(base: string, params: Record<string, string>, extra: Record<string
 }
 
 /** Vue semaine : grille et liste par jour d'égale fonction ; la liste est seule affichée sur mobile. */
-export function WeekView({ basePath, params, monday, view, sessions, days, links, editor, validator, initialOpenId, heading, extra }: WeekViewProps) {
+export function WeekView({ basePath, params, monday, view, sessions, days, links, editor, validator, initialOpenId, heading, extra, emptyState }: WeekViewProps) {
   const router = useRouter();
   const [openId, setOpenId] = useState<string | null>(initialOpenId ?? null);
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -111,7 +113,8 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
   };
 
   const minStart = Math.min(480, ...sessions.map((s) => Math.floor(s.startMinute / 60) * 60));
-  const maxEnd = Math.max(1080, ...sessions.map((s) => Math.ceil(s.endMinute / 60) * 60));
+  // Jusqu'à 19 h au moins : une séance qui finit à 18 h 30 reste entièrement lisible en bas de la grille.
+  const maxEnd = Math.max(1140, ...sessions.map((s) => Math.ceil(s.endMinute / 60) * 60));
   const hours = Array.from({ length: (maxEnd - minStart) / 60 + 1 }, (_, i) => minStart + i * 60);
   // La grille occupe la hauteur restante de l'écran : toute la journée est visible sans défiler. Les positions sont en pourcentage.
   const total = maxEnd - minStart;
@@ -127,8 +130,9 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
     if (id) window.setTimeout(() => buttons.current.get(id)?.focus(), 0);
   };
 
-  const gridCls = view === "grille" ? "hidden md:block" : "hidden";
-  const listCls = view === "grille" ? "md:hidden" : "";
+  const vide = sessions.length === 0 && !!emptyState;
+  const gridCls = vide ? "hidden" : view === "grille" ? "hidden md:block" : "hidden";
+  const listCls = vide ? "hidden" : view === "grille" ? "md:hidden" : "";
 
   return (
     <div className="flex flex-col gap-3">
@@ -155,6 +159,7 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
         </div>
       </div>
       </div>
+      {vide ? emptyState : null}
       {/* Grille (écran large) */}
       <div className={gridCls}>
         <div className="overflow-x-auto rounded-lg border border-border bg-surface pb-3">
@@ -180,14 +185,17 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
               </div>
             ))}
             <div aria-hidden className="relative border-t border-border" style={{ height }}>
-              {hours.map((h) => (
-                <span key={h} className={`absolute right-2 text-xs font-medium text-fg-muted ${h === minStart ? "" : h === maxEnd ? "-translate-y-full" : "-translate-y-1/2"}`} style={{ top: pct(h) }}>
-                  {h / 60} h
-                </span>
-              ))}
+              <div className="absolute inset-x-0 bottom-3 top-3">
+                {hours.map((h) => (
+                  <span key={h} className="absolute right-2 -translate-y-1/2 text-xs font-medium text-fg-muted" style={{ top: pct(h) }}>
+                    {h / 60} h
+                  </span>
+                ))}
+              </div>
             </div>
             {shownDays.map((d) => (
               <div key={d.ymd} className="relative border-l border-t border-border" style={{ height }}>
+                <div className="absolute inset-x-0 bottom-3 top-3">
                 {hours.map((h) => (
                   <div key={h} aria-hidden className="absolute inset-x-0 border-t border-border/70" style={{ top: pct(h) }} />
                 ))}
@@ -235,6 +243,7 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
                     ))}
                   </button>
                 ))}
+                </div>
               </div>
             ))}
           </div>

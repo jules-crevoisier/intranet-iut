@@ -52,9 +52,15 @@ export function HomeGrid({ layout: initial, titles, nodes, profile, heading, app
   /** Positions mesurées juste avant un réarrangement : servent à animer le déplacement des voisins. */
   const avant = useRef<Map<string, DOMRect> | null>(null);
   const layoutRef = useRef(layout);
-  layoutRef.current = layout;
-
-  useEffect(() => setLayout(initial), [initial]);
+  useLayoutEffect(() => {
+    layoutRef.current = layout;
+  }, [layout]);
+  // Disposition renvoyée par le serveur (après « Afficher » un bloc masqué) : elle remplace l'état local.
+  const [recu, setRecu] = useState(initial);
+  if (recu !== initial) {
+    setRecu(initial);
+    setLayout(initial);
+  }
 
   const save = useCallback(
     (next: HomeLayout, message: string, refresh = false) => {

@@ -7,7 +7,7 @@ import { countdown, deadlineKindLabel, loadCampusDays, loadDeadlinesBetween, typ
 import { cn } from "@/ui/cn";
 import { Link } from "@/ui/Link";
 import { NotesJour } from "./NotesJour";
-import { campusTint, kindSolid, monthLong, solidOf } from "./couleurs";
+import { campusTint, campusLabel, kindSolid, monthLong, solidOf } from "./couleurs";
 
 const BASE = "/emploi-du-temps/mois";
 const weekdays = ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."];
@@ -99,16 +99,18 @@ export async function AgendaMois({ searchParams }: { searchParams: Promise<Recor
                     aria-label={`${formatDayLong(d)}${ev ? `, ${ev.title}` : ""}${(seancesParJour.get(d)?.length ?? 0) ? `, ${seancesParJour.get(d)!.length} séance${seancesParJour.get(d)!.length > 1 ? "s" : ""}` : ""}${items.length ? `, ${items.length} rendu${items.length > 1 ? "s" : ""}` : ""}`}
                     className={cn(
                       "flex min-h-28 flex-col gap-1 rounded-md border p-1.5 md:min-h-32",
-                      ev ? `${campusTint[ev.kind] ?? campusTint.AUTRE} border-transparent` : "border-fg/25 bg-surface-muted",
+                      ev ? `${campusTint[ev.kind] ?? campusTint.AUTRE} border-transparent` : "border-border bg-surface",
                       out && "border-dashed border-fg/20 bg-canvas text-fg-muted",
                     )}
                   >
                     <Link href={`/emploi-du-temps/jour?date=${d}`} variant="quiet" aria-label={`Ouvrir le ${formatDayLong(d)}`} className={cn("inline-flex size-8 items-center justify-center rounded-full text-base font-bold no-underline", isToday && "bg-accent text-accent-fg")}>
                       {Number(d.slice(8))}
                     </Link>
-                    {ev && ev.startYmd === d ? <span className="truncate px-1 text-sm font-bold">{ev.title}</span> : null}
+                    {ev && (ev.startYmd === d || d === b.first || d.endsWith("-01") || new Date(`${d}T12:00:00Z`).getUTCDay() === 1) ? (
+                      <span className={cn("truncate rounded-md px-1.5 py-0.5 text-sm font-semibold", campusLabel[ev.kind] ?? campusLabel.AUTRE)}>{ev.title}</span>
+                    ) : null}
                     {(seancesParJour.get(d) ?? []).slice(0, 3).map((x) => (
-                      <Link key={x.id} href={`/emploi-du-temps?semaine=${weekStart(d)}&seance=${x.id}`} variant="quiet" aria-label={`${x.courseTitle}, ${formatTime(x.startMinute)}${x.teachers.length ? `, ${x.teachers.map((t) => t.name).join(", ")}` : ""}`} className="block truncate rounded bg-surface px-1.5 py-0.5 text-sm no-underline">
+                      <Link key={x.id} href={`/emploi-du-temps?semaine=${weekStart(d)}&seance=${x.id}`} variant="quiet" aria-label={`${x.courseTitle}, ${formatTime(x.startMinute)}${x.teachers.length ? `, ${x.teachers.map((t) => t.name).join(", ")}` : ""}`} className="block truncate rounded-md border border-border bg-surface px-1.5 py-1 text-[0.9375rem] font-medium no-underline">
                         <span className="tabular-nums">{formatTime(x.startMinute)}</span> {x.courseCode}
                       </Link>
                     ))}

@@ -148,28 +148,28 @@ async function WeekPageContent({ basePath, searchParams, draftId, editorMode }: 
         </Card>
       ) : null}
 
-      {data.sessions.length === 0 ? (
-        <Card title="Aucune séance cette semaine" headingLevel={3}>
-          <p className="flex items-start gap-2">
-            <Clock aria-hidden className="mt-1 size-4 shrink-0 text-fg-muted" />
-            <span>
-              {data.nextSession
-                ? `Prochaine séance : ${formatDayLong(data.nextSession.ymd)} à ${formatTime(data.nextSession.minute)}.`
-                : data.firstSessionYmd
-                  ? "Il n’y a plus de séance planifiée après cette semaine."
-                  : "Aucune séance ne correspond à cette sélection."}
-            </span>
-          </p>
-          {data.nextSession ? (
-            <div>
-              <LinkButton href={`${basePath}?${new URLSearchParams({ ...params, semaine: weekStart(data.nextSession.ymd), vue: view }).toString()}`}>Aller à cette semaine</LinkButton>
-            </div>
-          ) : null}
-        </Card>
-      ) : null}
-
       <WeekView
         heading={weekTitle}
+        emptyState={
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-surface px-5 py-4">
+            <Clock aria-hidden className="size-5 shrink-0 text-fg-muted" />
+            <p>
+              <span className="font-medium">Aucune séance cette semaine.</span>{" "}
+              <span className="text-fg-muted">
+                {data.nextSession
+                  ? `Prochaine séance le ${formatDayLong(data.nextSession.ymd)} à ${formatTime(data.nextSession.minute)}.`
+                  : data.firstSessionYmd
+                    ? "Plus aucune séance planifiée après cette semaine."
+                    : "Aucune séance ne correspond à cette sélection."}
+              </span>
+            </p>
+            {data.nextSession ? (
+              <LinkButton variant="secondary" className="sm:ml-auto" href={`${basePath}?${new URLSearchParams({ ...params, semaine: weekStart(data.nextSession.ymd), vue: view }).toString()}`}>
+                Aller à cette semaine
+              </LinkButton>
+            ) : null}
+          </div>
+        }
         extra={
           <>
       {manager && !draftId ? (
