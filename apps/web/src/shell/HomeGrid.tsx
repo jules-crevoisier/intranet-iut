@@ -226,7 +226,8 @@ export function HomeGrid({ layout: initial, titles, nodes, profile, heading, app
     const etroit = zone === "gauche";
     const t = titles[key];
     return (
-      <div data-no-drag className="absolute right-3 top-3 z-10 flex items-center gap-0.5 rounded-[10px] border border-border bg-surface p-0.5">
+      <div data-no-drag className="flex min-h-11 items-center gap-1 px-2 pb-1 md:min-h-9">
+        <span className="min-w-0 flex-1 truncate text-sm font-medium text-fg">{t}</span>
         <MenuTrigger>
           <AriaButton
             aria-label={`Déplacer « ${t} »`}
@@ -307,10 +308,17 @@ export function HomeGrid({ layout: initial, titles, nodes, profile, heading, app
                 <div aria-hidden className="h-full rounded-lg border-2 border-dashed border-accent bg-accent-soft" />
               ) : (
                 <>
-                  {editing ? outils(key, zone, i, list.length) : null}
-                  <div className={editing ? "pointer-events-none select-none rounded-lg ring-2 ring-border transition-shadow" : undefined} {...(editing ? { inert: true } : {})}>
-                    {nodes[key] ?? <div className="h-40 animate-pulse rounded-lg bg-chip" />}
-                  </div>
+                  {editing ? (
+                    // Mode personnalisation : la barre du bloc (titre, Déplacer, Masquer) est au-dessus de son contenu, sans le recouvrir.
+                    <div className="rounded-[20px] bg-surface-muted p-1.5 pt-1">
+                      {outils(key, zone, i, list.length)}
+                      <div className="pointer-events-none select-none" inert>
+                        {nodes[key] ?? <div className="h-40 animate-pulse rounded-lg bg-chip" />}
+                      </div>
+                    </div>
+                  ) : (
+                    nodes[key] ?? <div className="h-40 animate-pulse rounded-lg bg-chip" />
+                  )}
                 </>
               )}
             </div>

@@ -111,7 +111,7 @@ export async function AgendaMois({ searchParams }: { searchParams: Promise<Recor
                     ) : null}
                     {(seancesParJour.get(d) ?? []).slice(0, 3).map((x) => (
                       <Link key={x.id} href={`/emploi-du-temps?semaine=${weekStart(d)}&seance=${x.id}`} variant="quiet" aria-label={`${x.courseTitle}, ${formatTime(x.startMinute)}${x.teachers.length ? `, ${x.teachers.map((t) => t.name).join(", ")}` : ""}`} className="block truncate rounded-md border border-border bg-surface px-1.5 py-1 text-[0.9375rem] font-medium no-underline">
-                        <span className="tabular-nums">{formatTime(x.startMinute)}</span> {x.courseCode}
+                        <span className="tabular-nums">{formatTime(x.startMinute)}</span> {x.courseTitle}
                       </Link>
                     ))}
                     {(seancesParJour.get(d)?.length ?? 0) > 3 ? <span className="px-1 text-sm text-fg-muted">+ {(seancesParJour.get(d)?.length ?? 0) - 3} autre{(seancesParJour.get(d)?.length ?? 0) - 3 > 1 ? "s" : ""}</span> : null}

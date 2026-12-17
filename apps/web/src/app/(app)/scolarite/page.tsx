@@ -7,7 +7,7 @@ import { absencesEtudiant, absencesGroupe, fileJustificatifs, listeEvaluations, 
 import { lireRegles } from "@/features/scolarite/data";
 import { formaterNombre } from "@/features/scolarite/libelles";
 import * as droits from "@/features/scolarite/permissions";
-import { ChargementPage, Glossaire, PageShell, SousNav, fil } from "@/features/scolarite/ui-parts";
+import { ChargementPage, Glossaire, PageShell, SousNav, entreesNav, fil } from "@/features/scolarite/ui-parts";
 
 export const metadata: Metadata = { title: "Scolarité" };
 
@@ -106,6 +106,22 @@ async function Accueil() {
           </Card>
         ) : null}
       </div>
+      {entreesNav(role).some((e) => e.secondaire) ? (
+        <Card title="Autres démarches">
+          <ul className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+            {entreesNav(role)
+              .filter((e) => e.secondaire)
+              .map((e) => (
+                <li key={e.href} className="flex flex-col">
+                  <Link href={e.href} className="font-medium">
+                    {e.label}
+                  </Link>
+                  {e.aide ? <span className="text-sm text-fg-muted">{e.aide}</span> : null}
+                </li>
+              ))}
+          </ul>
+        </Card>
+      ) : null}
       <Glossaire />
     </PageShell>
   );

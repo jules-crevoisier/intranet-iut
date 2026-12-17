@@ -119,7 +119,7 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
   // La grille occupe la hauteur restante de l'écran : toute la journée est visible sans défiler. Les positions sont en pourcentage.
   const total = maxEnd - minStart;
   const pct = (minute: number) => `${((minute - minStart) / total) * 100}%`;
-  const height = "clamp(400px, calc(100dvh - 490px), 760px)";
+  const height = "clamp(560px, calc(100dvh - 330px), 880px)";
 
   const maxLanes = Math.max(1, ...shownDays.flatMap((d) => layoutLanes(byDay.get(d.ymd) ?? []).map((x) => x.lanes)));
   const gridMinWidth = `${Math.max(44, 3.5 + shownDays.length * maxLanes * 7.5)}rem`;
@@ -228,14 +228,14 @@ export function WeekView({ basePath, params, monday, view, sessions, days, links
                       width: `calc(${100 / lanes}% - 4px)`,
                     }}
                   >
-                    <span className={`truncate font-bold text-fg ${s.cancelled ? "line-through" : ""}`}>
+                    <span className={`shrink-0 truncate font-bold text-fg ${s.cancelled ? "line-through" : ""}`}>
                       <span className="font-bold">{kindShort[s.kind] ?? s.kind}</span> {s.courseTitle}
                     </span>
-                    <span className="truncate font-semibold tabular-nums">
+                    <span className="shrink-0 truncate font-semibold tabular-nums">
                       {formatRange(s.startMinute, s.endMinute)}
                       {s.room ? ` · ${roomLabel(s.room.name)}` : ""}
                     </span>
-                    {s.teachers.length ? <span className="truncate text-fg-muted">{s.teachers.map((t) => t.name).join(", ")}</span> : null}
+                    {s.teachers.length ? <span className="shrink-0 truncate text-fg-muted">{s.teachers.map((t) => t.name).join(", ")}</span> : null}
                     {stateLabels(s).map((st) => (
                       <span key={st} className="font-medium text-danger-fg">
                         {st}

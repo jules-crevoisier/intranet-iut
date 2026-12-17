@@ -2,7 +2,7 @@ import { Suspense, type ReactNode } from "react";
 import { Lock } from "lucide-react";
 import { EmptyState, Link, LinkButton, PageHeader, Skeleton, SkeletonGroup, StatusBadge } from "@/ui";
 import { getContext } from "@/server/context";
-import { canFollowNeeds, isManager, isStudent } from "./access";
+import { canDeclareNeed, canFollowNeeds, isManager, isStudent } from "./access";
 import { SubNav, type SubNavLink } from "./SubNav";
 import type { Place } from "./place";
 import { loanState } from "./states";
@@ -76,7 +76,7 @@ async function NavInner() {
       { href: "/materiel/emprunts", label: "Mes emprunts" },
     );
   } else if (canFollowNeeds(ctx)) {
-    links.push({ href: "/materiel", label: "Catalogue", exact: true }, { href: "/materiel/besoins", label: "Besoins pour les cours" });
+    links.push({ href: "/materiel", label: "Catalogue", exact: true }, { href: "/materiel/besoins", label: canDeclareNeed(ctx) ? "Pour mes séances" : "Besoins pour les cours" });
   }
   return <SubNav links={links} />;
 }

@@ -5,6 +5,7 @@ import { Card, EmptyState, LinkButton, StatusBadge } from "@/ui";
 import { canDeclareNeed, canFollowNeeds } from "./access";
 import { getSessionForNeed, getTeacherSessions, TZ } from "./data";
 import { NeedForm, NeedRowActions } from "./NeedForm";
+import { ReserveKitButton } from "./ReserveKit";
 import { effectiveStatus } from "./rules";
 import { PageFrame, Restricted, SimpleTable, cellClass, fullName } from "./shared";
 import { loanState } from "./states";
@@ -19,13 +20,13 @@ export async function NeedsListView() {
       </PageFrame>
     );
   }
-  const { sessions, needs, orphans } = await getTeacherSessions(ctx);
+  const { sessions, needs, orphans, familles, reserveParSeance } = await getTeacherSessions(ctx);
   return (
     <PageFrame
-      title="Besoins de cours"
+      title={canDeclareNeed(ctx) ? "Matériel pour mes séances" : "Besoins de cours"}
       description={
         canDeclareNeed(ctx)
-          ? "Indiquez le matériel que les étudiants doivent emprunter pour une séance. Vous ne réservez pas vous-même : ce sont les étudiants qui empruntent."
+          ? "Réservez en une fois le matériel de votre séance. Si chaque étudiant doit emprunter lui-même, demandez-le-leur."
           : "Consultez le matériel demandé pour les séances à venir et le suivi des emprunts. Les besoins sont déclarés par les enseignants et les responsables de formation."
       }
     >
@@ -58,6 +59,7 @@ export async function NeedsListView() {
           <ul className="flex flex-col gap-3">
             {sessions.map((s) => {
               const mine = needs.filter((n) => n.sessionId === s.id && !n.sessionCancelled);
+              const reserve = reserveParSeance.get(s.id) ?? [];
               const label = `${s.course.title}, ${formatDateTime(s.startsAt, TZ)}`;
               return (
                 <li key={s.id} className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 md:flex-row md:items-center md:justify-between">
@@ -71,12 +73,22 @@ export async function NeedsListView() {
                       {formatDateTime(s.startsAt, TZ)}
                       {s.room ? `, ${s.room.name}` : ""} · {s.groups.map((g) => g.group.name).join(", ") || "Groupes non précisés"}
                     </p>
-                    {mine.length > 0 ? <p className="text-sm">Matériel demandé : {mine.map((n) => `${n.categoryName} (${n.quantity} par étudiant)`).join(", ")}</p> : null}
+                    {reserve.length > 0 ? (
+                      <p className="flex flex-wrap items-center gap-2 text-sm">
+                        <StatusBadge tone="success">Réservé</StatusBadge>
+                        {reserve.map((r) => (
+                          <Link key={r.loanId} href={`/materiel/emprunts/${r.loanId}`} className="rounded-sm underline underline-offset-[3px]">
+                            {r.resume}
+                          </Link>
+                        ))}
+                      </p>
+                    ) : null}
+                    {mine.length > 0 ? <p className="text-sm">Demandé aux étudiants : {mine.map((n) => `${n.categoryName} (${n.quantity} par étudiant)`).join(", ")}</p> : null}
                   </div>
-                  <div className="flex items-center gap-3">
-                    {mine.length > 0 ? <StatusBadge tone="success">Besoin déclaré</StatusBadge> : <StatusBadge tone="neutral">Aucun besoin</StatusBadge>}
-                    <LinkButton href={`/materiel/besoins/${s.id}`} variant="secondary" aria-label={`${!canDeclareNeed(ctx) ? "Consulter le suivi" : mine.length > 0 ? "Gérer le besoin" : "Déclarer un besoin"} : ${label}`}>
-                      {!canDeclareNeed(ctx) ? "Consulter le suivi" : mine.length > 0 ? "Gérer le besoin" : "Déclarer un besoin"}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canDeclareNeed(ctx) ? <ReserveKitButton sessionId={s.id} sessionLabel={label} familles={familles} dejaReserve={reserve.length > 0} /> : null}
+                    <LinkButton href={`/materiel/besoins/${s.id}`} variant="secondary" aria-label={`${!canDeclareNeed(ctx) ? "Consulter le suivi" : mine.length > 0 ? "Voir la demande aux étudiants" : "Demander aux étudiants"} : ${label}`}>
+                      {!canDeclareNeed(ctx) ? "Consulter le suivi" : mine.length > 0 ? "Voir la demande aux étudiants" : "Demander aux étudiants"}
                     </LinkButton>
                   </div>
                 </li>
