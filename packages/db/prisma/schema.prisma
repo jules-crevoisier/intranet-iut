@@ -1474,6 +1474,8 @@ model EquipmentCategory {
   pickupLocation String?
   /// Adresse (https) d'une photo de la famille, affichée dans l'assistant d'emprunt.
   photoUrl       String?
+  /// Familles avec lesquelles ces articles s'empruntent obligatoirement (une batterie avec une caméra). Vide : empruntable seul.
+  companionCategoryIds String[] @default([])
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 

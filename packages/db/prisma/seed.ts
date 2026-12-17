@@ -677,6 +677,11 @@ async function main() {
       return { id, organizationId: O, departmentId: mmiId, name: c.name, description: `Matériel du département MMI : ${c.name.toLowerCase()}`, pickupRoomId: salleRetrait, pickupLocation: lieuRetrait };
     }),
   });
+  // Les accessoires ne s'empruntent qu'avec une caméra, un micro ou un éclairage.
+  await prisma.equipmentCategory.update({
+    where: { id: catIds[categories.findIndex((c) => c.name === 'Accessoires')]! },
+    data: { companionCategoryIds: ['Caméras', 'Micros et enregistreurs', 'Éclairage'].map((n) => catIds[categories.findIndex((c) => c.name === n)]!) },
+  });
   await prisma.loanRule.createMany({
     data: categories.map((c, i) => ({
       organizationId: O, categoryId: catIds[i]!, maxDurationHours: c.h, minNoticeHours: 24, maxItemsPerLoan: c.perLoan, maxItemsPerType: c.perType,

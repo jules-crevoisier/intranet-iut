@@ -13,6 +13,8 @@ export interface FamilyFormValue {
   description: string;
   pickupLocation: string;
   photoUrl: string;
+  /** Familles avec lesquelles ces articles s'empruntent obligatoirement. */
+  companionCategoryIds: string[];
   lent: boolean;
   maxDurationHours: string;
   minNoticeHours: string;
@@ -43,6 +45,7 @@ export const emptyFamily: FamilyFormValue = {
   description: "",
   pickupLocation: "",
   photoUrl: "",
+  companionCategoryIds: [],
   lent: true,
   maxDurationHours: "72",
   minNoticeHours: "24",
@@ -53,7 +56,7 @@ export const emptyFamily: FamilyFormValue = {
   windows: { weekdays: [1, 2, 3, 4, 5], start: "09:00", end: "17:00" },
 };
 
-export function FamilyFormButton({ value, triggerLabel, ariaLabel, variant = "secondary" }: { value?: FamilyFormValue; triggerLabel: string; ariaLabel?: string; variant?: "primary" | "secondary" }) {
+export function FamilyFormButton({ value, triggerLabel, ariaLabel, variant = "secondary", families = [] }: { value?: FamilyFormValue; triggerLabel: string; ariaLabel?: string; variant?: "primary" | "secondary"; families?: { id: string; name: string }[] }) {
   const router = useRouter();
   const [v, setV] = useState<FamilyFormValue>(value ?? emptyFamily);
   const [error, setError] = useState<string | null>(null);
@@ -90,6 +93,25 @@ export function FamilyFormButton({ value, triggerLabel, ariaLabel, variant = "se
             <TextField label="Description (facultatif)" value={v.description} onChange={(x) => set({ description: x })} />
             <TextField label="Lieu de retrait (facultatif)" value={v.pickupLocation} onChange={(x) => set({ pickupLocation: x })} description="Salle, armoire, bureau du gestionnaire…" />
             <TextField label="Photo (adresse https, facultatif)" type="url" value={v.photoUrl} onChange={(x) => set({ photoUrl: x })} description="Affichée aux emprunteurs pour reconnaître le matériel." />
+            {families.filter((f) => f.id !== v.id).length > 0 ? (
+              <fieldset className="flex flex-col gap-2">
+                <legend className="font-medium">S’emprunte seulement avec (facultatif)</legend>
+                <p className="text-sm text-fg-muted">Pour des accessoires : une batterie ne part qu’avec une caméra. Rien de coché : empruntable seul.</p>
+                <div className="flex flex-wrap gap-x-5 gap-y-2">
+                  {families
+                    .filter((f) => f.id !== v.id)
+                    .map((f) => (
+                      <Checkbox
+                        key={f.id}
+                        isSelected={v.companionCategoryIds.includes(f.id)}
+                        onChange={(on) => set({ companionCategoryIds: on ? [...v.companionCategoryIds, f.id] : v.companionCategoryIds.filter((x) => x !== f.id) })}
+                      >
+                        {f.name}
+                      </Checkbox>
+                    ))}
+                </div>
+              </fieldset>
+            ) : null}
             <Checkbox isSelected={v.lent} onChange={(x) => set({ lent: x })} description="Décochée, la famille reste visible à l’inventaire mais ne peut pas être empruntée.">
               Ouverte au prêt
             </Checkbox>

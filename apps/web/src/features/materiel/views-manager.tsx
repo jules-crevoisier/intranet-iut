@@ -300,7 +300,7 @@ export async function InventoryView() {
       description="Familles, exemplaires, états et pannes. Un exemplaire ayant un historique n’est jamais supprimé : il est archivé."
       actions={
         <div className="flex flex-wrap gap-2">
-          <FamilyFormButton triggerLabel="Ajouter une famille" variant="secondary" />
+          <FamilyFormButton triggerLabel="Ajouter une famille" variant="secondary" families={cats.map((x) => ({ id: x.id, name: x.name }))} />
           {catOptions.length > 0 ? <ItemFormButton categories={catOptions} triggerLabel="Ajouter un exemplaire" variant="primary" /> : null}
         </div>
       }
@@ -321,7 +321,7 @@ export async function InventoryView() {
                 Lieu de retrait : <PlaceText place={c.place} />.
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
-                <FamilyFormButton triggerLabel="Modifier la famille" ariaLabel={`Modifier la famille ${c.name}`} value={familyValue(c)} />
+                <FamilyFormButton triggerLabel="Modifier la famille" ariaLabel={`Modifier la famille ${c.name}`} value={familyValue(c)} families={cats.map((x) => ({ id: x.id, name: x.name }))} />
                 {c.items.length === 0 ? <DeleteFamilyButton id={c.id} name={c.name} /> : null}
               </div>
             </div>
@@ -469,6 +469,7 @@ function familyValue(c: InventoryCategory): FamilyFormValue {
     description: c.description ?? "",
     pickupLocation: c.place?.location ?? "",
     photoUrl: c.photoUrl ?? "",
+    companionCategoryIds: c.companionCategoryIds,
     lent: r !== null,
     maxDurationHours: String(r?.maxDurationHours ?? 72),
     minNoticeHours: String(r?.minNoticeHours ?? 24),

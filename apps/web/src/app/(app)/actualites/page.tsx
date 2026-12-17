@@ -14,7 +14,7 @@ export default function Page({ searchParams }: { searchParams: Promise<Record<st
   const m = getModule("actualites");
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={m.label} description={m.description} breadcrumbs={[{ label: "Ma journée", href: "/" }, { label: m.label, href: m.route }]} />
+      <PageHeader title={m.label} breadcrumbs={[{ label: "Ma journée", href: "/" }, { label: m.label, href: m.route }]} />
       <Suspense fallback={<Chargement label="Chargement des actualités" />}>
         <ListeActualites searchParams={searchParams} icone={Newspaper} />
       </Suspense>

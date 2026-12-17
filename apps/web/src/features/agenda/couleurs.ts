@@ -11,16 +11,26 @@ export const kindSolid: Record<string, string> = {
 export const solidOf = (kind: string) => kindSolid[kind] ?? kindSolid.AUTRE!;
 
 /**
- * Teinte des jours d'évènements de l'établissement : la teinte est renforcée par un mélange avec la couleur du texte, pour rester nette
- * sur fond clair comme sur fond sombre. Les classes sont écrites en toutes lettres pour que Tailwind les détecte.
+ * Jours d'évènements de l'établissement (vacances, examens…) : fond pâle et texte de couleur normale pour rester lisible,
+ * le nom de l'évènement en pastille de la teinte foncée. Classes écrites en toutes lettres pour que Tailwind les détecte.
  */
 export const campusTint: Record<string, string> = {
-  VACANCES: "bg-[color-mix(in_srgb,var(--tint-mint)_78%,var(--tint-mint-fg))] text-tint-mint-fg",
-  FERIE: "bg-[color-mix(in_srgb,var(--tint-sand)_78%,var(--tint-sand-fg))] text-tint-sand-fg",
-  FERMETURE: "bg-[color-mix(in_srgb,var(--tint-sand)_78%,var(--tint-sand-fg))] text-tint-sand-fg",
-  EXAMEN: "bg-[color-mix(in_srgb,var(--tint-rose)_78%,var(--tint-rose-fg))] text-tint-rose-fg",
-  SEMAINE_ENTREPRISE: "bg-[color-mix(in_srgb,var(--tint-sky)_78%,var(--tint-sky-fg))] text-tint-sky-fg",
-  AUTRE: "bg-[color-mix(in_srgb,var(--tint-violet)_78%,var(--tint-violet-fg))] text-tint-violet-fg",
+  VACANCES: "bg-tint-mint text-fg",
+  FERIE: "bg-tint-sand text-fg",
+  FERMETURE: "bg-tint-sand text-fg",
+  EXAMEN: "bg-tint-rose text-fg",
+  SEMAINE_ENTREPRISE: "bg-tint-sky text-fg",
+  AUTRE: "bg-tint-violet text-fg",
+};
+
+/** Pastille du nom de l'évènement, sur le premier jour de la période. */
+export const campusLabel: Record<string, string> = {
+  VACANCES: "bg-tint-mint-fg text-tint-mint",
+  FERIE: "bg-tint-sand-fg text-tint-sand",
+  FERMETURE: "bg-tint-sand-fg text-tint-sand",
+  EXAMEN: "bg-tint-rose-fg text-tint-rose",
+  SEMAINE_ENTREPRISE: "bg-tint-sky-fg text-tint-sky",
+  AUTRE: "bg-tint-violet-fg text-tint-violet",
 };
 
 export const monthShort = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];

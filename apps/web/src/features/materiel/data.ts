@@ -40,6 +40,8 @@ export interface CategoryInfo {
   name: string;
   description: string | null;
   photoUrl: string | null;
+  /** Familles avec lesquelles ces articles s'empruntent obligatoirement (vide : empruntables seuls). */
+  companionCategoryIds: string[];
   departmentId: string | null;
   /** Lieu de retrait de la famille (salle et/ou précision). */
   place: Place;
@@ -76,6 +78,7 @@ export async function loadCatalog(tx: TenantTx, ctx: ServerContext): Promise<Cat
     name: c.name,
     description: c.description,
     photoUrl: c.photoUrl,
+    companionCategoryIds: c.companionCategoryIds,
     departmentId: c.departmentId,
     place: placeOf(c),
     rule: c.loanRule
@@ -180,6 +183,9 @@ export interface CatalogueEntry {
   availableOnDay: number | null;
   unavailableText: string | null;
   sampleItems: string[];
+  photoUrl: string | null;
+  /** Noms des familles avec lesquelles ces articles s'empruntent obligatoirement. */
+  companions: string[];
 }
 
 export async function getCatalogue(ctx: ServerContext, f: { q?: string; categoryId?: string; day?: string }) {
@@ -226,6 +232,8 @@ export async function getCatalogue(ctx: ServerContext, f: { q?: string; category
         availableOnDay,
         unavailableText,
         sampleItems: c.items.slice(0, 3).map((i) => i.label),
+        photoUrl: c.photoUrl,
+        companions: c.companionCategoryIds.map((x) => all.find((o) => o.id === x)?.name).filter((n): n is string => !!n),
       });
     }
     return { entries, categories: all.map((c) => ({ id: c.id, label: c.name })), todayKey };
@@ -272,6 +280,7 @@ export interface WizardCategory {
   name: string;
   description: string | null;
   photoUrl: string | null;
+  companionCategoryIds: string[];
   rule: CategoryRule;
   place: Place;
   items: WizardItem[];
@@ -305,11 +314,14 @@ export async function getWizardData(ctx: ServerContext, opts: { needId?: string;
       select: { id: true },
     });
 
+    // Les appareils d'abord, les accessoires qui les accompagnent ensuite.
+    catalog.sort((a, b) => Number(a.companionCategoryIds.length > 0) - Number(b.companionCategoryIds.length > 0));
     const categories: WizardCategory[] = catalog.map((c) => ({
       id: c.id,
       name: c.name,
       description: c.description,
       photoUrl: c.photoUrl,
+      companionCategoryIds: c.companionCategoryIds,
       rule: c.rule as CategoryRule,
       place: c.place,
       items: c.items
