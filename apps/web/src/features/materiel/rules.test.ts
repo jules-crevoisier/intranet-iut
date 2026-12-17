@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   busyInterval,
+  companionViolations,
   checkRuleConsistency,
   dayTimeOptions,
   effectiveStatus,
@@ -276,5 +277,25 @@ describe("unité de réservation et plafond par type", () => {
   it("retire le numéro d'ordre du type", () => {
     expect(itemType("Batterie de rechange n°3")).toBe("Batterie de rechange");
     expect(itemType("Trépied")).toBe("Trépied");
+  });
+});
+
+describe("companionViolations", () => {
+  const familles = [
+    { id: "cam", name: "Caméras", companionCategoryIds: [] },
+    { id: "mic", name: "Micros", companionCategoryIds: [] },
+    { id: "acc", name: "Accessoires", companionCategoryIds: ["cam", "mic"] },
+  ];
+  it("refuse un accessoire emprunté seul", () => {
+    const v = companionViolations(["acc"], familles);
+    expect(v).toHaveLength(1);
+    expect(v[0].code).toBe("companion");
+    expect(v[0].message).toContain("caméras, micros");
+  });
+  it("accepte un accessoire avec l'un de ses appareils", () => {
+    expect(companionViolations(["acc", "mic"], familles)).toEqual([]);
+  });
+  it("ignore les familles sans compagne", () => {
+    expect(companionViolations(["cam"], familles)).toEqual([]);
   });
 });
