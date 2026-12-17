@@ -1,3 +1,4 @@
+import { VueSwitch } from "./VueSwitch";
 import { ChevronLeft, ChevronRight, MapPin, Users } from "lucide-react";
 import { Suspense } from "react";
 import { NotesJour } from "@/features/agenda/NotesJour";
@@ -53,6 +54,9 @@ async function Contenu({ searchParams }: { searchParams: Promise<Params> }) {
           <Link href={`${BASE}?date=${addDays(jour, 1)}`} variant="quiet" aria-label="Jour suivant" className="inline-flex size-11 items-center justify-center rounded-full data-[hovered]:bg-surface-hover">
             <ChevronRight aria-hidden className="size-5" />
           </Link>
+          <span className="ml-2">
+            <VueSwitch current="jour" ymd={jour} />
+          </span>
         </div>
       </div>
       {campus.map((c) => (

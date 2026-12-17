@@ -1,3 +1,4 @@
+import { VueSwitch } from "@/features/emploi-du-temps/VueSwitch";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { addDays, formatDayLong, formatTime, parisParts, weekdayOf, weekStart } from "@/features/emploi-du-temps/dates";
 import { loadWeek } from "@/features/emploi-du-temps/queries";
@@ -74,6 +75,9 @@ export async function AgendaMois({ searchParams }: { searchParams: Promise<Recor
             <Link href={`${BASE}?mois=${b.next}`} variant="quiet" aria-label="Mois suivant" className="inline-flex size-11 items-center justify-center rounded-full data-[hovered]:bg-surface-hover">
               <ChevronRight aria-hidden className="size-5" />
             </Link>
+            <span className="ml-2">
+              <VueSwitch current="mois" ymd={`${b.year}-${String(b.month).padStart(2, "0")}-01`} />
+            </span>
           </div>
         </div>
 
